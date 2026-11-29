@@ -1,7 +1,7 @@
 import type { Device, Task, TaskMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import { controllerWords } from "../src/renderer/src/live-screen.ts";
-import { glide, heldFor, pad, pictureBox, readPointer, RemoteQueue, spotIn, type RemoteAction } from "../src/renderer/src/remote.ts";
+import { followView, glide, heldFor, pad, pictureBox, readPointer, RemoteQueue, spotIn, typedDiff, type RemoteAction } from "../src/renderer/src/remote.ts";
 
 const laptop = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
 
@@ -83,6 +83,48 @@ describe("Remote: turning her touch into a spot on the computer", () => {
     expect(sent[1]).toMatchObject({ kind: "move", dy: expect.closeTo(-0.3, 5) });
     expect((sent[1] as { dx: number }).dx).toBeCloseTo(0.5, 5);
     expect(sent.slice(2)).toEqual([{ kind: "click" }, { kind: "move", dx: 1, dy: 0 }]);
+  });
+
+  it("joins her letters into one typing while the computer is busy, and keeps keys between them", async () => {
+    const sent: RemoteAction[] = [];
+    let release: () => void = () => undefined;
+    const queue = new RemoteQueue(async (action) => {
+      sent.push(action);
+      if (sent.length === 1) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+    });
+    for (const letter of ["h", "e", "l", "l", "o", " ", "w"]) {
+      queue.push({ kind: "type", text: letter });
+    }
+    queue.push({ kind: "key", key: "backspace" });
+    queue.push({ kind: "type", text: "W" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(sent).toEqual([
+      { kind: "type", text: "h" },
+      { kind: "type", text: "ello w" },
+      { kind: "key", key: "backspace" },
+      { kind: "type", text: "W" },
+    ]);
+  });
+
+  it("finds what her phone keyboard added or took away, even when it changes a whole word", () => {
+    expect(typedDiff("​hel", "​hello")).toEqual({ erase: 0, add: "lo" });
+    expect(typedDiff("​hello", "​hell")).toEqual({ erase: 1, add: "" });
+    expect(typedDiff("​teh", "​the ")).toEqual({ erase: 2, add: "he " });
+    expect(typedDiff("​", "")).toEqual({ erase: 1, add: "" });
+    expect(typedDiff("​ok", "​ok 👍")).toEqual({ erase: 0, add: " 👍" });
+  });
+
+  it("comes close to the pointer and keeps the picture filling the stage at the edges", () => {
+    expect(followView({ x: 0.5, y: 0.5 }, 1, 320, 180, 1920, 1080)).toEqual({ x: 0, y: 0 });
+    expect(followView({ x: 0.5, y: 0.5 }, 2.5, 320, 180, 1920, 1080)).toEqual({ x: -240, y: -135 });
+    expect(followView({ x: 0, y: 0 }, 2.5, 320, 180, 1920, 1080)).toEqual({ x: 0, y: 0 });
+    expect(followView({ x: 1, y: 1 }, 2.5, 320, 180, 1920, 1080)).toEqual({ x: -480, y: -270 });
+    expect(followView({ x: 0.5, y: 0.5 }, 2, 320, 180, 1920, 1200).x).toBe(-160);
   });
 
   it("reads where the computer's pointer is, and ignores anything else on the line", () => {

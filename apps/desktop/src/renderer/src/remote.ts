@@ -1,4 +1,4 @@
-import type { RemoteAction, RemoteSpot, ScreenKey, Task, TaskMove } from "@venom/contracts";
+import { screenLimits, type RemoteAction, type RemoteSpot, type ScreenKey, type Task, type TaskMove } from "@venom/contracts";
 
 export type { RemoteAction, RemoteSpot } from "@venom/contracts";
 
@@ -34,6 +34,15 @@ export const pad = { slop: 8, tapMs: 260, pairMs: 360, reach: 420, slow: 0.45, f
 
 export const pointerMs = 50;
 
+export const closeUp = 2.5;
+
+export const typedMark = "​";
+
+export interface Typed {
+  readonly erase: number;
+  readonly add: string;
+}
+
 export function pictureBox(element: Box, videoWidth: number, videoHeight: number): Box {
   if (videoWidth <= 0 || videoHeight <= 0 || element.width <= 0 || element.height <= 0) {
     return element;
@@ -62,6 +71,25 @@ export function glide(dx: number, dy: number, ms: number, ratio: number): Glide 
   const across = (dx / pad.reach) * gain;
   const down = (dy / pad.reach) * gain * (Number.isFinite(ratio) && ratio > 0 ? ratio : 16 / 9);
   return { dx: nudge(Math.round(across * 100_000) / 100_000), dy: nudge(Math.round(down * 100_000) / 100_000) };
+}
+
+export function typedDiff(before: string, after: string): Typed {
+  const limit = Math.min(before.length, after.length);
+  let same = 0;
+  while (same < limit && before[same] === after[same]) {
+    same += 1;
+  }
+  return { erase: [...before.slice(same)].length, add: after.slice(same) };
+}
+
+export function followView(spot: RemoteSpot, scale: number, width: number, height: number, videoWidth: number, videoHeight: number): { readonly x: number; readonly y: number } {
+  if (scale <= 1 || width <= 0 || height <= 0) {
+    return { x: 0, y: 0 };
+  }
+  const box = pictureBox({ left: 0, top: 0, width, height }, videoWidth, videoHeight);
+  const x = Math.min(0, Math.max(width - width * scale, width / 2 - (box.left + spot.x * box.width) * scale));
+  const y = Math.min(0, Math.max(height - height * scale, height / 2 - (box.top + spot.y * box.height) * scale));
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
 }
 
 export function readPointer(data: unknown): RemoteSpot | null {
@@ -97,6 +125,8 @@ export class RemoteQueue {
     const last = this.#waiting.at(-1);
     if (action.kind === "move" && last?.kind === "move") {
       this.#waiting[this.#waiting.length - 1] = { kind: "move", dx: nudge(last.dx + action.dx), dy: nudge(last.dy + action.dy) };
+    } else if (action.kind === "type" && last?.kind === "type" && last.text.length + action.text.length <= screenLimits.typedText) {
+      this.#waiting[this.#waiting.length - 1] = { kind: "type", text: last.text + action.text };
     } else {
       this.#waiting.push(action);
     }

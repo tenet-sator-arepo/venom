@@ -2,10 +2,11 @@ import type { Device, TaskMove } from "@venom/contracts";
 import { useEffect, useRef, useState } from "react";
 import type { LivePhase, LiveQuality } from "../live-screen.ts";
 import { moveLook } from "../move-words.ts";
-import type { RemoteAction, RemoteControl } from "../remote.ts";
+import type { ScreenKey } from "@venom/contracts";
+import { closeUp, type RemoteAction, type RemoteControl } from "../remote.ts";
 import { button, text } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
-import { PointerMark, RemoteDock, RemoteSurface, RemoteSwitch, TouchPad } from "./Remote.tsx";
+import { KeyPad, LiveTyping, PausedNote, PointerView, RemoteSurface, RemoteSwitch, TouchPad } from "./Remote.tsx";
 
 type Orientation = ScreenOrientation & { readonly lock?: (orientation: "landscape") => Promise<void> };
 
@@ -118,8 +119,10 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
   const stage = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [full, setFull] = useState(false);
-  const [controls, setControls] = useState(true);
   const [hint, setHint] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
+  const [said, setSaid] = useState("");
   const [touch] = useState(touchScreen);
   const live = phase === "live" && stream !== null;
   const steering = live && remote.on;
@@ -139,8 +142,10 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
 
   useEffect(() => {
     if (!steering) {
-      setControls(true);
       setHint(false);
+      setTyping(false);
+      setZoomed(false);
+      setSaid("");
       return;
     }
     setHint(true);
@@ -169,94 +174,129 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
     remote.send(action);
   }
 
+  function press(key: ScreenKey) {
+    remote.send({ kind: "key", key });
+    if (key === "backspace") {
+      setSaid((current) => [...current].slice(0, -1).join(""));
+    }
+    if (key === "enter") {
+      setSaid("");
+    }
+  }
+
+  function toggleTyping() {
+    if (!typing) {
+      setZoomed(true);
+    }
+    setTyping(!typing);
+  }
+
+  const zoom = zoomed ? closeUp : 1;
+  const rail = steering && full;
+  const pad = (
+    <KeyPad
+      remote={remote}
+      typing={typing}
+      zoomed={zoomed}
+      rail={rail}
+      onTyping={toggleTyping}
+      onZoom={() => setZoomed((on) => !on)}
+      onKey={press}
+      onLeave={rail ? toggleFull : null}
+    />
+  );
+
   const words = qualityWords(quality);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div
         ref={stage}
-        className={`relative isolate overflow-hidden bg-sunken ${full ? "grid h-full w-full place-items-center" : "rounded-overlay border border-green-400/25 shadow-glow"} ${live || full ? "" : "min-h-[300px] sm:min-h-0"}`}
+        className={`relative isolate overflow-hidden bg-sunken ${full ? "flex h-full w-full gap-2 bg-black p-0" : "rounded-overlay border border-green-400/25 shadow-glow"} ${live || full ? "" : "min-h-[300px] sm:min-h-0"}`}
       >
-        <video
-          ref={video}
-          muted
-          playsInline
-          aria-label={`The screen of ${name}, live`}
-          className={`block ${full ? "max-h-full max-w-full" : "aspect-video w-full"} object-contain ${live ? "" : "invisible"}`}
-        />
-        {steering && <RemoteSurface video={video} onAction={act} className="absolute inset-0 z-[5] cursor-crosshair" />}
-        {steering && <PointerMark video={video} stage={stage} />}
-        {steering && hint && (
-          <div className="pointer-events-none absolute inset-x-0 top-14 z-10 flex justify-center px-3 sm:top-16" role="status">
-            <div className="glass-strong flex items-center gap-2.5 whitespace-nowrap rounded-full px-3 py-2 text-[11px] text-ink sm:gap-3 sm:px-3.5 sm:text-[12.5px]">
-              <span className="flex items-center gap-1.5">
-                <Icon name="tap" className="h-3.5 w-3.5 text-green-300" />
-                {touch ? "Slide to move" : "Point and click"}
-              </span>
-              <span className="h-3 w-px bg-line-subtle" />
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-green-300 shadow-[0_0_8px_2px_rgba(31,242,92,0.8)]" />
-                {touch ? "Tap to click" : "Wheel to scroll"}
-              </span>
-            </div>
-          </div>
-        )}
-        {!live && (
-          <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_center,rgba(31,242,92,0.07),transparent_65%)] pt-12 pb-4 sm:py-0">
-            <Waiting phase={phase} name={name} onRetry={onRetry} />
-          </div>
-        )}
-        <Corners />
-        <div className="absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-2 sm:p-4">
-          <div className="glass-strong flex min-w-0 items-center gap-2 rounded-full py-1 pr-3.5 pl-1">
-            <span
-              className={`hud flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] ${live ? "bg-green-400/15 text-green-300 shadow-[0_0_0_1px_rgba(77,255,124,0.45)]" : "bg-white/[0.06] text-ink-faint"}`}
-            >
-              <span className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-green-400 shadow-[0_0_8px_2px_rgba(31,242,92,0.8)]" : "bg-ink-faint"}`} />
-              Live
-            </span>
-            <span className="truncate text-[11.5px] font-medium text-ink sm:text-[13px]">{name}</span>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {live && <RemoteSwitch remote={remote} />}
-            {live && words !== null && <span className="hud glass-strong hidden rounded-full px-2.5 py-1.5 text-[10px] text-ink-muted tabular-nums sm:inline">{words}</span>}
-            <button
-              type="button"
-              onClick={toggleFull}
-              className="glass-strong grid h-7 w-7 place-items-center rounded-full text-ink-muted sm:h-8 sm:w-8 transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300"
-              aria-label={full ? "Leave full screen" : "Full screen"}
-              title={full ? "Leave full screen" : "Full screen"}
-            >
-              <Icon name={full ? "cross" : "expand"} className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-        {live && !remote.on && move !== null && look !== null && (
-          <div className={`absolute inset-x-4 bottom-4 z-10 ${full ? "block" : "hidden sm:block"}`} aria-live="polite">
-            <Caption move={move} look={look} />
-          </div>
-        )}
-        {steering && full && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-end gap-2 p-3 sm:p-5">
-            <button
-              type="button"
-              onClick={() => setControls((shown) => !shown)}
-              aria-pressed={controls}
-              aria-label={controls ? "Hide the controls" : "Show the controls"}
-              className="glass-strong pointer-events-auto grid h-10 w-10 place-items-center rounded-full text-ink transition-colors duration-200 ease-ui hover:text-green-300"
-            >
-              <Icon name="keyboard" className="h-4 w-4" />
-            </button>
-            {controls && (
-              <div className="pointer-events-auto w-full max-w-[620px] self-center">
-                <RemoteDock remote={remote} name={name} floating />
+        <div className={`relative isolate min-w-0 flex-1 overflow-hidden ${full ? "grid h-full place-items-center" : ""}`}>
+          <video
+            ref={video}
+            muted
+            playsInline
+            aria-label={`The screen of ${name}, live`}
+            className={`block ${full ? "max-h-full max-w-full" : "aspect-video w-full"} object-contain transition-transform duration-[60ms] ease-linear ${live ? "" : "invisible"}`}
+          />
+          {steering && <RemoteSurface video={video} zoom={zoom} onAction={act} className="absolute inset-0 z-[5] cursor-crosshair" />}
+          {steering && <PointerView video={video} zoom={zoom} />}
+          {steering && hint && (
+            <div className={`pointer-events-none absolute inset-x-0 z-10 flex justify-center px-3 ${full ? "top-3" : "top-14 sm:top-16"}`} role="status">
+              <div className="glass-strong flex items-center gap-2.5 whitespace-nowrap rounded-full px-3 py-2 text-[11px] text-ink sm:gap-3 sm:px-3.5 sm:text-[12.5px]">
+                <span className="flex items-center gap-1.5">
+                  <Icon name="tap" className="h-3.5 w-3.5 text-green-300" />
+                  {touch ? "Slide to move" : "Point and click"}
+                </span>
+                <span className="h-3 w-px bg-line-subtle" />
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-green-300 shadow-[0_0_8px_2px_rgba(31,242,92,0.8)]" />
+                  {touch ? "Tap to click" : "Wheel to scroll"}
+                </span>
               </div>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+          {rail && typing && (
+            <div className="absolute inset-x-2 top-2 z-20">
+              <LiveTyping remote={remote} name={name} said={said} onSaid={setSaid} />
+            </div>
+          )}
+          {rail && remote.paused && (
+            <div className="absolute inset-x-2 bottom-2 z-20">
+              <PausedNote remote={remote} />
+            </div>
+          )}
+          {!live && (
+            <div className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_center,rgba(31,242,92,0.07),transparent_65%)] pt-12 pb-4 sm:py-0">
+              <Waiting phase={phase} name={name} onRetry={onRetry} />
+            </div>
+          )}
+          {!full && <Corners />}
+          {!rail && (
+            <div className="absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-2 sm:p-4">
+              <div className="glass-strong flex min-w-0 items-center gap-2 rounded-full py-1 pr-3.5 pl-1">
+                <span
+                  className={`hud flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] ${live ? "bg-green-400/15 text-green-300 shadow-[0_0_0_1px_rgba(77,255,124,0.45)]" : "bg-white/[0.06] text-ink-faint"}`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${live ? "animate-pulse bg-green-400 shadow-[0_0_8px_2px_rgba(31,242,92,0.8)]" : "bg-ink-faint"}`} />
+                  Live
+                </span>
+                <span className="truncate text-[11.5px] font-medium text-ink sm:text-[13px]">{name}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {live && <RemoteSwitch remote={remote} />}
+                {live && words !== null && <span className="hud glass-strong hidden rounded-full px-2.5 py-1.5 text-[10px] text-ink-muted tabular-nums sm:inline">{words}</span>}
+                <button
+                  type="button"
+                  onClick={toggleFull}
+                  className="glass-strong grid h-7 w-7 place-items-center rounded-full text-ink-muted sm:h-8 sm:w-8 transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300"
+                  aria-label={full ? "Leave full screen" : "Full screen"}
+                  title={full ? "Leave full screen" : "Full screen"}
+                >
+                  <Icon name={full ? "cross" : "expand"} className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+          {live && !remote.on && move !== null && look !== null && (
+            <div className={`absolute inset-x-4 bottom-4 z-10 ${full ? "block" : "hidden sm:block"}`} aria-live="polite">
+              <Caption move={move} look={look} />
+            </div>
+          )}
+        </div>
+        {rail && <div className="flex shrink-0 items-center py-2 pr-2">{pad}</div>}
       </div>
-      {steering && !full && <RemoteDock remote={remote} name={name} floating={false} />}
-      {steering && !full && touch && <TouchPad video={video} onAction={act} />}
+      {steering && !full && (
+        <div className="glass-strong flex flex-col gap-2 rounded-overlay p-2">
+          <PausedNote remote={remote} />
+          {typing && <LiveTyping remote={remote} name={name} said={said} onSaid={setSaid} />}
+          {pad}
+        </div>
+      )}
+      {steering && !full && touch && <TouchPad video={video} zoom={zoom} onAction={act} />}
       {live && !remote.on && move !== null && look !== null && (
         <div className="sm:hidden" aria-live="polite">
           <Caption move={move} look={look} />

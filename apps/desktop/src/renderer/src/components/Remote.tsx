@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type WheelEvent as ReactWheelEvent } from "react";
-import { glide, pad, pictureBox, remoteKeys, spotIn, type RemoteAction, type RemoteControl, type RemoteSpot } from "../remote.ts";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type WheelEvent as ReactWheelEvent } from "react";
+import type { ScreenKey } from "@venom/contracts";
+import { followView, glide, pad, pictureBox, remoteKeys, spotIn, typedDiff, typedMark, type RemoteAction, type RemoteControl, type RemoteSpot } from "../remote.ts";
 import { onPointer } from "../rtc-peer.ts";
 import { Icon } from "./Icon.tsx";
 
@@ -61,11 +62,13 @@ function middleOf(fingers: ReadonlyMap<number, Finger>): { readonly x: number; r
 
 export function RemoteSurface({
   video,
+  zoom,
   onAction,
   className,
   children,
 }: {
   readonly video: RefObject<HTMLVideoElement | null>;
+  readonly zoom: number;
   readonly onAction: (action: RemoteAction) => void;
   readonly className: string;
   readonly children?: ReactNode;
@@ -76,6 +79,10 @@ export function RemoteSurface({
   const middle = useRef({ x: 0, y: 0 });
   const counter = useRef(0);
   const [rings, setRings] = useState<readonly Ring[]>([]);
+
+  function slide(dx: number, dy: number, ms: number): RemoteAction {
+    return { kind: "move", ...glide(dx / zoom, dy / zoom, ms / zoom, ratio()) };
+  }
 
   function ratio(): number {
     const element = video.current;
@@ -155,11 +162,11 @@ export function RemoteSurface({
         return;
       }
       current.moved = true;
-      onAction({ kind: "move", ...glide(event.clientX - finger.startX, event.clientY - finger.startY, event.timeStamp - current.began, ratio()) });
+      onAction(slide(event.clientX - finger.startX, event.clientY - finger.startY, event.timeStamp - current.began));
       return;
     }
     if (dx !== 0 || dy !== 0) {
-      onAction({ kind: "move", ...glide(dx, dy, ms, ratio()) });
+      onAction(slide(dx, dy, ms));
     }
   }
 
@@ -248,10 +255,11 @@ export function RemoteSurface({
   );
 }
 
-export function TouchPad({ video, onAction }: { readonly video: RefObject<HTMLVideoElement | null>; readonly onAction: (action: RemoteAction) => void }) {
+export function TouchPad({ video, zoom, onAction }: { readonly video: RefObject<HTMLVideoElement | null>; readonly zoom: number; readonly onAction: (action: RemoteAction) => void }) {
   return (
     <RemoteSurface
       video={video}
+      zoom={zoom}
       onAction={onAction}
       className="glass-strong relative isolate h-[min(34vh,300px)] min-h-[190px] overflow-hidden rounded-overlay border border-green-400/20 bg-[radial-gradient(ellipse_at_50%_115%,rgba(31,242,92,0.13),transparent_62%)]"
     >
@@ -290,33 +298,60 @@ export function TouchPad({ video, onAction }: { readonly video: RefObject<HTMLVi
   );
 }
 
-export function PointerMark({ video, stage }: { readonly video: RefObject<HTMLVideoElement | null>; readonly stage: RefObject<HTMLDivElement | null> }) {
+export function PointerView({ video, zoom }: { readonly video: RefObject<HTMLVideoElement | null>; readonly zoom: number }) {
   const mark = useRef<HTMLSpanElement>(null);
+  const last = useRef<RemoteSpot | null>(null);
+  const scale = useRef(zoom);
+
+  function paint() {
+    const element = video.current;
+    const arrow = mark.current;
+    if (element === null || arrow === null) {
+      return;
+    }
+    const spot = last.current;
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    const size = spot === null ? 1 : scale.current;
+    const view = spot === null ? { x: 0, y: 0 } : followView(spot, size, width, height, element.videoWidth, element.videoHeight);
+    element.style.transformOrigin = "0 0";
+    element.style.transform = size > 1 ? `translate(${view.x}px, ${view.y}px) scale(${size})` : "";
+    if (spot === null) {
+      arrow.style.opacity = "0";
+      return;
+    }
+    const box = pictureBox({ left: 0, top: 0, width, height }, element.videoWidth, element.videoHeight);
+    const left = element.offsetLeft + view.x + (box.left + spot.x * box.width) * size;
+    const top = element.offsetTop + view.y + (box.top + spot.y * box.height) * size;
+    arrow.style.opacity = "1";
+    arrow.style.transform = `translate(${left}px, ${top}px)`;
+  }
 
   useEffect(
     () =>
       onPointer((spot) => {
-        const element = video.current;
-        const holder = stage.current;
-        const arrow = mark.current;
-        if (arrow === null) {
-          return;
-        }
-        if (spot === null || element === null || holder === null) {
-          arrow.style.opacity = "0";
-          return;
-        }
-        const rect = element.getBoundingClientRect();
-        const frame = holder.getBoundingClientRect();
-        const box = pictureBox({ left: rect.left - frame.left, top: rect.top - frame.top, width: rect.width, height: rect.height }, element.videoWidth, element.videoHeight);
-        arrow.style.opacity = "1";
-        arrow.style.transform = `translate(${box.left + spot.x * box.width}px, ${box.top + spot.y * box.height}px)`;
+        last.current = spot;
+        paint();
       }),
-    [video, stage],
+    [],
   );
 
+  useEffect(() => {
+    scale.current = zoom;
+    paint();
+  }, [zoom]);
+
+  useEffect(() => {
+    const element = video.current;
+    return () => {
+      if (element !== null) {
+        element.style.transform = "";
+      }
+    };
+  }, [video]);
+
   return (
-    <span ref={mark} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-20 opacity-0 transition-opacity duration-150" style={{ willChange: "transform" }}>
+    <span ref={mark} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-20 opacity-0 transition-[opacity,transform] duration-[60ms] ease-linear" style={{ willChange: "transform" }}>
       <span className="absolute -top-4 -left-4 h-8 w-8 animate-breathe rounded-full bg-green-400/20 blur-[2px]" />
       <svg viewBox="0 0 24 24" className="absolute -top-px -left-px h-6 w-6 drop-shadow-[0_0_6px_rgba(31,242,92,0.95)]">
         <path d="M2 1.5 L2 19 L6.6 14.6 L9.6 21.6 L13 20.1 L10 13.3 L16.4 13.3 Z" fill="#050806" stroke="#4dff7c" strokeWidth="1.6" strokeLinejoin="round" />
@@ -325,89 +360,151 @@ export function PointerMark({ video, stage }: { readonly video: RefObject<HTMLVi
   );
 }
 
-export function RemoteDock({ remote, name, floating }: { readonly remote: RemoteControl; readonly name: string; readonly floating: boolean }) {
-  const [typing, setTyping] = useState(false);
-  const [draft, setDraft] = useState("");
+export function PausedNote({ remote }: { readonly remote: RemoteControl }) {
+  if (!remote.paused) {
+    return null;
+  }
+  return (
+    <div className="glass-strong flex items-center gap-2 rounded-xl border border-status-wait/35 bg-status-wait/[0.07] py-1.5 pr-1.5 pl-3">
+      <Icon name="pause" className="h-3.5 w-3.5 shrink-0 text-status-wait" />
+      <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">VENOM paused for you</span>
+      <button type="button" onClick={remote.resume} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-green-400/15 px-2.5 py-1.5 text-[12px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/25">
+        <Icon name="play" className="h-3 w-3" />
+        Carry on
+      </button>
+    </div>
+  );
+}
+
+function Echo({ said }: { readonly said: string }) {
+  const shown = [...said].slice(-60);
+  return (
+    <div className="flex min-h-7 min-w-0 flex-1 items-center overflow-hidden font-mono text-[13px] whitespace-pre text-ink" aria-live="polite">
+      <span className="flex min-w-0 items-center justify-end overflow-hidden">
+        {shown.length === 0 && <span className="font-sans text-[12px] text-ink-faint">Letters go straight to the computer</span>}
+        {shown.map((letter, index) =>
+          letter === " " ? (
+            <span key={index} className="mx-px inline-grid h-4 w-2.5 place-items-center">
+              <span className="h-1 w-1 rounded-full bg-green-300/80" />
+            </span>
+          ) : (
+            <span key={index}>{letter}</span>
+          ),
+        )}
+      </span>
+      <span className="ml-px h-4 w-0.5 shrink-0 animate-pulse bg-green-300 shadow-[0_0_6px_rgba(31,242,92,0.9)]" />
+    </div>
+  );
+}
+
+export function LiveTyping({ remote, name, said, onSaid }: { readonly remote: RemoteControl; readonly name: string; readonly said: string; readonly onSaid: (said: string) => void }) {
+  const [value, setValue] = useState(typedMark);
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (typing) {
-      field.current?.focus();
+    field.current?.focus();
+  }, []);
+
+  function change(next: string) {
+    const { erase, add } = typedDiff(value, next);
+    for (let count = 0; count < erase; count += 1) {
+      remote.send({ kind: "key", key: "backspace" });
     }
-  }, [typing]);
-
-  if (!remote.on) {
-    return null;
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (draft.length === 0) {
-      return;
+    if (add.length > 0) {
+      remote.send({ kind: "type", text: add });
     }
-    remote.send({ kind: "type", text: draft });
-    setDraft("");
+    onSaid([...said].slice(0, Math.max(0, [...said].length - erase)).join("").concat(add).slice(-200));
+    setValue(next.startsWith(typedMark) ? next : typedMark + next);
   }
-
-  const key =
-    "grid h-10 min-w-0 place-items-center rounded-xl border border-line bg-white/[0.04] px-1 text-[12.5px] font-semibold text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:bg-green-400/20 sm:min-w-11 sm:px-3";
 
   return (
-    <div className={`flex flex-col gap-2 p-2 sm:p-2.5 ${floating ? "glass-strong rounded-[22px] bg-black/55 shadow-[0_10px_40px_-8px_rgba(0,0,0,0.9)] backdrop-blur-md" : "glass-strong rounded-overlay"}`}>
-      {remote.paused && (
-        <div className="flex items-center gap-2 rounded-xl border border-status-wait/35 bg-status-wait/[0.07] py-1.5 pr-1.5 pl-3">
-          <Icon name="pause" className="h-3.5 w-3.5 shrink-0 text-status-wait" />
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">VENOM paused for you</span>
-          <button type="button" onClick={remote.resume} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-green-400/15 px-2.5 py-1.5 text-[12px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/25">
-            <Icon name="play" className="h-3 w-3" />
-            Carry on
-          </button>
-        </div>
-      )}
-      {typing && (
-        <form onSubmit={submit} className="flex items-center gap-2">
-          <input
-            ref={field}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            enterKeyHint="send"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder={`Type on ${name}`}
-            className="h-10 min-w-0 flex-1 rounded-xl border border-green-400/30 bg-black/50 px-3 text-[14px] text-ink outline-none placeholder:text-ink-faint focus:border-green-400/70"
-          />
-          <button type="submit" aria-label="Send the typing" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-linear-to-b from-green-400 to-green-600 text-on-accent shadow-accent">
-            <Icon name="send" className="h-4 w-4" />
-          </button>
-        </form>
-      )}
-      <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] gap-1.5 sm:flex sm:items-center">
-        <button
-          type="button"
-          onClick={() => setTyping((open) => !open)}
-          aria-pressed={typing}
-          aria-label="Keyboard"
-          className={`grid h-10 shrink-0 place-items-center rounded-xl border transition-colors duration-200 ease-ui sm:w-11 ${typing ? "border-green-400/60 bg-green-400/15 text-green-300" : "border-line bg-white/[0.04] text-ink hover:text-green-300"}`}
-        >
-          <Icon name="keyboard" className="h-[18px] w-[18px]" />
+    <label className="flex min-w-0 items-center gap-2 rounded-xl border border-green-400/35 bg-black/60 py-1 pr-1 pl-3 shadow-[0_0_18px_-6px_rgba(31,242,92,0.6)]">
+      <Icon name="keyboard" className="h-4 w-4 shrink-0 text-green-300" />
+      <Echo said={said} />
+      <input
+        ref={field}
+        value={value}
+        onChange={(event) => change(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            remote.send({ kind: "key", key: "enter" });
+            onSaid("");
+            setValue(typedMark);
+          }
+        }}
+        enterKeyHint="enter"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        aria-label={`Type on ${name}`}
+        className="h-8 w-8 shrink-0 cursor-text rounded-lg border-0 bg-transparent text-transparent caret-transparent outline-none"
+      />
+    </label>
+  );
+}
+
+const keyLook =
+  "grid h-10 min-w-0 place-items-center rounded-xl border border-line bg-white/[0.04] px-1 text-[12px] font-semibold text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:bg-green-400/20";
+
+function Toggle({ on, label, icon, onClick }: { readonly on: boolean; readonly label: string; readonly icon: "keyboard" | "search"; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      className={`grid h-10 min-w-0 place-items-center rounded-xl border transition-colors duration-200 ease-ui ${on ? "border-green-400/60 bg-green-400/15 text-green-300 shadow-[0_0_14px_-4px_rgba(31,242,92,0.8)]" : "border-line bg-white/[0.04] text-ink hover:text-green-300"}`}
+    >
+      <Icon name={icon} className="h-[18px] w-[18px]" />
+    </button>
+  );
+}
+
+export function KeyPad({
+  remote,
+  typing,
+  zoomed,
+  rail,
+  onTyping,
+  onZoom,
+  onKey,
+  onLeave,
+}: {
+  readonly remote: RemoteControl;
+  readonly typing: boolean;
+  readonly zoomed: boolean;
+  readonly rail: boolean;
+  readonly onTyping: () => void;
+  readonly onZoom: () => void;
+  readonly onKey: (key: ScreenKey) => void;
+  readonly onLeave: (() => void) | null;
+}) {
+  return (
+    <div className={rail ? "grid w-[118px] grid-cols-2 content-center gap-1.5" : "grid grid-cols-[repeat(6,minmax(0,1fr))_auto] gap-1.5"}>
+      <Toggle on={typing} label="Keyboard" icon="keyboard" onClick={onTyping} />
+      <Toggle on={zoomed} label={zoomed ? "See the whole screen" : "Come close to the pointer"} icon="search" onClick={onZoom} />
+      {remoteKeys.map((item) => (
+        <button key={item.key} type="button" onClick={() => onKey(item.key)} className={keyLook}>
+          {item.label}
         </button>
-        {remoteKeys.map((item) => (
-          <button key={item.key} type="button" onClick={() => remote.send({ kind: "key", key: item.key })} className={key}>
-            {item.label}
-          </button>
-        ))}
-        <span className="hidden flex-1 sm:block" />
-        <button
-          type="button"
-          onClick={remote.toggle}
-          aria-label="Done, hand the computer back"
-          className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-green-400/40 bg-green-400/[0.08] px-3 text-[12.5px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/15"
-        >
-          <Icon name="check" className="h-4 w-4" />
-          Done
+      ))}
+      {onLeave !== null && (
+        <button type="button" onClick={onLeave} aria-label="Leave full screen" title="Leave full screen" className={keyLook}>
+          <Icon name="cross" className="h-4 w-4" />
         </button>
-      </div>
+      )}
+      <button
+        type="button"
+        onClick={remote.toggle}
+        aria-label="Done, hand the computer back"
+        className={`flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-green-400/40 bg-green-400/[0.08] px-2.5 text-[12.5px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/15 ${rail && onLeave === null ? "col-span-2" : ""}`}
+      >
+        <Icon name="check" className="h-4 w-4" />
+        {rail ? null : "Done"}
+      </button>
     </div>
   );
 }
