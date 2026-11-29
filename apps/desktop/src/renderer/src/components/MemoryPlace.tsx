@@ -3,9 +3,11 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { matching, memoryTypes } from "../memory-state.ts";
 import { sinceWords } from "../move-words.ts";
 import type { HowTosState } from "../use-howtos.ts";
+import type { LaterState } from "../use-later.ts";
 import type { MemoryState } from "../use-memory.ts";
 import { button, field, surface, text } from "../ui.ts";
 import { Choice } from "./Choice.tsx";
+import { ForLater } from "./ForLater.tsx";
 import { HowTos } from "./HowTos.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Place } from "./Place.tsx";
@@ -19,7 +21,7 @@ const typeView: Record<MemoryType, { readonly label: string; readonly plural: st
 
 type Filter = MemoryType | "all";
 
-type View = "know" | "howtos";
+type View = "know" | "howtos" | "later";
 
 const count = new Intl.NumberFormat();
 
@@ -245,13 +247,14 @@ function MemoryRow({ item, state }: { readonly item: MemoryItem; readonly state:
   );
 }
 
-function Tabs({ view, known, learned, onView }: { readonly view: View; readonly known: number; readonly learned: number; readonly onView: (view: View) => void }) {
+function Tabs({ view, known, learned, kept, onView }: { readonly view: View; readonly known: number; readonly learned: number; readonly kept: number; readonly onView: (view: View) => void }) {
   const tabs: readonly { readonly value: View; readonly icon: IconName; readonly label: string; readonly total: number }[] = [
     { value: "know", icon: "memory", label: "Things I know", total: known },
     { value: "howtos", icon: "sparkle", label: "How-tos", total: learned },
+    { value: "later", icon: "hourglass", label: "For later", total: kept },
   ];
   return (
-    <div role="tablist" aria-label="Memory" className="grid grid-cols-2 gap-1 rounded-[14px] border border-line bg-black/40 p-1">
+    <div role="tablist" aria-label="Memory" className="grid grid-cols-3 gap-1 rounded-[14px] border border-line bg-black/40 p-1">
       {tabs.map((tab) => (
         <button
           key={tab.value}
@@ -259,11 +262,11 @@ function Tabs({ view, known, learned, onView }: { readonly view: View; readonly 
           role="tab"
           aria-selected={view === tab.value}
           onClick={() => onView(tab.value)}
-          className={`flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[13.5px] font-semibold transition-colors duration-200 ease-ui ${
+          className={`flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] px-1 py-2.5 text-[12px] font-semibold whitespace-nowrap sm:gap-2 sm:text-[13.5px] transition-colors duration-200 ease-ui ${
             view === tab.value ? "bg-green-400/[0.12] text-green-300 shadow-[inset_0_0_0_1px_rgba(77,255,124,0.4),0_0_20px_-8px_rgba(31,242,92,0.7)]" : "text-ink-muted hover:text-ink"
           }`}
         >
-          <Icon name={tab.icon} className="h-4 w-4" />
+          <Icon name={tab.icon} className="h-4 w-4 shrink-0" />
           {tab.label}
           <span className="tabular text-[11px] opacity-70">{tab.total}</span>
         </button>
@@ -342,16 +345,20 @@ export interface MemoryPlaceProps {
   readonly state: MemoryState;
   readonly howtos: HowTosState;
   readonly jobs: readonly Task[];
+  readonly later: LaterState;
   readonly onApplied: () => void;
+  readonly onOpenLink: (url: string) => void;
 }
 
-export function MemoryPlace({ state, howtos, jobs, onApplied }: MemoryPlaceProps) {
+export function MemoryPlace({ state, howtos, jobs, later, onApplied, onOpenLink }: MemoryPlaceProps) {
   const [view, setView] = useState<View>("know");
 
   return (
     <Place title="Memory" eyebrow="What I keep" icon="memory" count={state.items.length > 0 ? state.items.length : undefined} width="wide">
-      <Tabs view={view} known={state.items.length} learned={howtos.howtos.length} onView={setView} />
-      {view === "know" ? <Known state={state} /> : <HowTos state={howtos} jobs={jobs} onApplied={onApplied} />}
+      <Tabs view={view} known={state.items.length} learned={howtos.howtos.length} kept={later.items.length} onView={setView} />
+      {view === "know" && <Known state={state} />}
+      {view === "howtos" && <HowTos state={howtos} jobs={jobs} onApplied={onApplied} />}
+      {view === "later" && <ForLater state={later} onOpenLink={onOpenLink} />}
     </Place>
   );
 }

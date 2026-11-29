@@ -8,7 +8,6 @@ import { isOpen, liveOutput, moveOf, movesOf, taskCount, type TasksState } from 
 import { unseenCount } from "../later-state.ts";
 import { awakeFor, controllerWords, watcherWords } from "../live-screen.ts";
 import { useDevices } from "../use-devices.ts";
-import { savedFrom } from "../howtos-state.ts";
 import { useHowTos } from "../use-howtos.ts";
 import { useLater } from "../use-later.ts";
 import { useLiveScreen } from "../use-live-screen.ts";
@@ -160,7 +159,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         watchedBy={watcherWords(share.watchers)}
         controlledBy={controllerWords(share.controllers)}
         onAsk={ask}
-        onWaiting={() => setPlace(signals.waiting || signals.later === 0 ? "chat" : "screen")}
+        onWaiting={() => setPlace(signals.waiting || signals.later === 0 ? "chat" : "memory")}
         menu={{
           account,
           skipped: settings?.skip_asking ?? [],
@@ -197,20 +196,13 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
                 remote={remote}
                 watched={share.watchers.length > 0}
                 using={devices.using}
-                stopping={job !== null && controlling.has(controlKey(job.id, "stop"))}
-                later={later}
-                howto={job === null ? null : savedFrom(howtos.howtos, job.id)}
-                savingHowTo={job !== null && howtos.saving.has(job.id)}
-                onSaveHowTo={(taskId) => void howtos.save(taskId)}
                 onUse={(deviceId) => void devices.use(deviceId)}
                 onDevices={() => setPlace("devices")}
                 onLoad={loadMoves}
-                onStop={(taskId) => void stopTask(taskId)}
-                onOpenLink={openLink}
               />
             )}
             {place === "devices" && <DevicesPlace state={devices} />}
-            {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} onApplied={() => setPlace("chat")} />}
+            {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} />}
           </main>
         )}

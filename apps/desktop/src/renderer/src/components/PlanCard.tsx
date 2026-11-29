@@ -13,6 +13,7 @@ export interface PlanCardProps {
   readonly output: (stepId: string) => string | null;
   readonly onDiscard: (taskId: string) => void;
   readonly onRun: (taskId: string) => void;
+  readonly actions?: boolean;
 }
 
 interface PlanStepProps {
@@ -79,7 +80,7 @@ function PlanStep({ step, position, started, live }: PlanStepProps) {
   );
 }
 
-export function PlanCard({ task, deviceId, devices, discarding, starting, output, onDiscard, onRun }: PlanCardProps) {
+export function PlanCard({ task, deviceId, devices, discarding, starting, output, onDiscard, onRun, actions = true }: PlanCardProps) {
   if (task === undefined) {
     return <p className={`mt-3 border-t border-line-subtle pt-3 ${text.support}`}>This plan is no longer among your recent tasks.</p>;
   }
@@ -101,19 +102,21 @@ export function PlanCard({ task, deviceId, devices, discarding, starting, output
         ))}
       </ol>
       {planned ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" className={button.compact} disabled={starting || discarding} onClick={() => onRun(task.id)}>
-              <Icon name="play" className="h-3 w-3 text-status-ok" />
-              {starting ? "Starting…" : "Run it"}
-            </button>
-            <button type="button" className={button.mini} disabled={discarding || starting} onClick={() => onDiscard(task.id)}>
-              <Icon name="cross" className="h-3 w-3" />
-              {discarding ? "Discarding…" : "Discard plan"}
-            </button>
+        actions && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={button.compact} disabled={starting || discarding} onClick={() => onRun(task.id)}>
+                <Icon name="play" className="h-3 w-3 text-status-ok" />
+                {starting ? "Starting…" : "Run it"}
+              </button>
+              <button type="button" className={button.mini} disabled={discarding || starting} onClick={() => onDiscard(task.id)}>
+                <Icon name="cross" className="h-3 w-3" />
+                {discarding ? "Discarding…" : "Discard plan"}
+              </button>
+            </div>
+            <p className={text.support}>{offline ? "That computer is offline right now, so it cannot run this yet." : "Nothing runs until you press Run it or say \"run it\"."}</p>
           </div>
-          <p className={text.support}>{offline ? "That computer is offline right now, so it cannot run this yet." : "Nothing runs until you press Run it or say \"run it\"."}</p>
-        </div>
+        )
       ) : (
         task.result !== null && <p className={text.support}>{task.result}</p>
       )}

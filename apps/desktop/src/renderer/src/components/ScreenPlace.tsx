@@ -1,15 +1,11 @@
-import type { Device, HowTo, Task, TaskMove, TaskStatus, Thumbnail } from "@venom/contracts";
-import { useEffect, useState } from "react";
+import type { Device, Task, TaskMove, Thumbnail } from "@venom/contracts";
+import { useEffect } from "react";
 import { deviceInUse, workers, type LiveScreen } from "../live-screen.ts";
 import type { RemoteControl } from "../remote.ts";
-import { lastedWords, sinceWords } from "../move-words.ts";
 import { isOpen } from "../tasks-state.ts";
-import type { LaterState } from "../use-later.ts";
 import { button, mark, surface, text } from "../ui.ts";
-import { ForLater } from "./ForLater.tsx";
-import { Icon, type IconName } from "./Icon.tsx";
+import { Icon } from "./Icon.tsx";
 import { LiveStage } from "./LiveStage.tsx";
-import { MoveList } from "./MoveList.tsx";
 import { Place } from "./Place.tsx";
 
 export interface ScreenPlaceProps {
@@ -23,30 +19,9 @@ export interface ScreenPlaceProps {
   readonly remote: RemoteControl;
   readonly watched: boolean;
   readonly using: string | null;
-  readonly stopping: boolean;
-  readonly later: LaterState;
-  readonly howto: HowTo | null;
-  readonly savingHowTo: boolean;
-  readonly onSaveHowTo: (taskId: string) => void;
   readonly onUse: (deviceId: string) => void;
   readonly onDevices: () => void;
   readonly onLoad: (taskId: string) => void;
-  readonly onStop: (taskId: string) => void;
-  readonly onOpenLink: (url: string) => void;
-}
-
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-
-  return now;
 }
 
 function stateWords(device: Device): { readonly label: string; readonly dot: string; readonly tone: string } {
@@ -156,113 +131,7 @@ function Picture({ picture, open, name }: { readonly picture: Thumbnail | null; 
   );
 }
 
-const jobLook: Record<TaskStatus, { readonly word: string; readonly icon: IconName; readonly tone: string; readonly orb: string }> = {
-  created: { word: "Starting", icon: "sparkle", tone: "text-green-300", orb: "border-green-400/50 bg-green-400/10 text-green-300" },
-  planned: { word: "Starting", icon: "sparkle", tone: "text-green-300", orb: "border-green-400/50 bg-green-400/10 text-green-300" },
-  running: { word: "Working", icon: "pulse", tone: "text-green-300", orb: "ring-live border-green-400/60 bg-green-400/15 text-green-300" },
-  awaiting_confirmation: { word: "Needs you", icon: "hourglass", tone: "text-status-wait", orb: "border-status-wait/60 bg-status-wait/10 text-status-wait" },
-  completed: { word: "Done", icon: "check", tone: "text-status-ok", orb: "border-green-400/50 bg-green-400/10 text-status-ok" },
-  failed: { word: "Did not finish", icon: "pause", tone: "text-status-wait", orb: "border-status-wait/45 bg-status-wait/[0.08] text-status-wait" },
-  cancelled: { word: "Stopped", icon: "stop", tone: "text-ink-muted", orb: "border-line-strong bg-white/[0.04] text-ink-muted" },
-  stopped: { word: "Stopped", icon: "stop", tone: "text-ink-muted", orb: "border-line-strong bg-white/[0.04] text-ink-muted" },
-};
-
-function Stat({ icon, label, value }: { readonly icon: IconName; readonly label: string; readonly value: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-[12px] border border-line-subtle bg-black/30 px-3 py-2.5">
-      <span className="hud flex items-center gap-1.5 text-[9px] text-ink-faint">
-        <Icon name={icon} className="h-3 w-3 text-green-300/70" />
-        {label}
-      </span>
-      <span className="tabular truncate text-[13px] font-semibold text-ink">{value}</span>
-    </div>
-  );
-}
-
-function Job({ task, moves, loaded, devices, deviceId, stopping, howto, savingHowTo, onStop, onSaveHowTo }: Pick<ScreenPlaceProps, "moves" | "loaded" | "devices" | "deviceId" | "stopping" | "howto" | "savingHowTo" | "onStop" | "onSaveHowTo"> & { readonly task: Task }) {
-  const open = isOpen(task);
-  const now = useNow(open);
-  const look = jobLook[task.status];
-  const [whole, setWhole] = useState(false);
-  const target = devices.find((device) => device.id === task.target_device_id) ?? null;
-  const where = target === null ? "No device" : target.id === deviceId ? "This one" : target.name.replace(/\s*\(.*\)\s*$/u, "");
-
-  return (
-    <section aria-label={open ? "Working on" : "Last job"} className={`flex h-fit min-w-0 flex-col gap-4 p-5 ${open ? surface.cardActive : surface.card}`}>
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2.5">
-          <span className={`grid h-8 w-8 place-items-center rounded-full border ${look.orb}`}>
-            <Icon name={look.icon} className="h-3.5 w-3.5" />
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="hud text-[9px] text-ink-faint">{open ? "Working on" : "Last job"}</span>
-            <span className={`text-[13px] font-semibold ${look.tone}`}>{look.word}</span>
-          </span>
-        </span>
-        <span className="tabular text-[11px] text-ink-faint">{sinceWords(task.updated_at, now)}</span>
-      </div>
-      <button type="button" onClick={() => setWhole((shown) => !shown)} aria-expanded={whole} className={`text-left break-words text-[15px] leading-snug font-semibold text-ink first-letter:uppercase ${whole ? "" : "line-clamp-2"}`}>
-        {task.request_text}
-      </button>
-      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2">
-        <Stat icon="list" label="Moves" value={String(task.moves)} />
-        <Stat icon="laptop" label="Device" value={where} />
-        <Stat icon="hourglass" label={open ? "So far" : "Took"} value={lastedWords(task)} />
-      </div>
-      {!open && task.result !== null && (
-        <button type="button" onClick={() => setWhole((shown) => !shown)} className={`text-left text-[12.5px] leading-normal text-ink-muted ${whole ? "" : "line-clamp-2"}`}>
-          {task.result}
-        </button>
-      )}
-      {task.status === "completed" && task.moves > 0 &&
-        (howto === null ? (
-          <button type="button" disabled={savingHowTo} onClick={() => onSaveHowTo(task.id)} className={`${button.compact} self-start`}>
-            <Icon name="sparkle" className="h-3.5 w-3.5 text-green-300" />
-            {savingHowTo ? "Saving…" : "Save as how-to"}
-          </button>
-        ) : (
-          <span className="flex items-center gap-1.5 self-start rounded-full border border-green-400/30 bg-green-400/[0.08] px-3 py-1.5 text-[12px] font-medium text-green-300">
-            <Icon name="check" className="h-3.5 w-3.5" />
-            Saved as a how-to in Memory
-          </span>
-        ))}
-      {open && (
-        <button type="button" className={`${button.destructive} self-start`} disabled={stopping} onClick={() => onStop(task.id)}>
-          <Icon name="stop" className="h-3 w-3" />
-          {stopping ? "Stopping…" : "Stop"}
-        </button>
-      )}
-      <div className={mark.divider} />
-      <div className="flex flex-col gap-3">
-        <span className="hud flex items-center justify-between text-[9.5px] text-ink-faint">
-          <span>Moves</span>
-          {moves.length > 0 && <span className="text-green-300/70">Tap one to see why</span>}
-        </span>
-        {moves.length > 0 ? (
-          <MoveList moves={moves} />
-        ) : (
-          <p className={text.support}>{open ? (loaded ? "Looking at the screen…" : "Loading moves…") : "No moves were made."}</p>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Resting() {
-  return (
-    <div className={`flex h-fit items-center gap-3 px-4 py-3.5 ${surface.card}`}>
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-green-400/10">
-        <Icon name="sparkle" className="h-4 w-4 text-green-300" />
-      </span>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <p className="text-sm font-medium text-ink">VENOM is resting</p>
-        <p className={text.support}>Ask for something in Chat and watch VENOM do it here, live.</p>
-      </div>
-    </div>
-  );
-}
-
-export function ScreenPlace({ task, moves, loaded, picture, deviceId, devices, live, remote, watched, using, stopping, later, howto, savingHowTo, onUse, onDevices, onLoad, onStop, onSaveHowTo, onOpenLink }: ScreenPlaceProps) {
+export function ScreenPlace({ task, moves, loaded, picture, deviceId, devices, live, remote, watched, using, onUse, onDevices, onLoad }: ScreenPlaceProps) {
   const taskId = task?.id ?? null;
   const open = task !== null && isOpen(task);
   const chosen = deviceInUse(devices);
@@ -289,17 +158,7 @@ export function ScreenPlace({ task, moves, loaded, picture, deviceId, devices, l
   return (
     <Place title="Screen" eyebrow="Live view" icon="screen" width="full">
       {chosen !== null && <InUse device={chosen} self={here} onDevices={onDevices} />}
-      <div className="grid gap-4 min-[1280px]:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-w-0 flex-col gap-3">{stage()}</div>
-        {task === null ? (
-          <Resting />
-        ) : (
-          <Job task={task} moves={moves} loaded={loaded} devices={devices} deviceId={deviceId} stopping={stopping} howto={howto} savingHowTo={savingHowTo} onStop={onStop} onSaveHowTo={onSaveHowTo} />
-        )}
-      </div>
-      <div className="mt-2 border-t border-line-subtle pt-5">
-        <ForLater state={later} onOpenLink={onOpenLink} />
-      </div>
+      <div className="flex min-w-0 flex-col gap-3">{stage()}</div>
     </Place>
   );
 }

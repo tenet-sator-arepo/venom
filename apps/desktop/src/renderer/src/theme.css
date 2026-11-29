@@ -63,6 +63,8 @@
   --animate-wisp: wisp 28s linear infinite;
   --animate-cloud: cloud 14s ease-in-out infinite alternate;
   --animate-tap: tap 0.9s var(--ease-ui) forwards;
+  --animate-nudge: nudge 0.5s ease-in-out;
+  --animate-sweep: spin 5s linear infinite;
 
   @keyframes tap {
     from {
@@ -113,6 +115,19 @@
     100% {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes nudge {
+    0%,
+    100% {
+      transform: translateX(0);
+    }
+    35% {
+      transform: translateX(18px);
+    }
+    65% {
+      transform: translateX(-3px);
     }
   }
 

@@ -1,0 +1,93 @@
+import type { Message, Task } from "@venom/contracts";
+import { describe, expect, it } from "vitest";
+import { foldTasks, foldTitle, isSettled, shortName } from "../src/renderer/src/chat-folds.ts";
+
+const account = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
+const laptop = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
+const done = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e70";
+const waiting = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e71";
+
+function task(id: string, status: Task["status"], request = "open notepad and type sed"): Task {
+  return {
+    id,
+    account_id: account,
+    origin_device_id: laptop,
+    target_device_id: laptop,
+    request_text: request,
+    kind: "goal",
+    plan: [],
+    status,
+    progress: { done: 0, counted: 0, skipped: 0, ignored: 0, total: 0, percent: 0 },
+    moves: 2,
+    result: null,
+    created_at: "2026-11-29T09:00:00Z",
+    updated_at: "2026-11-29T09:01:00Z",
+  };
+}
+
+function message(id: string, speaker: Message["speaker"], kind: Message["kind"], taskId: string | null, at = "2026-11-29T09:00:00Z", words = "words"): Message {
+  return {
+    id: `0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5f${id}`,
+    account_id: account,
+    device_id: laptop,
+    speaker,
+    kind,
+    text: words,
+    task_id: taskId,
+    step_id: null,
+    move_id: null,
+    document: null,
+    created_at: at,
+  };
+}
+
+describe("finished jobs fold into one box in the chat", () => {
+  it("folds every VENOM message of a finished job into its first one, and leaves open jobs and her own words alone", () => {
+    const messages = [
+      message("01", "user", "text", null),
+      message("02", "venom", "report", done),
+      message("03", "venom", "report", done),
+      message("04", "user", "text", null),
+      message("05", "venom", "report", waiting),
+    ];
+    const tasks = new Map([
+      [done, task(done, "completed")],
+      [waiting, task(waiting, "planned")],
+    ]);
+    const folds = foldTasks(messages, tasks);
+    const head = folds.heads.get(messages[1]?.id ?? "");
+    expect([...folds.heads.keys()]).toEqual([messages[1]?.id]);
+    expect(head?.messages.map((item) => item.id)).toEqual([messages[1]?.id, messages[2]?.id]);
+    expect(head?.request).toBe("open notepad and type sed");
+    expect([...folds.hidden]).toEqual([messages[2]?.id]);
+  });
+
+  it("also folds old jobs the computer no longer lists, named from what she asked, but never a new one it has not heard of yet", () => {
+    const old = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e72";
+    const fresh = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e73";
+    const messages = [
+      message("11", "user", "text", null, "2026-11-20T08:00:00Z", "open calculator and add 1+2"),
+      message("12", "venom", "report", old, "2026-11-20T08:01:00Z"),
+      message("13", "venom", "report", fresh, "2026-11-29T10:00:00Z"),
+    ];
+    const folds = foldTasks(messages, new Map([[done, task(done, "completed")]]));
+    expect(folds.heads.get(messages[1]?.id ?? "")).toEqual({ task: null, request: "open calculator and add 1+2", messages: [messages[1]] });
+    expect(folds.heads.has(messages[2]?.id ?? "")).toBe(false);
+  });
+
+  it("counts a job as finished only once it is done, did not finish, or was stopped", () => {
+    expect(["completed", "failed", "cancelled", "stopped"].map((status) => isSettled(task(done, status as Task["status"])))).toEqual([true, true, true, true]);
+    expect(["created", "planned", "running", "awaiting_confirmation"].map((status) => isSettled(task(done, status as Task["status"])))).toEqual([false, false, false, false]);
+    expect(isSettled(undefined)).toBe(false);
+  });
+
+  it("names a job in one or two words, and keeps her full words tidy for the popup", () => {
+    expect(shortName("open Calculator and add 1+2+3+4+5+6+7+8+9 by clicking each button one at a time")).toBe("Calculator task");
+    expect(shortName("Can you open notepad and type sed")).toBe("Notepad typing");
+    expect(shortName("Use bing instead to search for taylor swift")).toBe("Bing search");
+    expect(shortName("Open another tab and search liverpool")).toBe("Liverpool search");
+    expect(shortName("Delete the old report from my Desktop")).toBe("Desktop cleanup");
+    expect(shortName("book a table for two")).toBe("Book task");
+    expect(foldTitle('  "can you   open notepad\nand type sed '.concat('"'))).toBe("Can you open notepad and type sed");
+  });
+});

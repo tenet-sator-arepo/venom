@@ -36,7 +36,7 @@ function spoken(place: PlaceName, signals: SidebarSignals): string {
   if (place === "screen" && signals.working) {
     parts.push("VENOM is working");
   }
-  if (place === "screen" && signals.later > 0) {
+  if (place === "memory" && signals.later > 0) {
     parts.push(`${signals.later} new for later`);
   }
   return parts.join(", ");
@@ -90,7 +90,7 @@ export function Sidebar({ current, signals, engine, onChoose }: SidebarProps) {
             <span className="hidden xl:inline-flex">
               <Signal place={place} signals={signals} />
             </span>
-            {place === "screen" && signals.later > 0 && (
+            {place === "memory" && signals.later > 0 && (
               <span className={`${mark.badge} absolute top-1 right-1 bg-green-400 text-on-accent xl:static`} aria-hidden="true">
                 {signals.later}
               </span>

@@ -1,18 +1,21 @@
 import type { ChatDocument, ConfirmDecision, ConfirmRequest, Device, Message, Task, TaskMove } from "@venom/contracts";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import type { SaveResult } from "../../../shared/bridge.ts";
 import type { ConversationStore } from "../conversation-store.ts";
+import { foldTasks, foldTitle, shortName, type Fold } from "../chat-folds.ts";
 import { arrange, sentFrom, type Answer } from "../conversation.ts";
 import { moveAnswerWords } from "../move-words.ts";
 import { button, mark, surface, text } from "../ui.ts";
+import { DecisionCard, RefuseButton, SlideToConfirm } from "./Decision.tsx";
 import { DocumentCard } from "./DocumentCard.tsx";
 import { Emblem } from "./Emblem.tsx";
 import { Icon } from "./Icon.tsx";
 import { JobCard } from "./JobCard.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { PlanCard } from "./PlanCard.tsx";
+import { Chip, Popup, TaskFold } from "./TaskFold.tsx";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const caret = "▍";
@@ -115,48 +118,143 @@ function answeredWords(task: Task | undefined, stepId: string | null): string {
   return "This question is closed.";
 }
 
-interface AnswerButtonsProps {
-  readonly busy: boolean;
-  readonly onAnswer: (decision: ConfirmDecision) => void;
+function Question({ message, plans, task }: { readonly message: Message; readonly plans: Plans; readonly task: Task | undefined }) {
+  if (message.move_id !== null && message.task_id !== null) {
+    const move = plans.move(message.task_id, message.move_id);
+    return <p className={`mt-2 ${text.support}`}>{move === null && task?.status === "awaiting_confirmation" ? "Type yes or no to answer." : moveAnswerWords(move)}</p>;
+  }
+  return <p className={`mt-2 ${text.support}`}>{answeredWords(task, message.step_id)}</p>;
 }
 
-function AnswerButtons({ busy, onAnswer }: AnswerButtonsProps) {
+type BodyProps = Omit<MessageItemProps, "from">;
+
+function VenomBody({ message, plans, task, job, onOpenLink, onSaveDocument }: BodyProps) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Your answer">
-      <button type="button" disabled={busy} onClick={() => onAnswer("approve")} className={button.gateApprove}>
-        <Icon name="check" className="h-3.5 w-3.5 text-status-ok" />
-        <span>{busy ? "Sending…" : "Yes, do it"}</span>
-      </button>
-      <button type="button" disabled={busy} onClick={() => onAnswer("decline")} className={button.gateCancel}>
-        <Icon name="cross" className="h-3.5 w-3.5" />
-        <span>No</span>
-      </button>
-      <span className={`${text.detail} text-ink-faint`}>or type yes or no</span>
-    </div>
+    <>
+      <Markdown source={message.text} onOpenLink={onOpenLink} />
+      {message.document !== null && <DocumentCard document={message.document} onOpenLink={onOpenLink} onSave={onSaveDocument} />}
+      {message.kind === "plan" && (
+        <PlanCard
+          task={task}
+          deviceId={plans.deviceId}
+          devices={plans.devices}
+          discarding={message.task_id !== null && plans.discarding(message.task_id)}
+          starting={message.task_id !== null && plans.starting(message.task_id)}
+          output={plans.output}
+          onDiscard={plans.discard}
+          onRun={plans.run}
+        />
+      )}
+      {message.kind === "question" && <Question message={message} plans={plans} task={task} />}
+      {job && message.task_id !== null && (
+        <JobCard
+          task={task}
+          moves={plans.moves(message.task_id)}
+          loaded={plans.loaded(message.task_id)}
+          deviceId={plans.deviceId}
+          devices={plans.devices}
+          stopping={plans.stopping(message.task_id)}
+          onLoad={plans.loadMoves}
+          onStop={plans.stop}
+          onContinue={plans.carryOn}
+          onWatch={plans.watch}
+        />
+      )}
+    </>
   );
 }
 
-function MoveQuestion({ taskId, moveId, plans, task }: { readonly taskId: string; readonly moveId: string; readonly plans: Plans; readonly task: Task | undefined }) {
-  const move = plans.move(taskId, moveId);
-  if (move?.status === "asking" && task?.status === "awaiting_confirmation") {
-    return <AnswerButtons busy={plans.sending.has(moveId)} onAnswer={(decision) => plans.answerMove(taskId, moveId, decision)} />;
-  }
-  return <p className={`mt-2 ${text.support}`}>{move === null && task?.status === "awaiting_confirmation" ? "Type yes or no to answer." : moveAnswerWords(move)}</p>;
+interface Reply {
+  readonly busy: boolean;
+  answer(decision: ConfirmDecision): void;
 }
 
-function Question({ message, plans, task }: { readonly message: Message; readonly plans: Plans; readonly task: Task | undefined }) {
+function openReply(message: Message, plans: Plans, task: Task | undefined): Reply | null {
+  if (message.kind !== "question") {
+    return null;
+  }
   if (message.move_id !== null && message.task_id !== null) {
-    return <MoveQuestion taskId={message.task_id} moveId={message.move_id} plans={plans} task={task} />;
+    const { task_id: taskId, move_id: moveId } = message;
+    const move = plans.move(taskId, moveId);
+    return move?.status === "asking" && task?.status === "awaiting_confirmation" ? { busy: plans.sending.has(moveId), answer: (decision) => plans.answerMove(taskId, moveId, decision) } : null;
   }
   const request = plans.open.find((candidate) => candidate.step_id === message.step_id);
-  if (request === undefined) {
-    return <p className={`mt-2 ${text.support}`}>{answeredWords(task, message.step_id)}</p>;
-  }
-  return <AnswerButtons busy={plans.sending.has(request.step_id)} onAnswer={(decision) => plans.answer(request, decision)} />;
+  return request === undefined ? null : { busy: plans.sending.has(request.step_id), answer: (decision) => plans.answer(request, decision) };
+}
+
+function usePopup(): readonly [boolean, () => void, () => void] {
+  const [open, setOpen] = useState(false);
+  const show = useCallback(() => setOpen(true), []);
+  const hide = useCallback(() => setOpen(false), []);
+  return [open, show, hide];
+}
+
+function PlanDecision({ message, task, plans, onOpenLink }: { readonly message: Message; readonly task: Task; readonly plans: Plans; readonly onOpenLink: (url: string) => void }) {
+  const [open, show, hide] = usePopup();
+  const starting = plans.starting(task.id);
+  const discarding = plans.discarding(task.id);
+  const target = plans.devices.find((device) => device.id === task.target_device_id) ?? null;
+  const offline = task.target_device_id !== null && target?.status !== "active";
+  const title = shortName(task.request_text);
+  const request = foldTitle(task.request_text);
+  return (
+    <>
+      <DecisionCard
+        eyebrow="Ready when you are"
+        title={title}
+        note={offline ? "That computer is offline right now" : null}
+        onSee={show}
+        details={<p className="-mt-2 line-clamp-2 text-[13px] leading-snug text-ink-muted">{request}</p>}
+      >
+        <RefuseButton label="Discard plan" icon="trash" busy={starting || discarding} onRefuse={() => plans.discard(task.id)} />
+        <SlideToConfirm label="Slide to run" busyLabel={discarding ? "Discarding" : "Starting"} icon="play" busy={starting || discarding} disabled={offline} onConfirm={() => plans.run(task.id)} />
+      </DecisionCard>
+      {open && (
+        <Popup
+          title={title}
+          subtitle={request}
+          chips={
+            target !== null && (
+              <Chip className="border-line bg-white/[0.04] text-ink-muted" icon="laptop">
+                {target.name}
+              </Chip>
+            )
+          }
+          onClose={hide}
+        >
+          <div className="flex flex-col text-[14.5px]">
+            <Markdown source={message.text} onOpenLink={onOpenLink} />
+            <PlanCard task={task} deviceId={plans.deviceId} devices={plans.devices} discarding={discarding} starting={starting} output={plans.output} onDiscard={plans.discard} onRun={plans.run} actions={false} />
+          </div>
+        </Popup>
+      )}
+    </>
+  );
+}
+
+function QuestionDecision({ message, reply, onOpenLink }: { readonly message: Message; readonly reply: Reply; readonly onOpenLink: (url: string) => void }) {
+  const [open, show, hide] = usePopup();
+  return (
+    <>
+      <DecisionCard eyebrow="VENOM asks you" title={message.text} onSee={show}>
+        <RefuseButton label="No" icon="cross" busy={reply.busy} onRefuse={() => reply.answer("decline")} />
+        <SlideToConfirm label="Slide to say yes" busyLabel="Sending" icon="check" busy={reply.busy} onConfirm={() => reply.answer("approve")} />
+      </DecisionCard>
+      {open && (
+        <Popup title="VENOM asks you" onClose={hide}>
+          <div className="text-[14.5px]">
+            <Markdown source={message.text} onOpenLink={onOpenLink} />
+          </div>
+        </Popup>
+      )}
+    </>
+  );
 }
 
 const MessageItem = memo(function MessageItem({ message, from, plans, task, job, onOpenLink, onSaveDocument }: MessageItemProps) {
   const mine = message.speaker === "user";
+  const reply = openReply(message, plans, task);
+  const waiting = message.kind === "plan" && task?.status === "planned" ? task : null;
   const edge = message.kind === "question" ? "border-l-4 border-l-status-wait" : message.kind === "report" ? (reportEdge[task?.status ?? "completed"] ?? "") : "";
   return (
     <article className={`flex animate-rise gap-3 ${mine ? "justify-end" : "justify-start"}`}>
@@ -165,41 +263,46 @@ const MessageItem = memo(function MessageItem({ message, from, plans, task, job,
         <Byline mine={mine} time={message.created_at} from={from} />
         {mine ? (
           <p className={`px-4 py-3 text-[14.5px] whitespace-pre-wrap break-words text-ink ${surface.bubble}`}>{message.text}</p>
+        ) : waiting !== null ? (
+          <PlanDecision message={message} task={waiting} plans={plans} onOpenLink={onOpenLink} />
+        ) : reply !== null ? (
+          <QuestionDecision message={message} reply={reply} onOpenLink={onOpenLink} />
         ) : (
           <div className={`w-fit max-w-full px-4 py-3.5 text-[14.5px] ${surface.venom} ${edge}`}>
-            <Markdown source={message.text} onOpenLink={onOpenLink} />
-            {message.document !== null && <DocumentCard document={message.document} onOpenLink={onOpenLink} onSave={onSaveDocument} />}
-            {message.kind === "plan" && (
-              <PlanCard
-                task={task}
-                deviceId={plans.deviceId}
-                devices={plans.devices}
-                discarding={message.task_id !== null && plans.discarding(message.task_id)}
-                starting={message.task_id !== null && plans.starting(message.task_id)}
-                output={plans.output}
-                onDiscard={plans.discard}
-                onRun={plans.run}
-              />
-            )}
-            {message.kind === "question" && <Question message={message} plans={plans} task={task} />}
-            {job && message.task_id !== null && (
-              <JobCard
-                task={task}
-                moves={plans.moves(message.task_id)}
-                loaded={plans.loaded(message.task_id)}
-                deviceId={plans.deviceId}
-                devices={plans.devices}
-                stopping={plans.stopping(message.task_id)}
-                onLoad={plans.loadMoves}
-                onStop={plans.stop}
-                onContinue={plans.carryOn}
-                onWatch={plans.watch}
-              />
-            )}
+            <VenomBody message={message} plans={plans} task={task} job={job} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />
           </div>
         )}
       </div>
       {mine && <YouMark />}
+    </article>
+  );
+});
+
+interface FoldItemProps {
+  readonly fold: Fold;
+  readonly plans: Plans;
+  readonly jobs: ReadonlySet<string>;
+  readonly onOpenLink: (url: string) => void;
+  readonly onSaveDocument: (document: ChatDocument) => Promise<SaveResult>;
+}
+
+const FoldItem = memo(function FoldItem({ fold, plans, jobs, onOpenLink, onSaveDocument }: FoldItemProps) {
+  const { task, request, messages } = fold;
+  const head = messages[0];
+  return (
+    <article className="flex animate-rise gap-3">
+      <VenomMark />
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:max-w-[88%]">
+        <Byline mine={false} time={head?.created_at ?? null} />
+        <TaskFold
+          task={task}
+          request={request}
+          messages={messages}
+          deviceId={plans.deviceId}
+          devices={plans.devices}
+          body={(message) => <VenomBody message={message} plans={plans} task={task ?? undefined} job={jobs.has(message.id)} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />}
+        />
+      </div>
     </article>
   );
 });
@@ -317,6 +420,7 @@ export function MessageList({ name, store, devices, deviceId, plans, onOpenLink,
     }
     return new Set(first.values());
   }, [messages, plans.tasks]);
+  const folds = useMemo(() => foldTasks(messages, plans.tasks), [messages, plans.tasks]);
 
   useLayoutEffect(() => {
     const element = scroller.current;
@@ -375,22 +479,33 @@ export function MessageList({ name, store, devices, deviceId, plans, onOpenLink,
         </div>
         {empty && <p className={`mx-auto max-w-[860px] px-6 pt-6 text-center ${text.support}`}>Ask VENOM anything, or tell it what to do on any of your devices.</p>}
         <ol ref={content} className="mx-auto flex max-w-[860px] flex-col gap-6 px-4 py-6 sm:px-6" aria-label="Conversation">
-          {placed.map(({ message, answers: pending }) => (
-            <li key={message.id} className="flex flex-col gap-5">
-              <MessageItem
-                message={message}
-                from={sentFrom(message, devices, deviceId)}
-                plans={plans}
-                task={message.task_id === null ? undefined : plans.tasks.get(message.task_id)}
-                job={jobs.has(message.id)}
-                onOpenLink={onOpenLink}
-                onSaveDocument={onSaveDocument}
-              />
-              {pending.map((answer) => (
-                <AnswerItem key={answer.requestId} answer={answer} onRetry={retry} onOpenLink={onOpenLink} />
-              ))}
-            </li>
-          ))}
+          {placed.map(({ message, answers: pending }) => {
+            const task = message.task_id === null ? undefined : plans.tasks.get(message.task_id);
+            const folded = folds.heads.get(message.id);
+            if (folds.hidden.has(message.id) && pending.length === 0) {
+              return null;
+            }
+            return (
+              <li key={message.id} className="flex flex-col gap-5">
+                {folds.hidden.has(message.id) ? null : folded !== undefined ? (
+                  <FoldItem fold={folded} plans={plans} jobs={jobs} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />
+                ) : (
+                  <MessageItem
+                    message={message}
+                    from={sentFrom(message, devices, deviceId)}
+                    plans={plans}
+                    task={task}
+                    job={jobs.has(message.id)}
+                    onOpenLink={onOpenLink}
+                    onSaveDocument={onSaveDocument}
+                  />
+                )}
+                {pending.map((answer) => (
+                  <AnswerItem key={answer.requestId} answer={answer} onRetry={retry} onOpenLink={onOpenLink} />
+                ))}
+              </li>
+            );
+          })}
           {loose.map((answer) => (
             <li key={answer.requestId}>
               <AnswerItem answer={answer} onRetry={retry} onOpenLink={onOpenLink} />
