@@ -65,6 +65,7 @@ const bridge: VenomBridge = {
   screenSignal: (toDeviceId, sessionId, signal) => ipcRenderer.invoke(channels.screenSignal, toDeviceId, sessionId, signal),
   remoteSession: (deviceId, on) => ipcRenderer.invoke(channels.remoteSession, deviceId, on),
   remote: (deviceId, action) => ipcRenderer.invoke(channels.remote, deviceId, action),
+  pointer: () => ipcRenderer.invoke(channels.pointer),
   connection: () => ipcRenderer.invoke(channels.connection),
   onEvent: (listener) => subscribe<GatewayEvent>(channels.event, listener),
   onConnection: (listener) => subscribe<ConnectionState>(channels.connectionChanged, listener),

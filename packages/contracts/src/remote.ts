@@ -4,27 +4,32 @@ import { contracts } from "./registry.ts";
 import { ScreenKey, screenLimits } from "./screen.ts";
 
 const share = z.number().min(0).max(1);
+const nudge = z.number().min(-1).max(1);
 
 export const RemoteSpot = z
   .strictObject({ x: share, y: share })
   .register(contracts, { id: "RemoteSpot" });
 
+export const RemoteMove = z
+  .strictObject({ kind: z.literal("move"), dx: nudge, dy: nudge })
+  .register(contracts, { id: "RemoteMove" });
+
 export const RemoteClick = z
-  .strictObject({ kind: z.literal("click"), spot: RemoteSpot })
+  .strictObject({ kind: z.literal("click"), spot: RemoteSpot.optional() })
   .register(contracts, { id: "RemoteClick" });
 
 export const RemoteDouble = z
-  .strictObject({ kind: z.literal("double"), spot: RemoteSpot })
+  .strictObject({ kind: z.literal("double"), spot: RemoteSpot.optional() })
   .register(contracts, { id: "RemoteDouble" });
 
 export const RemoteRight = z
-  .strictObject({ kind: z.literal("right"), spot: RemoteSpot })
+  .strictObject({ kind: z.literal("right"), spot: RemoteSpot.optional() })
   .register(contracts, { id: "RemoteRight" });
 
 export const RemoteScroll = z
   .strictObject({
     kind: z.literal("scroll"),
-    spot: RemoteSpot,
+    spot: RemoteSpot.optional(),
     direction: z.enum(["up", "down"]),
     steps: z.int().min(1).max(screenLimits.scrollSteps),
   })
@@ -39,7 +44,7 @@ export const RemoteType = z
   .register(contracts, { id: "RemoteType" });
 
 export const RemoteAction = z
-  .discriminatedUnion("kind", [RemoteClick, RemoteDouble, RemoteRight, RemoteScroll, RemoteKey, RemoteType])
+  .discriminatedUnion("kind", [RemoteMove, RemoteClick, RemoteDouble, RemoteRight, RemoteScroll, RemoteKey, RemoteType])
   .register(contracts, { id: "RemoteAction" });
 
 export const SendRemote = z

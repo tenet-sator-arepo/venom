@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { CommandBody, CommandFrame, CommandReport, DeviceAction, Observation, ObservationReport, SpotReport, StepOutputChunk } from "@venom/contracts";
+import type { CommandBody, CommandFrame, CommandReport, DeviceAction, Observation, ObservationReport, RemoteAction, SpotReport, StepOutputChunk } from "@venom/contracts";
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
@@ -383,5 +383,30 @@ describe("the hands in VENOM's look, think, act loop", () => {
     ]);
     expect(calls.map((call) => call.timeoutMs)).toEqual([10_000, 25_500, 10_000]);
     expect([most, reports.length, hands.busy]).toEqual([1, 0, false]);
+  });
+
+  it("folds her finger slides into one pointer move while the hands are busy, and keeps her tap after them", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { hands, calls } = bench(async () => {
+      await gate;
+      return ok("Done.");
+    });
+    const from = randomUUID();
+    const send = (action: RemoteAction) => hands.receive(signed({ kind: "remote", from_device_id: from, action }).frame);
+    send({ kind: "move", dx: 0.01, dy: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    send({ kind: "move", dx: 0.25, dy: -0.5 });
+    send({ kind: "move", dx: 0.75, dy: -0.75 });
+    send({ kind: "click" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(calls.map((call) => call.request)).toEqual([
+      { op: "remote", action: { kind: "move", dx: 0.01, dy: 0 } },
+      { op: "remote", action: { kind: "move", dx: 1, dy: -1 } },
+      { op: "remote", action: { kind: "click" } },
+    ]);
   });
 });

@@ -1,50 +1,34 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type RefObject, type WheelEvent as ReactWheelEvent } from "react";
-import { gesture, panBy, pictureBox, remoteKeys, spotIn, viewLimits, zoomAt, type RemoteAction, type RemoteControl, type RemoteSpot, type RemoteTouchKind, type View } from "../remote.ts";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type WheelEvent as ReactWheelEvent } from "react";
+import { glide, pad, pictureBox, remoteKeys, spotIn, type RemoteAction, type RemoteControl, type RemoteSpot } from "../remote.ts";
+import { onPointer } from "../rtc-peer.ts";
 import { Icon } from "./Icon.tsx";
+
+type RingKind = "click" | "right";
 
 interface Ring {
   readonly id: number;
   readonly left: number;
   readonly top: number;
-  readonly kind: RemoteTouchKind;
+  readonly kind: RingKind;
 }
 
-interface Aim {
-  readonly pointer: number;
+interface Finger {
   readonly startX: number;
   readonly startY: number;
-  readonly touch: boolean;
   x: number;
   y: number;
+  at: number;
+}
+
+interface Stroke {
+  mode: "one" | "two";
+  readonly began: number;
   moved: boolean;
+  scroll: number;
 }
 
-interface Pinch {
-  readonly distance: number;
-  readonly midX: number;
-  readonly midY: number;
-  readonly left: number;
-  readonly top: number;
-  readonly view: View;
-}
-
-export interface Loupe {
-  readonly x: number;
-  readonly y: number;
-}
-
-interface Frame {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-const loupeSize = 132;
-
-const ringTone: Record<Ring["kind"], string> = {
+const ringTone: Record<RingKind, string> = {
   click: "border-green-300 shadow-[0_0_18px_4px_rgba(31,242,92,0.55)]",
-  double: "border-green-200 shadow-[0_0_22px_6px_rgba(31,242,92,0.7)]",
   right: "border-status-wait shadow-[0_0_18px_4px_rgba(242,196,109,0.55)]",
 };
 
@@ -70,50 +54,32 @@ export function RemoteSwitch({ remote }: { readonly remote: RemoteControl }) {
   );
 }
 
-function distance(a: { readonly x: number; readonly y: number }, b: { readonly x: number; readonly y: number }): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
+function middleOf(fingers: ReadonlyMap<number, Finger>): { readonly x: number; readonly y: number } {
+  const all = [...fingers.values()];
+  return { x: all.reduce((sum, finger) => sum + finger.x, 0) / Math.max(1, all.length), y: all.reduce((sum, finger) => sum + finger.y, 0) / Math.max(1, all.length) };
 }
 
-export function RemoteLayer({
+export function RemoteSurface({
   video,
-  view,
-  secondary,
-  onView,
   onAction,
-  onLoupe,
+  className,
+  children,
 }: {
   readonly video: RefObject<HTMLVideoElement | null>;
-  readonly view: View;
-  readonly secondary: boolean;
-  readonly onView: (view: View) => void;
   readonly onAction: (action: RemoteAction) => void;
-  readonly onLoupe: (loupe: Loupe | null) => void;
+  readonly className: string;
+  readonly children?: ReactNode;
 }) {
-  const layer = useRef<HTMLDivElement>(null);
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const aim = useRef<Aim | null>(null);
-  const pinch = useRef<Pinch | null>(null);
-  const settling = useRef(false);
-  const single = useRef<{ readonly timer: number; readonly x: number; readonly y: number } | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const fingers = useRef(new Map<number, Finger>());
+  const stroke = useRef<Stroke | null>(null);
+  const middle = useRef({ x: 0, y: 0 });
   const counter = useRef(0);
   const [rings, setRings] = useState<readonly Ring[]>([]);
 
-  useEffect(
-    () => () => {
-      if (single.current !== null) {
-        window.clearTimeout(single.current.timer);
-      }
-    },
-    [],
-  );
-
-  function frame(): Frame | null {
+  function ratio(): number {
     const element = video.current;
-    if (element === null) {
-      return null;
-    }
-    const rect = element.getBoundingClientRect();
-    return { left: rect.left - view.x, top: rect.top - view.y, width: element.offsetWidth, height: element.offsetHeight };
+    return element === null || element.videoHeight === 0 ? 16 / 9 : element.videoWidth / element.videoHeight;
   }
 
   function spotAt(clientX: number, clientY: number): RemoteSpot | null {
@@ -125,8 +91,8 @@ export function RemoteLayer({
     return spotIn(pictureBox({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }, element.videoWidth, element.videoHeight), clientX, clientY);
   }
 
-  function ring(clientX: number, clientY: number, kind: Ring["kind"]) {
-    const box = layer.current?.getBoundingClientRect();
+  function ring(clientX: number, clientY: number, kind: RingKind) {
+    const box = surface.current?.getBoundingClientRect();
     if (box === undefined) {
       return;
     }
@@ -136,261 +102,230 @@ export function RemoteLayer({
     window.setTimeout(() => setRings((current) => current.filter((item) => item.id !== next.id)), 950);
   }
 
-  function touch(kind: RemoteTouchKind, clientX: number, clientY: number) {
-    const spot = spotAt(clientX, clientY);
-    if (spot === null) {
-      return;
-    }
-    ring(clientX, clientY, kind);
-    onAction({ kind, spot });
-  }
-
-  function stopAiming() {
-    aim.current = null;
-    onLoupe(null);
-  }
-
-  function startPinch() {
-    const [first, second] = [...pointers.current.values()];
-    const box = frame();
-    if (first === undefined || second === undefined || box === null) {
-      return;
-    }
-    pinch.current = { distance: Math.max(1, distance(first, second)), midX: (first.x + second.x) / 2, midY: (first.y + second.y) / 2, left: box.left, top: box.top, view };
-  }
-
   function down(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.pointerType === "mouse" && event.button !== 0) {
+    if (event.pointerType === "mouse") {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (pointers.current.size >= 2) {
-      stopAiming();
-      settling.current = true;
-      startPinch();
+    fingers.current.set(event.pointerId, { startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, at: event.timeStamp });
+    if (fingers.current.size === 1) {
+      stroke.current = { mode: "one", began: event.timeStamp, moved: false, scroll: 0 };
       return;
     }
-    if (settling.current) {
-      return;
-    }
-    const touching = event.pointerType !== "mouse";
-    aim.current = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, touch: touching, x: event.clientX, y: event.clientY, moved: false };
-    if (touching) {
-      onLoupe({ x: event.clientX, y: event.clientY });
+    if (stroke.current !== null && fingers.current.size === 2) {
+      stroke.current.mode = "two";
+      stroke.current.moved = stroke.current.moved || event.timeStamp - stroke.current.began > pad.tapMs;
+      stroke.current.scroll = 0;
+      middle.current = middleOf(fingers.current);
     }
   }
 
   function move(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!pointers.current.has(event.pointerId)) {
+    const finger = fingers.current.get(event.pointerId);
+    const current = stroke.current;
+    if (finger === undefined || current === null) {
       return;
     }
-    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    const pinching = pinch.current;
-    if (pinching !== null) {
-      const [first, second] = [...pointers.current.values()];
-      const box = frame();
-      if (first === undefined || second === undefined || box === null) {
+    const dx = event.clientX - finger.x;
+    const dy = event.clientY - finger.y;
+    const ms = event.timeStamp - finger.at;
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+    finger.at = event.timeStamp;
+    if (current.mode === "two") {
+      const next = middleOf(fingers.current);
+      const shift = next.y - middle.current.y;
+      middle.current = next;
+      if (!current.moved && Math.hypot(event.clientX - finger.startX, event.clientY - finger.startY) > pad.slop) {
+        current.moved = true;
+      }
+      if (!current.moved) {
         return;
       }
-      const midX = (first.x + second.x) / 2;
-      const midY = (first.y + second.y) / 2;
-      const zoomed = zoomAt(pinching.view, distance(first, second) / pinching.distance, pinching.midX - pinching.left, pinching.midY - pinching.top, box.width, box.height);
-      onView(panBy(zoomed, midX - pinching.midX, midY - pinching.midY, box.width, box.height));
+      current.scroll += shift;
+      const steps = Math.trunc(current.scroll / pad.scrollPx);
+      if (steps !== 0) {
+        current.scroll -= steps * pad.scrollPx;
+        onAction({ kind: "scroll", direction: steps < 0 ? "down" : "up", steps: Math.min(10, Math.abs(steps)) });
+      }
       return;
     }
-    const started = aim.current;
-    if (started === null || started.pointer !== event.pointerId) {
+    if (!current.moved) {
+      if (Math.hypot(event.clientX - finger.startX, event.clientY - finger.startY) <= pad.slop) {
+        return;
+      }
+      current.moved = true;
+      onAction({ kind: "move", ...glide(event.clientX - finger.startX, event.clientY - finger.startY, event.timeStamp - current.began, ratio()) });
       return;
     }
-    started.x = event.clientX;
-    started.y = event.clientY;
-    if (!started.moved && Math.hypot(event.clientX - started.startX, event.clientY - started.startY) > gesture.slop) {
-      started.moved = true;
-    }
-    if (started.touch) {
-      onLoupe({ x: event.clientX, y: event.clientY });
+    if (dx !== 0 || dy !== 0) {
+      onAction({ kind: "move", ...glide(dx, dy, ms, ratio()) });
     }
   }
 
   function up(event: ReactPointerEvent<HTMLDivElement>) {
-    pointers.current.delete(event.pointerId);
-    if (pinch.current !== null) {
-      if (pointers.current.size < 2) {
-        pinch.current = null;
-      }
-      if (pointers.current.size === 0) {
-        settling.current = false;
-      }
+    const finger = fingers.current.get(event.pointerId);
+    fingers.current.delete(event.pointerId);
+    const current = stroke.current;
+    if (finger === undefined || current === null) {
       return;
     }
-    if (pointers.current.size === 0) {
-      settling.current = false;
-    }
-    const started = aim.current;
-    if (started === null || started.pointer !== event.pointerId) {
+    if (fingers.current.size > 0) {
+      middle.current = middleOf(fingers.current);
       return;
     }
-    stopAiming();
-    if (secondary) {
-      touch("right", started.x, started.y);
-      return;
+    stroke.current = null;
+    const quick = event.timeStamp - current.began;
+    if (current.mode === "one" && !current.moved && quick <= pad.tapMs) {
+      ring(finger.x, finger.y, "click");
+      onAction({ kind: "click" });
     }
-    if (started.moved) {
-      touch("click", started.x, started.y);
-      return;
+    if (current.mode === "two" && !current.moved && quick <= pad.pairMs) {
+      ring(finger.x, finger.y, "right");
+      onAction({ kind: "right" });
     }
-    const waiting = single.current;
-    if (waiting !== null && Math.hypot(started.x - waiting.x, started.y - waiting.y) <= gesture.slop * 3) {
-      window.clearTimeout(waiting.timer);
-      single.current = null;
-      touch("double", waiting.x, waiting.y);
-      return;
-    }
-    const { x, y } = started;
-    single.current = {
-      x,
-      y,
-      timer: window.setTimeout(() => {
-        single.current = null;
-        touch("click", x, y);
-      }, gesture.doubleMs),
-    };
   }
 
   function cancel(event: ReactPointerEvent<HTMLDivElement>) {
-    pointers.current.delete(event.pointerId);
-    if (pointers.current.size < 2) {
-      pinch.current = null;
+    fingers.current.delete(event.pointerId);
+    if (fingers.current.size === 0) {
+      stroke.current = null;
     }
-    if (pointers.current.size === 0) {
-      settling.current = false;
-    }
-    stopAiming();
   }
 
-  function wheel(event: ReactWheelEvent<HTMLDivElement>) {
-    if (event.deltaY === 0) {
-      return;
-    }
-    if (event.ctrlKey) {
-      const box = frame();
-      if (box !== null) {
-        onView(zoomAt(view, event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX - box.left, event.clientY - box.top, box.width, box.height));
-      }
+  function press(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "mouse" || event.button !== 0) {
       return;
     }
     const spot = spotAt(event.clientX, event.clientY);
     if (spot !== null) {
+      ring(event.clientX, event.clientY, "click");
+      onAction({ kind: "click", spot });
+    }
+  }
+
+  function wheel(event: ReactWheelEvent<HTMLDivElement>) {
+    const spot = spotAt(event.clientX, event.clientY);
+    if (event.deltaY !== 0 && spot !== null) {
       onAction({ kind: "scroll", spot, direction: event.deltaY > 0 ? "down" : "up", steps: Math.min(3, Math.max(1, Math.round(Math.abs(event.deltaY) / 100))) });
     }
   }
 
   return (
     <div
-      ref={layer}
+      ref={surface}
       role="application"
-      aria-label="Remote control of the live screen"
+      aria-label="Touchpad for the computer"
       onPointerDown={down}
       onPointerMove={move}
-      onPointerUp={up}
+      onPointerUp={(event) => {
+        up(event);
+        press(event);
+      }}
       onPointerCancel={cancel}
       onWheel={wheel}
       onContextMenu={(event) => {
         event.preventDefault();
-        if (aim.current === null) {
-          touch("right", event.clientX, event.clientY);
+        if (fingers.current.size > 0) {
+          return;
+        }
+        const spot = spotAt(event.clientX, event.clientY);
+        if (spot !== null) {
+          ring(event.clientX, event.clientY, "right");
+          onAction({ kind: "right", spot });
         }
       }}
-      className="absolute inset-0 z-[5] cursor-crosshair touch-none select-none"
+      className={`touch-none select-none ${className}`}
     >
-      <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_2px_rgba(77,255,124,0.55),inset_0_0_42px_-6px_rgba(31,242,92,0.45)]" />
+      {children}
       {rings.map((item) => (
         <span key={item.id} aria-hidden="true" className="pointer-events-none absolute" style={{ left: item.left, top: item.top }}>
           <span className={`absolute -top-6 -left-6 h-12 w-12 animate-tap rounded-full border-[2.5px] ${ringTone[item.kind]}`} />
           <span className={`absolute -top-3 -left-3 h-6 w-6 animate-tap rounded-full border-2 [animation-delay:120ms] ${ringTone[item.kind]}`} />
-          <span className="absolute -top-1.5 -left-1.5 h-3 w-3 rounded-full bg-green-300 shadow-[0_0_12px_4px_rgba(31,242,92,0.95)]" />
         </span>
       ))}
     </div>
   );
 }
 
-export function RemoteLens({ video, stream, area, loupe, view }: { readonly video: RefObject<HTMLVideoElement | null>; readonly stream: MediaStream; readonly area: RefObject<HTMLDivElement | null>; readonly loupe: Loupe; readonly view: View }) {
-  const lens = useRef<HTMLVideoElement>(null);
+export function TouchPad({ video, onAction }: { readonly video: RefObject<HTMLVideoElement | null>; readonly onAction: (action: RemoteAction) => void }) {
+  return (
+    <RemoteSurface
+      video={video}
+      onAction={onAction}
+      className="glass-strong relative isolate h-[min(34vh,300px)] min-h-[190px] overflow-hidden rounded-overlay border border-green-400/20 bg-[radial-gradient(ellipse_at_50%_115%,rgba(31,242,92,0.13),transparent_62%)]"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(rgba(77,255,124,0.22)_1px,transparent_1.2px)] [background-size:18px_18px] [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_80%)]"
+      />
+      <span aria-hidden="true" className="pointer-events-none absolute inset-3 rounded-[18px] border border-dashed border-green-400/15" />
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-6">
+        <span className="hud text-[10px] tracking-[0.28em] text-green-300/70">Touchpad</span>
+        <div className="flex items-start justify-center gap-5 text-center">
+          <span className="flex w-16 flex-col items-center gap-1.5">
+            <span className="grid h-9 w-9 place-items-center rounded-full border border-green-400/25 bg-green-400/[0.06]">
+              <Icon name="tap" className="h-4 w-4 text-green-300" />
+            </span>
+            <span className="text-[10.5px] leading-tight text-ink-muted">Slide to move</span>
+          </span>
+          <span className="flex w-16 flex-col items-center gap-1.5">
+            <span className="grid h-9 w-9 place-items-center rounded-full border border-green-400/25 bg-green-400/[0.06]">
+              <span className="h-2.5 w-2.5 rounded-full bg-green-300 shadow-[0_0_10px_2px_rgba(31,242,92,0.8)]" />
+            </span>
+            <span className="text-[10.5px] leading-tight text-ink-muted">Tap to click</span>
+          </span>
+          <span className="flex w-16 flex-col items-center gap-1.5">
+            <span className="grid h-9 w-9 place-items-center gap-0.5 rounded-full border border-status-wait/30 bg-status-wait/[0.06]">
+              <span className="flex gap-1">
+                <span className="h-2 w-2 rounded-full bg-status-wait/90" />
+                <span className="h-2 w-2 rounded-full bg-status-wait/90" />
+              </span>
+            </span>
+            <span className="text-[10.5px] leading-tight text-ink-muted">Two fingers: right click, scroll</span>
+          </span>
+        </div>
+      </div>
+    </RemoteSurface>
+  );
+}
 
-  useEffect(() => {
-    const element = lens.current;
-    if (element !== null && element.srcObject !== stream) {
-      element.srcObject = stream;
-      void element.play().catch(() => undefined);
-    }
-  }, [stream]);
+export function PointerMark({ video, stage }: { readonly video: RefObject<HTMLVideoElement | null>; readonly stage: RefObject<HTMLDivElement | null> }) {
+  const mark = useRef<HTMLSpanElement>(null);
 
-  const element = video.current;
-  const box = area.current?.getBoundingClientRect();
-  if (element === null || box === undefined) {
-    return null;
-  }
-  const rect = element.getBoundingClientRect();
-  const power = view.scale >= 2.5 ? 1.6 : gesture.loupe;
-  const half = loupeSize / 2;
-  const left = Math.min(Math.max(loupe.x - box.left - half, 4), box.width - loupeSize - 4);
-  const above = loupe.y - box.top - loupeSize - 28;
-  const top = above < 4 ? Math.min(loupe.y - box.top + 28, box.height - loupeSize - 4) : above;
+  useEffect(
+    () =>
+      onPointer((spot) => {
+        const element = video.current;
+        const holder = stage.current;
+        const arrow = mark.current;
+        if (arrow === null) {
+          return;
+        }
+        if (spot === null || element === null || holder === null) {
+          arrow.style.opacity = "0";
+          return;
+        }
+        const rect = element.getBoundingClientRect();
+        const frame = holder.getBoundingClientRect();
+        const box = pictureBox({ left: rect.left - frame.left, top: rect.top - frame.top, width: rect.width, height: rect.height }, element.videoWidth, element.videoHeight);
+        arrow.style.opacity = "1";
+        arrow.style.transform = `translate(${box.left + spot.x * box.width}px, ${box.top + spot.y * box.height}px)`;
+      }),
+    [video, stage],
+  );
 
   return (
-    <span
-      aria-hidden="true"
-      className="pointer-events-none absolute z-30 overflow-hidden rounded-full border-2 border-green-300 bg-black shadow-[0_0_0_4px_rgba(5,8,6,0.75),0_0_30px_-2px_rgba(31,242,92,0.9)]"
-      style={{ left, top, width: loupeSize, height: loupeSize }}
-    >
-      <video
-        ref={lens}
-        muted
-        playsInline
-        className="absolute max-w-none object-contain"
-        style={{ left: half - (loupe.x - rect.left) * power, top: half - (loupe.y - rect.top) * power, width: rect.width * power, height: rect.height * power }}
-      />
-      <span className="absolute top-1/2 left-1/2 h-px w-7 -translate-x-1/2 bg-green-300 shadow-[0_0_6px_rgba(31,242,92,0.9)]" />
-      <span className="absolute top-1/2 left-1/2 h-7 w-px -translate-y-1/2 bg-green-300 shadow-[0_0_6px_rgba(31,242,92,0.9)]" />
-      <span className="absolute top-1/2 left-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-green-300" />
+    <span ref={mark} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-20 opacity-0 transition-opacity duration-150" style={{ willChange: "transform" }}>
+      <span className="absolute -top-4 -left-4 h-8 w-8 animate-breathe rounded-full bg-green-400/20 blur-[2px]" />
+      <svg viewBox="0 0 24 24" className="absolute -top-px -left-px h-6 w-6 drop-shadow-[0_0_6px_rgba(31,242,92,0.95)]">
+        <path d="M2 1.5 L2 19 L6.6 14.6 L9.6 21.6 L13 20.1 L10 13.3 L16.4 13.3 Z" fill="#050806" stroke="#4dff7c" strokeWidth="1.6" strokeLinejoin="round" />
+      </svg>
     </span>
   );
 }
 
-export function ZoomBar({ view, onZoom, onFit }: { readonly view: View; readonly onZoom: (factor: number) => void; readonly onFit: () => void }) {
-  const round = "grid h-9 w-9 place-items-center rounded-full text-ink transition-colors duration-200 ease-ui hover:text-green-300 disabled:text-ink-faint";
-  return (
-    <div className="glass-strong pointer-events-auto flex items-center gap-0.5 rounded-full p-0.5" role="group" aria-label="Zoom">
-      <button type="button" className={round} onClick={() => onZoom(1 / viewLimits.step)} disabled={view.scale <= viewLimits.min} aria-label="Zoom out">
-        <Icon name="dash" className="h-4 w-4" />
-      </button>
-      <button type="button" onClick={onFit} disabled={view.scale <= viewLimits.min} className="hud min-w-11 rounded-full px-1.5 text-center text-[11px] text-green-300 tabular-nums disabled:text-ink-faint" aria-label="Fit the whole screen">
-        {view.scale.toFixed(1)}×
-      </button>
-      <button type="button" className={round} onClick={() => onZoom(viewLimits.step)} disabled={view.scale >= viewLimits.max} aria-label="Zoom in">
-        <Icon name="plus" className="h-4 w-4" />
-      </button>
-    </div>
-  );
-}
-
-export function RemoteDock({
-  remote,
-  name,
-  spot,
-  secondary,
-  floating,
-  onSecondary,
-}: {
-  readonly remote: RemoteControl;
-  readonly name: string;
-  readonly spot: RemoteSpot;
-  readonly secondary: boolean;
-  readonly floating: boolean;
-  readonly onSecondary: () => void;
-}) {
+export function RemoteDock({ remote, name, floating }: { readonly remote: RemoteControl; readonly name: string; readonly floating: boolean }) {
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState("");
   const field = useRef<HTMLInputElement>(null);
@@ -415,7 +350,7 @@ export function RemoteDock({
   }
 
   const key =
-    "grid h-10 min-w-0 place-items-center rounded-xl border border-line bg-white/[0.04] px-1 text-[12.5px] font-semibold text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:bg-green-400/20 sm:min-w-10 sm:px-3";
+    "grid h-10 min-w-0 place-items-center rounded-xl border border-line bg-white/[0.04] px-1 text-[12.5px] font-semibold text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:bg-green-400/20 sm:min-w-11 sm:px-3";
 
   return (
     <div className={`flex flex-col gap-2 p-2 sm:p-2.5 ${floating ? "glass-strong rounded-[22px] bg-black/55 shadow-[0_10px_40px_-8px_rgba(0,0,0,0.9)] backdrop-blur-md" : "glass-strong rounded-overlay"}`}>
@@ -447,13 +382,13 @@ export function RemoteDock({
           </button>
         </form>
       )}
-      <div className="grid grid-cols-5 gap-1.5 sm:flex sm:items-center">
+      <div className="grid grid-cols-[repeat(5,minmax(0,1fr))_auto] gap-1.5 sm:flex sm:items-center">
         <button
           type="button"
           onClick={() => setTyping((open) => !open)}
           aria-pressed={typing}
           aria-label="Keyboard"
-          className={`grid h-10 shrink-0 place-items-center sm:w-11 rounded-xl border transition-colors duration-200 ease-ui ${typing ? "border-green-400/60 bg-green-400/15 text-green-300" : "border-line bg-white/[0.04] text-ink hover:text-green-300"}`}
+          className={`grid h-10 shrink-0 place-items-center rounded-xl border transition-colors duration-200 ease-ui sm:w-11 ${typing ? "border-green-400/60 bg-green-400/15 text-green-300" : "border-line bg-white/[0.04] text-ink hover:text-green-300"}`}
         >
           <Icon name="keyboard" className="h-[18px] w-[18px]" />
         </button>
@@ -462,28 +397,12 @@ export function RemoteDock({
             {item.label}
           </button>
         ))}
-        <span className="hidden h-6 w-px shrink-0 bg-line-subtle sm:block" />
-        <button
-          type="button"
-          onClick={onSecondary}
-          aria-pressed={secondary}
-          aria-label="Next tap is a right click"
-          className={`grid h-10 min-w-0 place-items-center rounded-xl border transition-colors duration-200 ease-ui sm:w-10 ${secondary ? "border-status-wait/70 bg-status-wait/15 text-status-wait" : "border-line bg-white/[0.04] text-ink hover:text-green-300"}`}
-        >
-          <Icon name="mouse" className="h-[18px] w-[18px]" />
-        </button>
-        <button type="button" aria-label="Scroll up" onClick={() => remote.send({ kind: "scroll", spot, direction: "up", steps: 3 })} className={key}>
-          <Icon name="chevron" className="h-4 w-4 rotate-180" />
-        </button>
-        <button type="button" aria-label="Scroll down" onClick={() => remote.send({ kind: "scroll", spot, direction: "down", steps: 3 })} className={key}>
-          <Icon name="chevron" className="h-4 w-4" />
-        </button>
         <span className="hidden flex-1 sm:block" />
         <button
           type="button"
           onClick={remote.toggle}
           aria-label="Done, hand the computer back"
-          className="col-span-2 flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-green-400/40 bg-green-400/[0.08] px-3 text-[12.5px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/15"
+          className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-green-400/40 bg-green-400/[0.08] px-3 text-[12.5px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/15"
         >
           <Icon name="check" className="h-4 w-4" />
           Done

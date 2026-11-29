@@ -2,7 +2,8 @@ import type { Device } from "@venom/contracts";
 import { useEffect, useMemo, useState } from "react";
 import type { VenomBridge } from "../../shared/bridge.ts";
 import { canShare, type ScreenShare } from "./live-screen.ts";
-import { captureOptions, laterWithTimers, sendingPeer } from "./rtc-peer.ts";
+import { pointerMs } from "./remote.ts";
+import { captureOptions, laterWithTimers, sendingPeer, sharePointer } from "./rtc-peer.ts";
 import { ScreenSharer } from "./screen-share.ts";
 
 function release(stream: MediaStream): void {
@@ -52,6 +53,29 @@ export function useScreenShare(bridge: VenomBridge, devices: readonly Device[], 
       setWatcherIds([]);
     };
   }, [bridge, sharing]);
+
+  const watched = watcherIds.length > 0;
+
+  useEffect(() => {
+    if (!watched) {
+      return;
+    }
+    let current = true;
+    const timer = window.setInterval(() => {
+      void bridge.pointer().then(
+        (spot) => {
+          if (current) {
+            sharePointer(spot);
+          }
+        },
+        () => undefined,
+      );
+    }, pointerMs);
+    return () => {
+      current = false;
+      window.clearInterval(timer);
+    };
+  }, [bridge, watched]);
 
   useEffect(
     () =>

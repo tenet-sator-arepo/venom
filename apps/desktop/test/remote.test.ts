@@ -1,7 +1,7 @@
 import type { Device, Task, TaskMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import { controllerWords } from "../src/renderer/src/live-screen.ts";
-import { clampView, heldFor, panBy, pictureBox, restingView, spotIn, zoomAt } from "../src/renderer/src/remote.ts";
+import { glide, heldFor, pad, pictureBox, readPointer, RemoteQueue, spotIn, type RemoteAction } from "../src/renderer/src/remote.ts";
 
 const laptop = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
 
@@ -47,13 +47,50 @@ describe("Remote: turning her touch into a spot on the computer", () => {
     expect(pictureBox({ left: 5, top: 5, width: 300, height: 200 }, 0, 0)).toEqual({ left: 5, top: 5, width: 300, height: 200 });
   });
 
-  it("zooms in around her fingers and never lets the picture slide off the stage", () => {
-    const close = zoomAt(restingView, 2, 100, 50, 400, 200);
-    expect(close).toEqual({ scale: 2, x: -100, y: -50 });
-    expect(zoomAt(close, 10, 0, 0, 400, 200).scale).toBe(5);
-    expect(zoomAt(close, 0.1, 200, 100, 400, 200)).toEqual(restingView);
-    expect(panBy(close, 500, -500, 400, 200)).toEqual({ scale: 2, x: 0, y: -200 });
-    expect(clampView({ scale: 0.5, x: 30, y: 30 }, 400, 200)).toEqual(restingView);
+  it("turns a slow finger into a small careful move and a quick swipe into a long one, the same on both axes", () => {
+    const careful = glide(42, 0, 100, 16 / 9);
+    expect(careful.dx).toBeCloseTo((42 / pad.reach) * (pad.slow + 0.42 * pad.boost), 5);
+    expect(careful.dy).toBe(0);
+    const quick = glide(42, 0, 10, 16 / 9);
+    expect(quick.dx).toBeCloseTo((42 / pad.reach) * pad.fast, 5);
+    const square = glide(30, 30, 100, 16 / 9);
+    expect(square.dy / square.dx).toBeCloseTo(16 / 9, 3);
+    expect(glide(-9000, 9000, 1, 16 / 9)).toEqual({ dx: -1, dy: 1 });
+    expect(glide(0, 21, 100, Number.NaN).dy).toBeCloseTo(glide(0, 21, 100, 16 / 9).dy, 5);
+  });
+
+  it("sends her touches one at a time, folds waiting slides together, and keeps every tap in its place", async () => {
+    const sent: RemoteAction[] = [];
+    let release: () => void = () => undefined;
+    const queue = new RemoteQueue(async (action) => {
+      sent.push(action);
+      if (sent.length === 1) {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+    });
+    queue.push({ kind: "move", dx: 0.1, dy: 0 });
+    queue.push({ kind: "move", dx: 0.2, dy: 0.1 });
+    queue.push({ kind: "move", dx: 0.3, dy: -0.4 });
+    queue.push({ kind: "click" });
+    queue.push({ kind: "move", dx: 0.9, dy: 0 });
+    queue.push({ kind: "move", dx: 0.9, dy: 0 });
+    expect(queue.waiting).toHaveLength(3);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(sent).toHaveLength(4);
+    expect(sent[1]).toMatchObject({ kind: "move", dy: expect.closeTo(-0.3, 5) });
+    expect((sent[1] as { dx: number }).dx).toBeCloseTo(0.5, 5);
+    expect(sent.slice(2)).toEqual([{ kind: "click" }, { kind: "move", dx: 1, dy: 0 }]);
+  });
+
+  it("reads where the computer's pointer is, and ignores anything else on the line", () => {
+    expect(readPointer(JSON.stringify({ x: 0.25, y: 0.75 }))).toEqual({ x: 0.25, y: 0.75 });
+    expect(readPointer("null")).toBeNull();
+    expect(readPointer(JSON.stringify({ x: 2, y: 0.5 }))).toBeNull();
+    expect(readPointer("{oops")).toBeNull();
+    expect(readPointer(new ArrayBuffer(4))).toBeNull();
   });
 
   it("offers Carry on only while VENOM's job on that computer waits for her, and not while it asks a question", () => {

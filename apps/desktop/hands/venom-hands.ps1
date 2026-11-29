@@ -915,30 +915,48 @@ function Invoke-Move($Request) {
     }
 }
 
-function Invoke-RemoteTouch([string]$Kind, $Action) {
+function Get-RemotePoint($Action) {
     $spot = Get-Arg $Action 'spot'
-    if ($null -eq $spot) { return New-Result $false 'I was not told where to touch.' }
+    if ($null -eq $spot) { return [Venom.Hands]::Here() }
     $size = [Venom.Hands]::Screen()
-    $x = [int][Math]::Round([Math]::Min(1, [Math]::Max(0, [double](Get-Arg $spot 'x'))) * ($size[0] - 1))
-    $y = [int][Math]::Round([Math]::Min(1, [Math]::Max(0, [double](Get-Arg $spot 'y'))) * ($size[1] - 1))
+    $x = [int][Math]::Round([Math]::Min(1.0, [Math]::Max(0.0,[double](Get-Arg $spot 'x'))) * ($size[0] - 1))
+    $y = [int][Math]::Round([Math]::Min(1.0, [Math]::Max(0.0,[double](Get-Arg $spot 'y'))) * ($size[1] - 1))
+    return @($x, $y)
+}
+
+function Invoke-RemoteTouch([string]$Kind, $Action) {
+    $point = Get-RemotePoint $Action
+    if ($null -eq $point) { return New-Result $false 'I could not find the pointer.' }
+    $x = $point[0]
+    $y = $point[1]
+    $at = @{ x = $x; y = $y }
     switch ($Kind) {
-        'click' { return New-Result ([Venom.Hands]::Press($x, $y, $false, 1)) "Clicked at $x,$y." }
-        'double' { return New-Result ([Venom.Hands]::Press($x, $y, $false, 2)) "Double-clicked at $x,$y." }
-        'right' { return New-Result ([Venom.Hands]::Press($x, $y, $true, 1)) "Right-clicked at $x,$y." }
+        'click' { return New-Result ([Venom.Hands]::Press($x, $y, $false, 1)) "Clicked at $x,$y." $at }
+        'double' { return New-Result ([Venom.Hands]::Press($x, $y, $false, 2)) "Double-clicked at $x,$y." $at }
+        'right' { return New-Result ([Venom.Hands]::Press($x, $y, $true, 1)) "Right-clicked at $x,$y." $at }
         'scroll' {
             $steps = [int](Get-Arg $Action 'steps')
             if ($steps -lt 1 -or $steps -gt 10) { return New-Result $false 'I can scroll 1 to 10 steps at a time.' }
             $notches = if ([string](Get-Arg $Action 'direction') -eq 'down') { -$steps } else { $steps }
-            return New-Result ([Venom.Hands]::Roll($x, $y, $notches)) "Scrolled $steps steps at $x,$y."
+            return New-Result ([Venom.Hands]::Roll($x, $y, $notches)) "Scrolled $steps steps at $x,$y." $at
         }
         default { return New-Result $false 'That touch is not on the menu.' }
     }
+}
+
+function Invoke-RemoteMove($Action) {
+    $dx = [Math]::Min(1.0, [Math]::Max(-1.0,[double](Get-Arg $Action 'dx')))
+    $dy = [Math]::Min(1.0, [Math]::Max(-1.0,[double](Get-Arg $Action 'dy')))
+    $point = [Venom.Hands]::Nudge($dx, $dy)
+    if ($null -eq $point) { return New-Result $false 'I could not move the pointer.' }
+    return New-Result $true "Pointer at $($point[0]),$($point[1])." @{ x = $point[0]; y = $point[1] }
 }
 
 function Invoke-Remote($Request) {
     $action = Get-Arg $Request 'action'
     if ($null -eq $action) { return New-Result $false 'I was not told what to do.' }
     $kind = [string](Get-Arg $action 'kind')
+    if ($kind -eq 'move') { return Invoke-RemoteMove $action }
     if ($kind -eq 'type' -or $kind -eq 'key') {
         $front = [Venom.Hands]::Foreground()
         if ($front -eq 0) { return New-Result $false 'No window is in front to type in.' }

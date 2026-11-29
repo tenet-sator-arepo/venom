@@ -1,4 +1,6 @@
+import type { RemoteSpot } from "@venom/contracts";
 import type { LiveQuality } from "./live-screen.ts";
+import { readPointer } from "./remote.ts";
 import type { Peer, PeerCandidate, PeerEvents, PeerState } from "./screen-peer.ts";
 
 const rtcConfig: RTCConfiguration = { iceServers: [], bundlePolicy: "max-bundle" };
@@ -75,8 +77,39 @@ function connect(events: PeerEvents<MediaStream>, prepare: (connection: RTCPeerC
   };
 }
 
+const pointerLabel = "pointer";
+const pointerChannels = new Set<RTCDataChannel>();
+const pointerListeners = new Set<(spot: RemoteSpot | null) => void>();
+
+function tellPointer(spot: RemoteSpot | null): void {
+  for (const listener of pointerListeners) {
+    listener(spot);
+  }
+}
+
+export function sharePointer(spot: RemoteSpot | null): void {
+  const message = JSON.stringify(spot);
+  for (const channel of pointerChannels) {
+    if (channel.readyState === "open") {
+      channel.send(message);
+    } else if (channel.readyState === "closed") {
+      pointerChannels.delete(channel);
+    }
+  }
+}
+
+export function onPointer(listener: (spot: RemoteSpot | null) => void): () => void {
+  pointerListeners.add(listener);
+  return () => {
+    pointerListeners.delete(listener);
+  };
+}
+
 export function sendingPeer(stream: MediaStream, events: PeerEvents<MediaStream>): Peer {
   return connect(events, (connection) => {
+    const pointer = connection.createDataChannel(pointerLabel, { ordered: false, maxRetransmits: 0 });
+    pointerChannels.add(pointer);
+    pointer.addEventListener("close", () => pointerChannels.delete(pointer), { once: true });
     for (const track of stream.getVideoTracks()) {
       track.contentHint = "detail";
       connection.addTransceiver(track, {
@@ -89,7 +122,15 @@ export function sendingPeer(stream: MediaStream, events: PeerEvents<MediaStream>
 }
 
 export function receivingPeer(events: PeerEvents<MediaStream>): Peer {
-  return connect(events, () => undefined);
+  return connect(events, (connection) => {
+    connection.ondatachannel = ({ channel }) => {
+      if (channel.label !== pointerLabel) {
+        return;
+      }
+      channel.onmessage = ({ data }) => tellPointer(readPointer(data));
+      channel.addEventListener("close", () => tellPointer(null), { once: true });
+    };
+  });
 }
 
 export function laterWithTimers(run: () => void, ms: number): () => void {

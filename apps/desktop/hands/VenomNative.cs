@@ -219,6 +219,7 @@ namespace Venom
         [DllImport("user32.dll")] internal static extern bool AttachThreadInput(uint from, uint to, bool attach);
         [DllImport("user32.dll")] internal static extern IntPtr WindowFromPoint(ScreenPoint point);
         [DllImport("user32.dll")] internal static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] internal static extern bool GetCursorPos(out ScreenPoint point);
         [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr window, out Rect rect);
         [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] internal static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
@@ -285,6 +286,8 @@ namespace Venom
         private const int ExtendedStyleIndex = -20;
         private const long ToolWindowStyle = 0x80;
         private const int CloakedAttribute = 14;
+        private static double carryX;
+        private static double carryY;
 
         public static void Init()
         {
@@ -555,6 +558,42 @@ namespace Venom
                 Thread.Sleep(60);
             }
             return true;
+        }
+
+        public static int[] Here()
+        {
+            ScreenPoint point;
+            if (!Native.GetCursorPos(out point))
+            {
+                return null;
+            }
+            return new int[] { point.X, point.Y };
+        }
+
+        public static int[] Nudge(double dx, double dy)
+        {
+            ScreenPoint point;
+            if (!Native.GetCursorPos(out point))
+            {
+                return null;
+            }
+            double wantX = dx * Math.Max(1, Native.GetSystemMetrics(0)) + carryX;
+            double wantY = dy * Math.Max(1, Native.GetSystemMetrics(1)) + carryY;
+            int stepX = (int)Math.Truncate(wantX);
+            int stepY = (int)Math.Truncate(wantY);
+            carryX = wantX - stepX;
+            carryY = wantY - stepY;
+            int left = Native.GetSystemMetrics(76);
+            int top = Native.GetSystemMetrics(77);
+            int right = left + Math.Max(1, Native.GetSystemMetrics(78)) - 1;
+            int bottom = top + Math.Max(1, Native.GetSystemMetrics(79)) - 1;
+            int x = Math.Min(right, Math.Max(left, point.X + stepX));
+            int y = Math.Min(bottom, Math.Max(top, point.Y + stepY));
+            if (!Native.SetCursorPos(x, y))
+            {
+                return null;
+            }
+            return new int[] { x, y };
         }
 
         public static bool Roll(int x, int y, int notches)

@@ -84,10 +84,14 @@ async function refusal(response: Response): Promise<string> {
 }
 
 describe("Remote: her touches go straight to the computer in use", () => {
-  it("sends taps, typing, keys and scrolls to the computer in use, signed, from her device, with no thinking", async () => {
+  it("sends touchpad slides, taps, typing, keys and scrolls to the computer in use, signed, from her device, with no thinking", async () => {
     const { laptop, phone, near } = await pair();
     const thought = gateway.brain.moves.length;
     const actions: RemoteAction[] = [
+      { kind: "move", dx: 0.0125, dy: -0.004 },
+      { kind: "click" },
+      { kind: "right" },
+      { kind: "scroll", direction: "up", steps: 2 },
       { kind: "click", spot: { x: 0.55, y: 0.62 } },
       { kind: "double", spot: { x: 0.1, y: 0.2 } },
       { kind: "right", spot: { x: 0.9, y: 0.9 } },
@@ -103,7 +107,7 @@ describe("Remote: her touches go straight to the computer in use", () => {
     expect(gateway.brain.moves.length).toBe(thought);
   });
 
-  it("refuses itself, a computer not in use, another account, and a touch outside the screen", async () => {
+  it("refuses itself, a computer not in use, another account, a touch outside the screen, and a slide too far", async () => {
     const { laptop, phone } = await pair(false);
     const click = { kind: "click", spot: { x: 0.5, y: 0.5 } };
     expect(await refusal(await act(phone, laptop.device.id, click))).toBe(remoteWords.notReady);
@@ -114,6 +118,7 @@ describe("Remote: her touches go straight to the computer in use", () => {
     expect(await refusal(await act(stranger.phone, laptop.device.id, click))).toBe(remoteWords.notReady);
     expect((await act(phone, laptop.device.id, { kind: "click", spot: { x: 1.4, y: 0.5 } })).status).toBe(400);
     expect((await act(phone, laptop.device.id, { kind: "key", key: "ctrl+alt+delete" })).status).toBe(400);
+    expect((await act(phone, laptop.device.id, { kind: "move", dx: 2, dy: 0 })).status).toBe(400);
     expect((await act(phone, laptop.device.id, click)).status).toBe(202);
   });
 

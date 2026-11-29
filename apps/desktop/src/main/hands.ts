@@ -76,6 +76,10 @@ const spotMs = 15_000;
 const remoteMs = 10_000;
 const noSeen: Seen = { marks: [], focused: null };
 
+function nudged(share: number): number {
+  return Math.min(1, Math.max(-1, share));
+}
+
 function failure(detail: string): Sent {
   return { kind: "finished", finished: { outcome: "failed", detail, output: null } };
 }
@@ -217,6 +221,7 @@ export class Hands {
   readonly #spots = new Map<string, ReadSpot>();
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
+  #gliding: { dx: number; dy: number } | null = null;
   #guard: { readonly key: string; readonly guard: CommandGuard } | null = null;
 
   constructor(options: HandsOptions) {
@@ -288,8 +293,27 @@ export class Hands {
       this.#options.refused?.(noHands);
       return;
     }
+    if (action.kind === "move") {
+      const pending = this.#gliding;
+      if (pending !== null) {
+        pending.dx += action.dx;
+        pending.dy += action.dy;
+        return;
+      }
+      const glide = { dx: action.dx, dy: action.dy };
+      this.#gliding = glide;
+      this.#queueRemote(() => {
+        this.#gliding = null;
+        return worker.send({ op: "remote", action: { kind: "move", dx: nudged(glide.dx), dy: nudged(glide.dy) } }, { timeoutMs: remoteMs });
+      });
+      return;
+    }
     const timeoutMs = action.kind === "type" ? 25_000 + action.text.length * 100 : remoteMs;
-    this.#remoting = this.#remoting.then(() => worker.send({ op: "remote", action }, { timeoutMs })).then(
+    this.#queueRemote(() => worker.send({ op: "remote", action }, { timeoutMs }));
+  }
+
+  #queueRemote(run: () => Promise<unknown>): void {
+    this.#remoting = this.#remoting.then(run).then(
       () => undefined,
       () => undefined,
     );

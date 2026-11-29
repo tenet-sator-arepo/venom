@@ -1,4 +1,4 @@
-import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings } from "@venom/contracts";
+import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
 import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
@@ -97,6 +97,17 @@ async function saveDocument(document: unknown): Promise<SaveResult> {
   } catch {
     return { ok: false, code: "internal", reason: "VENOM could not save the document there. Choose another folder." };
   }
+}
+
+function pointerSpot(): RemoteSpot | null {
+  const { x, y } = displays.getCursorScreenPoint();
+  const { bounds } = displays.getPrimaryDisplay();
+  const across = (x - bounds.x) / bounds.width;
+  const down = (y - bounds.y) / bounds.height;
+  if (!(across >= 0 && across < 1 && down >= 0 && down < 1)) {
+    return null;
+  }
+  return { x: Math.round(across * 10_000) / 10_000, y: Math.round(down * 10_000) / 10_000 };
 }
 
 function allowScreenSharing(): void {
@@ -340,6 +351,7 @@ function wire(): void {
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));
+  handle(channels.pointer, () => pointerSpot());
 
   if (!globalShortcut.register(haltShortcut, () => {
     if (sessions.view.kind === "signed_in") {

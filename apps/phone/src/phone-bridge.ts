@@ -140,6 +140,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     screenSignal: (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal),
     remoteSession: (deviceId, on) => gateway.remoteSession(deviceId, on),
     remote: (deviceId, action) => gateway.remote(deviceId, action),
+    pointer: async () => null,
     connection: async () => gateway.state,
     onEvent: (listener) => gateway.onEvent(listener),
     onConnection: (listener) => gateway.onState(listener),

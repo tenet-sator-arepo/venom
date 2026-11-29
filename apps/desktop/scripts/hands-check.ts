@@ -306,6 +306,17 @@ const checks: readonly Check[] = [
     },
   },
   {
+    name: "Remote touchpad: slide the pointer a tenth of the screen right and down, then back where it was",
+    run: async () => {
+      const there = await helper.send({ op: "remote", action: { kind: "move", dx: 0.1, dy: 0.1 } });
+      say(there);
+      const back = await helper.send({ op: "remote", action: { kind: "move", dx: -0.1, dy: -0.1 } });
+      say(back);
+      const [x1, y1, x2, y2] = [there.data["x"], there.data["y"], back.data["x"], back.data["y"]].map(Number);
+      return there.ok && back.ok && [x1, y1, x2, y2].every(Number.isFinite) && (x1 !== x2 || y1 !== y2) ? "passed" : "failed";
+    },
+  },
+  {
     name: "Open Chrome on a test page and click Say hello",
     run: async () => {
       if (hello?.apps.includes("Chrome") !== true) {
