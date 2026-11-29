@@ -1,5 +1,6 @@
 import type { Device, TaskMove } from "@venom/contracts";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LivePhase, LiveQuality } from "../live-screen.ts";
 import { moveLook } from "../move-words.ts";
 import type { ScreenKey } from "@venom/contracts";
@@ -118,6 +119,7 @@ function Caption({ move, look }: { readonly move: TaskMove; readonly look: (type
 export function LiveStage({ device, phase, stream, quality, move, remote, onRetry }: LiveStageProps) {
   const stage = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const [full, setFull] = useState(false);
   const [hint, setHint] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -126,6 +128,7 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
   const [touch] = useState(touchScreen);
   const live = phase === "live" && stream !== null;
   const steering = live && remote.on;
+  const deck = touch && steering;
   const name = device?.name ?? "the computer";
   const look = move === null ? null : moveLook[move.status];
 
@@ -138,7 +141,7 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
     if (live) {
       void element.play().catch(() => undefined);
     }
-  }, [live, stream]);
+  }, [live, stream, deck]);
 
   useEffect(() => {
     if (!steering) {
@@ -154,7 +157,7 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
   }, [steering]);
 
   useEffect(() => {
-    const changed = () => setFull(document.fullscreenElement === stage.current);
+    const changed = () => setFull(document.fullscreenElement !== null && document.fullscreenElement === stage.current);
     document.addEventListener("fullscreenchange", changed);
     return () => document.removeEventListener("fullscreenchange", changed);
   }, []);
@@ -170,8 +173,18 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
       .catch(() => undefined);
   }
 
+  function keepTyping() {
+    if (typing && document.activeElement !== field.current) {
+      field.current?.focus();
+    }
+  }
+
   function act(action: RemoteAction) {
     remote.send(action);
+    if (action.kind === "click" || action.kind === "double" || action.kind === "right") {
+      setSaid("");
+      keepTyping();
+    }
   }
 
   function press(key: ScreenKey) {
@@ -179,12 +192,17 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
     if (key === "backspace") {
       setSaid((current) => [...current].slice(0, -1).join(""));
     }
-    if (key === "enter") {
+    if (key === "enter" || key === "escape" || key === "tab") {
       setSaid("");
     }
+    keepTyping();
   }
 
   function toggleTyping() {
+    if (typing && document.activeElement !== field.current) {
+      field.current?.focus();
+      return;
+    }
     if (!typing) {
       setZoomed(true);
     }
@@ -205,22 +223,28 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
       onLeave={rail ? toggleFull : null}
     />
   );
-
+  const typer = <LiveTyping field={field} remote={remote} name={name} said={said} onSaid={setSaid} />;
   const words = qualityWords(quality);
 
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
+  const body = (
+    <div
+      className={
+        deck
+          ? "fixed inset-0 z-[60] flex flex-col gap-2.5 bg-[#030504] bg-[radial-gradient(ellipse_at_50%_120%,rgba(31,242,92,0.14),transparent_60%)] px-2.5 pt-[max(env(safe-area-inset-top),10px)] pb-[max(env(safe-area-inset-bottom),10px)]"
+          : "flex min-w-0 flex-col gap-3"
+      }
+    >
       <div
         ref={stage}
-        className={`relative isolate overflow-hidden bg-sunken ${full ? "flex h-full w-full gap-2 bg-black p-0" : "rounded-overlay border border-green-400/25 shadow-glow"} ${live || full ? "" : "min-h-[300px] sm:min-h-0"}`}
+        className={`relative isolate shrink-0 overflow-hidden bg-sunken ${full ? "flex h-full w-full gap-2 bg-black p-0" : "rounded-overlay border border-green-400/25 shadow-glow"} ${live || full ? "" : "min-h-[300px] sm:min-h-0"}`}
       >
-        <div className={`relative isolate min-w-0 flex-1 overflow-hidden ${full ? "grid h-full place-items-center" : ""}`}>
+        <div className={`relative isolate min-w-0 flex-1 overflow-hidden ${full ? "h-full" : ""}`}>
           <video
             ref={video}
             muted
             playsInline
             aria-label={`The screen of ${name}, live`}
-            className={`block ${full ? "max-h-full max-w-full" : "aspect-video w-full"} object-contain transition-transform duration-[60ms] ease-linear ${live ? "" : "invisible"}`}
+            className={`block object-contain transition-transform duration-[60ms] ease-linear ${full ? "absolute inset-0 h-full w-full" : "aspect-video w-full"} ${live ? "" : "invisible"}`}
           />
           {steering && <RemoteSurface video={video} zoom={zoom} onAction={act} className="absolute inset-0 z-[5] cursor-crosshair" />}
           {steering && <PointerView video={video} zoom={zoom} />}
@@ -239,11 +263,7 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
               </div>
             </div>
           )}
-          {rail && typing && (
-            <div className="absolute inset-x-2 top-2 z-20">
-              <LiveTyping remote={remote} name={name} said={said} onSaid={setSaid} />
-            </div>
-          )}
+          {rail && typing && <div className="absolute inset-x-2 top-2 z-20">{typer}</div>}
           {rail && remote.paused && (
             <div className="absolute inset-x-2 bottom-2 z-20">
               <PausedNote remote={remote} />
@@ -267,7 +287,7 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
                 <span className="truncate text-[11.5px] font-medium text-ink sm:text-[13px]">{name}</span>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {live && <RemoteSwitch remote={remote} />}
+                {live && !(deck && steering) && <RemoteSwitch remote={remote} />}
                 {live && words !== null && <span className="hud glass-strong hidden rounded-full px-2.5 py-1.5 text-[10px] text-ink-muted tabular-nums sm:inline">{words}</span>}
                 <button
                   type="button"
@@ -276,7 +296,7 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
                   aria-label={full ? "Leave full screen" : "Full screen"}
                   title={full ? "Leave full screen" : "Full screen"}
                 >
-                  <Icon name={full ? "cross" : "expand"} className="h-3.5 w-3.5" />
+                  <Icon name={full ? "shrink" : "expand"} className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
@@ -290,13 +310,13 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
         {rail && <div className="flex shrink-0 items-center py-2 pr-2">{pad}</div>}
       </div>
       {steering && !full && (
-        <div className="glass-strong flex flex-col gap-2 rounded-overlay p-2">
+        <div className="glass-strong flex shrink-0 flex-col gap-2 rounded-overlay p-2">
           <PausedNote remote={remote} />
-          {typing && <LiveTyping remote={remote} name={name} said={said} onSaid={setSaid} />}
+          {typing && typer}
           {pad}
         </div>
       )}
-      {steering && !full && touch && <TouchPad video={video} zoom={zoom} onAction={act} />}
+      {steering && !full && touch && <TouchPad video={video} zoom={zoom} onAction={act} className={deck ? "min-h-0 flex-1" : "h-[min(34vh,300px)] min-h-[190px]"} />}
       {live && !remote.on && move !== null && look !== null && (
         <div className="sm:hidden" aria-live="polite">
           <Caption move={move} look={look} />
@@ -304,4 +324,6 @@ export function LiveStage({ device, phase, stream, quality, move, remote, onRetr
       )}
     </div>
   );
+
+  return deck ? createPortal(body, document.body) : body;
 }

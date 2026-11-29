@@ -128,7 +128,9 @@ describe("Remote: turning her touch into a spot on the computer", () => {
   });
 
   it("reads where the computer's pointer is, and ignores anything else on the line", () => {
-    expect(readPointer(JSON.stringify({ x: 0.25, y: 0.75 }))).toEqual({ x: 0.25, y: 0.75 });
+    expect(readPointer(JSON.stringify({ x: 0.25, y: 0.75 }))).toEqual({ x: 0.25, y: 0.75, caret: null });
+    expect(readPointer(JSON.stringify({ x: 0.25, y: 0.75, caret: { x: 0.4, y: 0.3 } }))).toEqual({ x: 0.25, y: 0.75, caret: { x: 0.4, y: 0.3 } });
+    expect(readPointer(JSON.stringify({ x: 0.25, y: 0.75, caret: { x: 3, y: 0.3 } }))).toEqual({ x: 0.25, y: 0.75, caret: null });
     expect(readPointer("null")).toBeNull();
     expect(readPointer(JSON.stringify({ x: 2, y: 0.5 }))).toBeNull();
     expect(readPointer("{oops")).toBeNull();

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { channels, type AuthView, type SaveResult } from "../shared/bridge.ts";
+import { channels, type AuthView, type Pointing, type SaveResult } from "../shared/bridge.ts";
 import { Api } from "./api.ts";
 import { Attention } from "./attention.ts";
 import { Awake, awakeLevel } from "./awake.ts";
@@ -99,7 +99,7 @@ async function saveDocument(document: unknown): Promise<SaveResult> {
   }
 }
 
-function pointerSpot(): RemoteSpot | null {
+function pointerSpot(caret: RemoteSpot | null): Pointing | null {
   const { x, y } = displays.getCursorScreenPoint();
   const { bounds } = displays.getPrimaryDisplay();
   const across = (x - bounds.x) / bounds.width;
@@ -107,7 +107,7 @@ function pointerSpot(): RemoteSpot | null {
   if (!(across >= 0 && across < 1 && down >= 0 && down < 1)) {
     return null;
   }
-  return { x: Math.round(across * 10_000) / 10_000, y: Math.round(down * 10_000) / 10_000 };
+  return { x: Math.round(across * 10_000) / 10_000, y: Math.round(down * 10_000) / 10_000, caret };
 }
 
 function allowScreenSharing(): void {
@@ -351,7 +351,7 @@ function wire(): void {
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));
-  handle(channels.pointer, () => pointerSpot());
+  handle(channels.pointer, () => pointerSpot(hands.caret));
 
   if (!globalShortcut.register(haltShortcut, () => {
     if (sessions.view.kind === "signed_in") {

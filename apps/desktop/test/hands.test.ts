@@ -385,6 +385,27 @@ describe("the hands in VENOM's look, think, act loop", () => {
     expect([most, reports.length, hands.busy]).toEqual([1, 0, false]);
   });
 
+  it("remembers where the text cursor is after her typing, and forgets it when she moves or clicks", async () => {
+    const { hands } = bench(async (request) => ok("Done.", request.op === "remote" && request.action.kind === "type" ? { caret: { x: 0.31, y: 0.27 } } : { caret: null }));
+    const from = randomUUID();
+    const send = (action: RemoteAction) => hands.receive(signed({ kind: "remote", from_device_id: from, action }).frame);
+    expect(hands.caret).toBeNull();
+    send({ kind: "type", text: "hello" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hands.caret).toEqual({ x: 0.31, y: 0.27 });
+    send({ kind: "click" });
+    expect(hands.caret).toBeNull();
+    send({ kind: "type", text: "!" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hands.caret).toEqual({ x: 0.31, y: 0.27 });
+    send({ kind: "move", dx: 0.1, dy: 0 });
+    expect(hands.caret).toBeNull();
+    send({ kind: "type", text: "late" });
+    send({ kind: "click" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hands.caret).toBeNull();
+  });
+
   it("folds her finger slides into one pointer move while the hands are busy, and keeps her tap after them", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {

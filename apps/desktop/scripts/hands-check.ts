@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
+import { RemoteSpot } from "@venom/contracts";
 import { HandHelper, type HandHello, type HandResult } from "../src/main/hand-helper.ts";
 
 type Verdict = "passed" | "failed" | "skipped";
@@ -180,6 +181,22 @@ const checks: readonly Check[] = [
       const refused = await helper.send({ op: "move", move: { kind: "key", key: "ctrl+alt+delete" } });
       say(refused);
       return clicked.ok && ended.ok && typed.ok && typed.data["verified"] === "match" && appended.data["verified"] === "match" && !refused.ok ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Remote typing in Notepad: VENOM finds the text cursor, and it moves right as letters arrive",
+    run: async () => {
+      if (notepad === null) {
+        return "skipped";
+      }
+      const first = await helper.send({ op: "remote", action: { kind: "type", text: " caret" } });
+      say(first);
+      const second = await helper.send({ op: "remote", action: { kind: "type", text: " follows" } });
+      say(second);
+      const before = RemoteSpot.safeParse(first.data["caret"]);
+      const after = RemoteSpot.safeParse(second.data["caret"]);
+      console.log(`      text cursor: ${before.success ? `${before.data.x}, ${before.data.y}` : "not found"}, then ${after.success ? `${after.data.x}, ${after.data.y}` : "not found"}`);
+      return first.ok && second.ok && before.success && after.success && after.data.x > before.data.x && Math.abs(after.data.y - before.data.y) < 0.02 ? "passed" : "failed";
     },
   },
   {

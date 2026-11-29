@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type WheelEvent as ReactWheelEvent } from "react";
 import type { ScreenKey } from "@venom/contracts";
 import { followView, glide, pad, pictureBox, remoteKeys, spotIn, typedDiff, typedMark, type RemoteAction, type RemoteControl, type RemoteSpot } from "../remote.ts";
+import type { Pointing } from "../../../shared/bridge.ts";
 import { onPointer } from "../rtc-peer.ts";
 import { Icon } from "./Icon.tsx";
 
@@ -113,6 +114,7 @@ export function RemoteSurface({
     if (event.pointerType === "mouse") {
       return;
     }
+    event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     fingers.current.set(event.pointerId, { startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, at: event.timeStamp });
     if (fingers.current.size === 1) {
@@ -255,13 +257,23 @@ export function RemoteSurface({
   );
 }
 
-export function TouchPad({ video, zoom, onAction }: { readonly video: RefObject<HTMLVideoElement | null>; readonly zoom: number; readonly onAction: (action: RemoteAction) => void }) {
+export function TouchPad({
+  video,
+  zoom,
+  onAction,
+  className,
+}: {
+  readonly video: RefObject<HTMLVideoElement | null>;
+  readonly zoom: number;
+  readonly onAction: (action: RemoteAction) => void;
+  readonly className: string;
+}) {
   return (
     <RemoteSurface
       video={video}
       zoom={zoom}
       onAction={onAction}
-      className="glass-strong relative isolate h-[min(34vh,300px)] min-h-[190px] overflow-hidden rounded-overlay border border-green-400/20 bg-[radial-gradient(ellipse_at_50%_115%,rgba(31,242,92,0.13),transparent_62%)]"
+      className={`glass-strong relative isolate overflow-hidden ${className} rounded-overlay border border-green-400/20 bg-[radial-gradient(ellipse_at_50%_115%,rgba(31,242,92,0.13),transparent_62%)]`}
     >
       <span
         aria-hidden="true"
@@ -300,37 +312,46 @@ export function TouchPad({ video, zoom, onAction }: { readonly video: RefObject<
 
 export function PointerView({ video, zoom }: { readonly video: RefObject<HTMLVideoElement | null>; readonly zoom: number }) {
   const mark = useRef<HTMLSpanElement>(null);
-  const last = useRef<RemoteSpot | null>(null);
+  const bar = useRef<HTMLSpanElement>(null);
+  const last = useRef<Pointing | null>(null);
   const scale = useRef(zoom);
+
+  function place(element: HTMLVideoElement, spot: RemoteSpot, view: { readonly x: number; readonly y: number }, size: number): string {
+    const box = pictureBox({ left: 0, top: 0, width: element.offsetWidth, height: element.offsetHeight }, element.videoWidth, element.videoHeight);
+    const left = element.offsetLeft + view.x + (box.left + spot.x * box.width) * size;
+    const top = element.offsetTop + view.y + (box.top + spot.y * box.height) * size;
+    return `translate(${left}px, ${top}px)`;
+  }
 
   function paint() {
     const element = video.current;
     const arrow = mark.current;
-    if (element === null || arrow === null) {
+    const line = bar.current;
+    if (element === null || arrow === null || line === null) {
       return;
     }
-    const spot = last.current;
-    const width = element.offsetWidth;
-    const height = element.offsetHeight;
-    const size = spot === null ? 1 : scale.current;
-    const view = spot === null ? { x: 0, y: 0 } : followView(spot, size, width, height, element.videoWidth, element.videoHeight);
+    const pointing = last.current;
+    const focus = pointing === null ? null : (pointing.caret ?? pointing);
+    const size = focus === null ? 1 : scale.current;
+    const view = focus === null ? { x: 0, y: 0 } : followView(focus, size, element.offsetWidth, element.offsetHeight, element.videoWidth, element.videoHeight);
     element.style.transformOrigin = "0 0";
     element.style.transform = size > 1 ? `translate(${view.x}px, ${view.y}px) scale(${size})` : "";
-    if (spot === null) {
-      arrow.style.opacity = "0";
+    arrow.style.opacity = pointing === null ? "0" : "1";
+    line.style.opacity = pointing === null || pointing.caret === null ? "0" : "1";
+    if (pointing === null) {
       return;
     }
-    const box = pictureBox({ left: 0, top: 0, width, height }, element.videoWidth, element.videoHeight);
-    const left = element.offsetLeft + view.x + (box.left + spot.x * box.width) * size;
-    const top = element.offsetTop + view.y + (box.top + spot.y * box.height) * size;
-    arrow.style.opacity = "1";
-    arrow.style.transform = `translate(${left}px, ${top}px)`;
+    arrow.style.transform = place(element, pointing, view, size);
+    if (pointing.caret !== null) {
+      line.style.transform = place(element, pointing.caret, view, size);
+      line.style.height = `${Math.max(14, Math.min(40, 18 * size))}px`;
+    }
   }
 
   useEffect(
     () =>
-      onPointer((spot) => {
-        last.current = spot;
+      onPointer((pointing) => {
+        last.current = pointing;
         paint();
       }),
     [],
@@ -351,12 +372,17 @@ export function PointerView({ video, zoom }: { readonly video: RefObject<HTMLVid
   }, [video]);
 
   return (
-    <span ref={mark} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-20 opacity-0 transition-[opacity,transform] duration-[60ms] ease-linear" style={{ willChange: "transform" }}>
-      <span className="absolute -top-4 -left-4 h-8 w-8 animate-breathe rounded-full bg-green-400/20 blur-[2px]" />
-      <svg viewBox="0 0 24 24" className="absolute -top-px -left-px h-6 w-6 drop-shadow-[0_0_6px_rgba(31,242,92,0.95)]">
-        <path d="M2 1.5 L2 19 L6.6 14.6 L9.6 21.6 L13 20.1 L10 13.3 L16.4 13.3 Z" fill="#050806" stroke="#4dff7c" strokeWidth="1.6" strokeLinejoin="round" />
-      </svg>
-    </span>
+    <>
+      <span ref={bar} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-20 opacity-0 transition-[opacity,transform] duration-[60ms] ease-linear" style={{ willChange: "transform" }}>
+        <span className="absolute bottom-0 -left-px block h-full w-[3px] animate-pulse rounded-full bg-green-300 shadow-[0_0_10px_2px_rgba(31,242,92,0.95)]" />
+      </span>
+      <span ref={mark} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 z-20 opacity-0 transition-[opacity,transform] duration-[60ms] ease-linear" style={{ willChange: "transform" }}>
+        <span className="absolute -top-4 -left-4 h-8 w-8 animate-breathe rounded-full bg-green-400/20 blur-[2px]" />
+        <svg viewBox="0 0 24 24" className="absolute -top-px -left-px h-6 w-6 drop-shadow-[0_0_6px_rgba(31,242,92,0.95)]">
+          <path d="M2 1.5 L2 19 L6.6 14.6 L9.6 21.6 L13 20.1 L10 13.3 L16.4 13.3 Z" fill="#050806" stroke="#4dff7c" strokeWidth="1.6" strokeLinejoin="round" />
+        </svg>
+      </span>
+    </>
   );
 }
 
@@ -397,13 +423,24 @@ function Echo({ said }: { readonly said: string }) {
   );
 }
 
-export function LiveTyping({ remote, name, said, onSaid }: { readonly remote: RemoteControl; readonly name: string; readonly said: string; readonly onSaid: (said: string) => void }) {
+export function LiveTyping({
+  field,
+  remote,
+  name,
+  said,
+  onSaid,
+}: {
+  readonly field: RefObject<HTMLInputElement | null>;
+  readonly remote: RemoteControl;
+  readonly name: string;
+  readonly said: string;
+  readonly onSaid: (said: string) => void;
+}) {
   const [value, setValue] = useState(typedMark);
-  const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     field.current?.focus();
-  }, []);
+  }, [field]);
 
   function change(next: string) {
     const { erase, add } = typedDiff(value, next);
@@ -445,6 +482,12 @@ export function LiveTyping({ remote, name, said, onSaid }: { readonly remote: Re
   );
 }
 
+function hold(event: ReactPointerEvent<HTMLButtonElement>) {
+  if (event.pointerType !== "mouse") {
+    event.preventDefault();
+  }
+}
+
 const keyLook =
   "grid h-10 min-w-0 place-items-center rounded-xl border border-line bg-white/[0.04] px-1 text-[12px] font-semibold text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:bg-green-400/20";
 
@@ -452,6 +495,7 @@ function Toggle({ on, label, icon, onClick }: { readonly on: boolean; readonly l
   return (
     <button
       type="button"
+      onPointerDown={hold}
       onClick={onClick}
       aria-pressed={on}
       aria-label={label}
@@ -487,23 +531,29 @@ export function KeyPad({
       <Toggle on={typing} label="Keyboard" icon="keyboard" onClick={onTyping} />
       <Toggle on={zoomed} label={zoomed ? "See the whole screen" : "Come close to the pointer"} icon="search" onClick={onZoom} />
       {remoteKeys.map((item) => (
-        <button key={item.key} type="button" onClick={() => onKey(item.key)} className={keyLook}>
+        <button key={item.key} type="button" onPointerDown={hold} onClick={() => onKey(item.key)} className={keyLook}>
           {item.label}
         </button>
       ))}
       {onLeave !== null && (
-        <button type="button" onClick={onLeave} aria-label="Leave full screen" title="Leave full screen" className={keyLook}>
-          <Icon name="cross" className="h-4 w-4" />
+        <button
+          type="button"
+          onClick={onLeave}
+          aria-label="Leave full screen"
+          className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-white/[0.06] text-[12.5px] font-semibold text-ink transition-colors duration-200 ease-ui hover:text-green-300"
+        >
+          <Icon name="shrink" className="h-4 w-4" />
+          Leave
         </button>
       )}
       <button
         type="button"
         onClick={remote.toggle}
         aria-label="Done, hand the computer back"
-        className={`flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-green-400/40 bg-green-400/[0.08] px-2.5 text-[12.5px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/15 ${rail && onLeave === null ? "col-span-2" : ""}`}
+        className={`flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-linear-to-b from-green-400 to-green-600 px-3 text-[13px] font-bold text-on-accent shadow-[0_0_0_1px_rgba(77,255,124,0.7),0_0_20px_-4px_rgba(31,242,92,0.9)] transition-[filter] duration-200 ease-ui hover:brightness-110 ${rail ? "col-span-2" : ""}`}
       >
         <Icon name="check" className="h-4 w-4" />
-        {rail ? null : "Done"}
+        Done
       </button>
     </div>
   );

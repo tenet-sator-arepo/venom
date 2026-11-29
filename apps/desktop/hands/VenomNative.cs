@@ -89,6 +89,20 @@ namespace Venom
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct GuiThreadInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Active;
+        public IntPtr Focus;
+        public IntPtr Capture;
+        public IntPtr MenuOwner;
+        public IntPtr MoveSize;
+        public IntPtr Caret;
+        public Rect CaretRect;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct MouseInput
     {
         public int Dx;
@@ -220,6 +234,8 @@ namespace Venom
         [DllImport("user32.dll")] internal static extern IntPtr WindowFromPoint(ScreenPoint point);
         [DllImport("user32.dll")] internal static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] internal static extern bool GetCursorPos(out ScreenPoint point);
+        [DllImport("user32.dll")] internal static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
+        [DllImport("user32.dll")] internal static extern bool ClientToScreen(IntPtr window, ref ScreenPoint point);
         [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr window, out Rect rect);
         [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] internal static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
@@ -564,6 +580,29 @@ namespace Venom
         {
             ScreenPoint point;
             if (!Native.GetCursorPos(out point))
+            {
+                return null;
+            }
+            return new int[] { point.X, point.Y };
+        }
+
+        public static int[] Caret()
+        {
+            IntPtr window = Native.GetForegroundWindow();
+            if (window == IntPtr.Zero)
+            {
+                return null;
+            }
+            uint process;
+            uint thread = Native.GetWindowThreadProcessId(window, out process);
+            GuiThreadInfo info = new GuiThreadInfo();
+            info.Size = Marshal.SizeOf(typeof(GuiThreadInfo));
+            if (!Native.GetGUIThreadInfo(thread, ref info) || info.Caret == IntPtr.Zero || info.CaretRect.Bottom <= info.CaretRect.Top)
+            {
+                return null;
+            }
+            ScreenPoint point = new ScreenPoint { X = info.CaretRect.Left, Y = info.CaretRect.Bottom };
+            if (!Native.ClientToScreen(info.Caret, ref point))
             {
                 return null;
             }

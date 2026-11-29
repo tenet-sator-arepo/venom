@@ -1,5 +1,6 @@
 import {
   Observation,
+  RemoteSpot,
   safetyLimits,
   ScreenSpot,
   type CommandFrame,
@@ -75,6 +76,11 @@ const observeMs = 60_000;
 const spotMs = 15_000;
 const remoteMs = 10_000;
 const noSeen: Seen = { marks: [], focused: null };
+
+function caretOf(result: HandResult): RemoteSpot | null {
+  const parsed = RemoteSpot.safeParse(result.data["caret"]);
+  return parsed.success ? parsed.data : null;
+}
 
 function nudged(share: number): number {
   return Math.min(1, Math.max(-1, share));
@@ -222,10 +228,16 @@ export class Hands {
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
+  #caret: RemoteSpot | null = null;
+  #caretTurn = 0;
   #guard: { readonly key: string; readonly guard: CommandGuard } | null = null;
 
   constructor(options: HandsOptions) {
     this.#options = options;
+  }
+
+  get caret(): RemoteSpot | null {
+    return this.#caret;
   }
 
   get busy(): boolean {
@@ -302,14 +314,31 @@ export class Hands {
       }
       const glide = { dx: action.dx, dy: action.dy };
       this.#gliding = glide;
+      this.#forgetCaret();
       this.#queueRemote(() => {
         this.#gliding = null;
         return worker.send({ op: "remote", action: { kind: "move", dx: nudged(glide.dx), dy: nudged(glide.dy) } }, { timeoutMs: remoteMs });
       });
       return;
     }
+    if (action.kind !== "type" && action.kind !== "key") {
+      this.#forgetCaret();
+      this.#queueRemote(() => worker.send({ op: "remote", action }, { timeoutMs: remoteMs }));
+      return;
+    }
     const timeoutMs = action.kind === "type" ? 25_000 + action.text.length * 100 : remoteMs;
-    this.#queueRemote(() => worker.send({ op: "remote", action }, { timeoutMs }));
+    const turn = this.#caretTurn;
+    this.#queueRemote(async () => {
+      const result = await worker.send({ op: "remote", action }, { timeoutMs });
+      if (turn === this.#caretTurn) {
+        this.#caret = caretOf(result);
+      }
+    });
+  }
+
+  #forgetCaret(): void {
+    this.#caret = null;
+    this.#caretTurn += 1;
   }
 
   #queueRemote(run: () => Promise<unknown>): void {

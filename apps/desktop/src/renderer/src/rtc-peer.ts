@@ -1,4 +1,4 @@
-import type { RemoteSpot } from "@venom/contracts";
+import type { Pointing } from "../../shared/bridge.ts";
 import type { LiveQuality } from "./live-screen.ts";
 import { readPointer } from "./remote.ts";
 import type { Peer, PeerCandidate, PeerEvents, PeerState } from "./screen-peer.ts";
@@ -79,16 +79,16 @@ function connect(events: PeerEvents<MediaStream>, prepare: (connection: RTCPeerC
 
 const pointerLabel = "pointer";
 const pointerChannels = new Set<RTCDataChannel>();
-const pointerListeners = new Set<(spot: RemoteSpot | null) => void>();
+const pointerListeners = new Set<(pointing: Pointing | null) => void>();
 
-function tellPointer(spot: RemoteSpot | null): void {
+function tellPointer(pointing: Pointing | null): void {
   for (const listener of pointerListeners) {
-    listener(spot);
+    listener(pointing);
   }
 }
 
-export function sharePointer(spot: RemoteSpot | null): void {
-  const message = JSON.stringify(spot);
+export function sharePointer(pointing: Pointing | null): void {
+  const message = JSON.stringify(pointing);
   for (const channel of pointerChannels) {
     if (channel.readyState === "open") {
       channel.send(message);
@@ -98,7 +98,7 @@ export function sharePointer(spot: RemoteSpot | null): void {
   }
 }
 
-export function onPointer(listener: (spot: RemoteSpot | null) => void): () => void {
+export function onPointer(listener: (pointing: Pointing | null) => void): () => void {
   pointerListeners.add(listener);
   return () => {
     pointerListeners.delete(listener);

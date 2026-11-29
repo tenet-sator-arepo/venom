@@ -1,4 +1,5 @@
 import { screenLimits, type RemoteAction, type RemoteSpot, type ScreenKey, type Task, type TaskMove } from "@venom/contracts";
+import type { Pointing } from "../../shared/bridge.ts";
 
 export type { RemoteAction, RemoteSpot } from "@venom/contracts";
 
@@ -92,17 +93,22 @@ export function followView(spot: RemoteSpot, scale: number, width: number, heigh
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
 }
 
-export function readPointer(data: unknown): RemoteSpot | null {
+function spotOf(value: unknown): RemoteSpot | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const { x, y } = value as { readonly x?: unknown; readonly y?: unknown };
+  return typeof x === "number" && typeof y === "number" && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+}
+
+export function readPointer(data: unknown): Pointing | null {
   if (typeof data !== "string") {
     return null;
   }
   try {
     const value: unknown = JSON.parse(data);
-    if (typeof value !== "object" || value === null) {
-      return null;
-    }
-    const { x, y } = value as { readonly x?: unknown; readonly y?: unknown };
-    return typeof x === "number" && typeof y === "number" && x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null;
+    const spot = spotOf(value);
+    return spot === null ? null : { ...spot, caret: spotOf((value as { readonly caret?: unknown }).caret) };
   } catch {
     return null;
   }

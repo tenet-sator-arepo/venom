@@ -104,6 +104,10 @@ export interface AttachBridge {
   confirm(code: string): Promise<StepResult>;
 }
 
+export interface Pointing extends RemoteSpot {
+  readonly caret: RemoteSpot | null;
+}
+
 export interface VenomBridge {
   auth(): Promise<AuthView>;
   onAuth(listener: (view: AuthView) => void): () => void;
@@ -152,7 +156,7 @@ export interface VenomBridge {
   screenSignal(toDeviceId: string, sessionId: string, signal: ScreenSignal): Promise<StepResult>;
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
-  pointer(): Promise<RemoteSpot | null>;
+  pointer(): Promise<Pointing | null>;
   connection(): Promise<ConnectionState>;
   onEvent(listener: (event: GatewayEvent) => void): () => void;
   onConnection(listener: (state: ConnectionState) => void): () => void;

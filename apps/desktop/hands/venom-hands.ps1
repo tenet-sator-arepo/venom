@@ -944,6 +944,35 @@ function Invoke-RemoteTouch([string]$Kind, $Action) {
     }
 }
 
+function Get-AutomationCaret {
+    try {
+        $element = $Automation::FocusedElement
+        if ($null -eq $element) { return $null }
+        $ranges = $element.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).GetSelection()
+        if ($ranges.Length -eq 0) { return $null }
+        $range = $ranges[0].Clone()
+        $boxes = $range.GetBoundingRectangles()
+        if ($boxes.Length -gt 0) { return @([int]$boxes[0].Left, [int]$boxes[0].Bottom) }
+        [void]$range.MoveEndpointByUnit([System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start, [System.Windows.Automation.Text.TextUnit]::Character, -1)
+        $boxes = $range.GetBoundingRectangles()
+        if ($boxes.Length -eq 0) { return $null }
+        $last = $boxes[$boxes.Length - 1]
+        return @([int]$last.Right, [int]$last.Bottom)
+    }
+    catch { return $null }
+}
+
+function Get-RemoteCaret {
+    $point = Get-AutomationCaret
+    if ($null -eq $point) { $point = [Venom.Hands]::Caret() }
+    if ($null -eq $point) { return $null }
+    $size = [Venom.Hands]::Screen()
+    $x = [double]$point[0] / [Math]::Max(1.0, [double]$size[0])
+    $y = [double]$point[1] / [Math]::Max(1.0, [double]$size[1])
+    if ($x -lt 0.0 -or $x -gt 1.0 -or $y -lt 0.0 -or $y -gt 1.0) { return $null }
+    return @{ x = [Math]::Round($x, 4); y = [Math]::Round($y, 4) }
+}
+
 function Invoke-RemoteMove($Action) {
     $dx = [Math]::Min(1.0, [Math]::Max(-1.0,[double](Get-Arg $Action 'dx')))
     $dy = [Math]::Min(1.0, [Math]::Max(-1.0,[double](Get-Arg $Action 'dy')))
@@ -963,11 +992,12 @@ function Invoke-Remote($Request) {
         if ($kind -eq 'key') {
             $name = ([string](Get-Arg $action 'key')).ToLowerInvariant()
             if (-not $KeyCodes.ContainsKey($name)) { return New-Result $false "The key '$name' is not on VENOM's list." }
-            return New-Result ([Venom.Hands]::Chord($front, [int[]]$KeyCodes[$name])) "Pressed $name."
+            $pressed = [Venom.Hands]::Chord($front, [int[]]$KeyCodes[$name])
+            return New-Result $pressed "Pressed $name." @{ caret = (Get-RemoteCaret) }
         }
         $text = [string](Get-Arg $action 'text')
         $typed = [Venom.Hands]::Type($front, $text, 10)
-        return New-Result ($typed -eq $text.Length) "Typed $typed of $($text.Length) characters."
+        return New-Result ($typed -eq $text.Length) "Typed $typed of $($text.Length) characters." @{ caret = (Get-RemoteCaret) }
     }
     return Invoke-RemoteTouch $kind $action
 }
