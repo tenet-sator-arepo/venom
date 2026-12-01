@@ -1,4 +1,4 @@
-import { EarlierGoal, PastMove, ScreenMove, screenLimits, TaskMove, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
+import { ChecklistStep, EarlierGoal, GoalQuestion, PastMove, ScreenMove, screenLimits, TaskMove, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { Sql } from "postgres";
 import { refuseTasks } from "./errors.ts";
@@ -41,6 +41,8 @@ export interface Goals {
   answer(device: DeviceRef, taskId: string, moveId: string, decision: ConfirmDecision, requestId: string): Promise<MoveChange>;
   finish(accountId: string, moveId: string, outcome: MoveOutcome, detail: string, requestId: string): Promise<MoveChange | null>;
   hold(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
+  track(accountId: string, taskId: string, checklist: readonly ChecklistStep[]): Promise<Task | null>;
+  ask(accountId: string, taskId: string, question: GoalQuestion | null): Promise<Task | null>;
   carryOn(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
   end(accountId: string, taskId: string, status: GoalEnd, result: string, requestId: string): Promise<Task | null>;
 }
@@ -304,6 +306,30 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
       });
     },
 
+    async track(accountId, taskId, checklist) {
+      const steps = ChecklistStep.array().parse(checklist);
+      return sql.begin(async (tx) => {
+        const [row] = await tx<{ id: string }[]>`
+          update tasks set checklist = ${tx.json(steps)}, updated_at = clock_timestamp()
+          where id = ${taskId} and account_id = ${accountId} and kind = 'goal' and status = any(${openTaskStatuses})
+          returning id
+        `;
+        return row === undefined ? null : settle(tx, accountId, taskId);
+      });
+    },
+
+    async ask(accountId, taskId, question) {
+      const asking = question === null ? null : GoalQuestion.parse(question);
+      return sql.begin(async (tx) => {
+        const [row] = await tx<{ id: string }[]>`
+          update tasks set asking = ${asking === null ? null : tx.json(asking)}, updated_at = clock_timestamp()
+          where id = ${taskId} and account_id = ${accountId} and kind = 'goal'
+          returning id
+        `;
+        return row === undefined ? null : settle(tx, accountId, taskId);
+      });
+    },
+
     async carryOn(accountId, taskId, requestId) {
       return sql.begin(async (tx) => {
         const [row] = await tx<{ id: string }[]>`
@@ -323,7 +349,7 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
     async end(accountId, taskId, status, result, requestId) {
       return sql.begin(async (tx) => {
         const [row] = await tx<{ id: string }[]>`
-          update tasks set status = ${status}, result = ${clip(result, resultLimit)}, updated_at = clock_timestamp()
+          update tasks set status = ${status}, result = ${clip(result, resultLimit)}, asking = null, updated_at = clock_timestamp()
           where id = ${taskId} and account_id = ${accountId} and kind = 'goal' and status = any(${openTaskStatuses})
           returning id
         `;

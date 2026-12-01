@@ -25,6 +25,7 @@ const seen: Observation = {
     mark(9, "button", "Supprimer", 800),
   ],
   focused: 5,
+  calm: true,
 };
 
 function move(chosen: ScreenMove, effects: readonly Effect[] = []): MakeMove {

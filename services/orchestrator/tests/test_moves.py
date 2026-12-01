@@ -45,6 +45,8 @@ def asked(
     guidance: list[str] | None = None,
     earlier: dict[str, str] | None = None,
     howto: FollowHowTo | None = None,
+    checklist: list[dict[str, str]] | None = None,
+    calm: bool = True,
 ) -> MoveRequest:
     return MoveRequest.model_validate(
         {
@@ -57,8 +59,9 @@ def asked(
             "guidance": guidance or [],
             "memories": [],
             "howto": howto,
+            "checklist": checklist or [],
             "observation": Observation(
-                picture=PICTURE, width=1280, height=720, window="Untitled - Notepad", app="Notepad", marks=[EDITOR, SAVE], focused=1
+                picture=PICTURE, width=1280, height=720, window="Untitled - Notepad", app="Notepad", marks=[EDITOR, SAVE], focused=1, calm=calm
             ),
         }
     )
@@ -229,3 +232,13 @@ def test_hands_the_model_the_how_to_with_the_users_notes_before_their_words() ->
     )
     assert texts[3].endswith("- Add a full stop")
     assert all("how-to" not in text for text in [entry.text for entry in briefing(asked())])
+
+
+def test_shows_the_model_its_checklist_and_a_screen_that_is_still_loading() -> None:
+    steps = [{"words": "Open Chrome", "state": "done"}, {"words": "Pick your account", "state": "now"}, {"words": "Open Gmail", "state": "next"}]
+    texts = [entry.text for entry in briefing(asked(checklist=steps, calm=False))]
+
+    assert "Your checklist for this job:\n1. Open Chrome (done)\n2. Pick your account (working on it now)\n3. Open Gmail (not started)" in texts
+    assert "The screen was still changing when VENOM looked, for example a page that is still loading." in texts[-1].splitlines()
+    assert all("checklist" not in text for text in [entry.text for entry in briefing(asked())])
+    assert all("still changing" not in text for text in [entry.text for entry in briefing(asked())])

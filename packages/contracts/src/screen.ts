@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Id, Timestamp } from "./primitives.ts";
-import { Effect } from "./records.ts";
+import { Effect, goalLimits } from "./records.ts";
 import { contracts } from "./registry.ts";
 
 export const screenLimits = {
@@ -82,6 +82,7 @@ export const Observation = z
     app: z.string().max(screenLimits.appName),
     marks: z.array(ScreenMark).max(screenLimits.marks),
     focused: markNumber.nullable(),
+    calm: z.boolean().default(true),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
@@ -188,7 +189,11 @@ export const MakeMove = z
   .register(contracts, { id: "MakeMove" });
 
 export const AskUser = z
-  .strictObject({ kind: z.literal("ask"), question: said(screenLimits.question) })
+  .strictObject({
+    kind: z.literal("ask"),
+    question: said(screenLimits.question),
+    choices: z.array(said(goalLimits.choiceWords)).max(goalLimits.choices).nullable().default(null),
+  })
   .register(contracts, { id: "AskUser" });
 
 export const GoalDone = z
@@ -206,6 +211,8 @@ export const MoveChoice = z
 export const NextMove = z
   .strictObject({
     seen: said(screenLimits.seen),
+    steps: z.array(said(goalLimits.stepWords)).min(1).max(goalLimits.steps).nullable().default(null),
+    on: z.int().min(1).max(goalLimits.steps).nullable().default(null),
     next: MoveChoice,
   })
   .register(contracts, { id: "NextMove" });

@@ -197,7 +197,7 @@ def test_sends_a_schema_without_references_for_models_to_follow() -> None:
     text = json.dumps(sent)
     assert "$defs" in json.dumps(schema) and "$ref" in json.dumps(schema)
     assert "$defs" not in text and "$ref" not in text
-    assert set(cast(dict[str, object], sent["properties"])) == {"seen", "next"}
+    assert set(cast(dict[str, object], sent["properties"])) == {"seen", "steps", "on", "next"}
     assert sent["required"] == ["seen", "next"]
     assert '"enter"' in text and '"ctrl+l"' in text
 

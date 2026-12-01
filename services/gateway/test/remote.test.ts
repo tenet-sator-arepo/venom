@@ -1,8 +1,8 @@
-import { Observation, type DeviceSession, type GatewayEvent, type MessageEvent, type NextMove, type RemoteAction, type RemoteEvent, type TaskEvent } from "@venom/contracts";
+import { Observation, type DeviceSession, type GatewayEvent, type MessageEvent, type RemoteAction, type RemoteEvent, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { remoteWords } from "../src/routes/remote.ts";
-import { handToLoop, movesWith } from "../src/testing.ts";
+import { handToLoop, movesWith, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, openLive, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 

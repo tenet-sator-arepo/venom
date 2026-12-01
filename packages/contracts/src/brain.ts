@@ -6,7 +6,7 @@ import { EngineId, ModelName } from "./power.ts";
 import { Id } from "./primitives.ts";
 import { PromptRole } from "./prompts.ts";
 import { PlanDraft } from "./plan.ts";
-import { ChatDocument, ConnectorService, Speaker } from "./records.ts";
+import { ChatDocument, ChecklistStep, ConnectorService, goalLimits, Speaker } from "./records.ts";
 import { contracts } from "./registry.ts";
 import { NextMove, Observation, PastMove, screenLimits } from "./screen.ts";
 
@@ -182,6 +182,7 @@ export const MoveRequest = z
     guidance: z.array(MessageText).max(screenLimits.guidance),
     memories: z.array(MemoryContext).max(40),
     howto: FollowHowTo.nullable().default(null),
+    checklist: z.array(ChecklistStep).max(goalLimits.steps).default([]),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });

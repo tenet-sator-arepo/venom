@@ -216,6 +216,7 @@ const look: Observation = {
   height: 720,
   window: "Untitled - Notepad",
   app: "Notepad",
+  calm: true,
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },

@@ -888,14 +888,14 @@ function Invoke-Observe($Request) {
                 box = @{ x = $mark.X; y = $mark.Y; width = $mark.W; height = $mark.H }
             })
     }
+    $calm = $waited -ge 0
     $observation = @{
         picture = $picture.Data; width = $picture.Width; height = $picture.Height
-        window = $title; app = $app; marks = $list.ToArray(); focused = $focused
+        window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm
     }
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }
     $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
     $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Shell = $shell }
-    $calm = $waited -ge 0
     $data = @{ observation = $observation; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
     $still = if ($calm) { '' } else { ' The screen was still moving when I looked.' }
     return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use.$still" $data

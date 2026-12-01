@@ -17,6 +17,8 @@ const job: Task = {
   progress: { done: 0, counted: 0, skipped: 0, ignored: 0, total: 0, percent: 0 },
   moves: 1,
   result: null,
+  checklist: [],
+  asking: null,
   created_at: "2026-11-28T10:00:00.000Z",
   updated_at: "2026-11-28T10:00:05.000Z",
 };

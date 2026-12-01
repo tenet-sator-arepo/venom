@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, TurnEvent, type EmbeddingRequest, type MoveReply, type MoveRequest, type NextMove, type PlanDraft, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
+import { EngineId, NextMove, TurnEvent, type EmbeddingRequest, type MoveReply, type MoveRequest, type PlanDraft, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
 import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
@@ -47,11 +47,13 @@ export const understood: TokenUsage = { input_tokens: 300, output_tokens: 8, cos
 
 export const handToLoop: BrainScript = (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, model: null, usage: understood }];
 
-export function choose(next: NextMove, usage: TokenUsage = scriptedUsage): MoveReply {
-  return { type: "chosen", next, model: "scripted-eyes", usage };
+export type ScriptedMove = z.input<typeof NextMove>;
+
+export function choose(next: ScriptedMove, usage: TokenUsage = scriptedUsage): MoveReply {
+  return { type: "chosen", next: NextMove.parse(next), model: "scripted-eyes", usage };
 }
 
-export function movesWith(choices: readonly NextMove[]): MoveScript {
+export function movesWith(choices: readonly ScriptedMove[]): MoveScript {
   let turn = 0;
   return () => {
     const next = choices[Math.min(turn, choices.length - 1)];

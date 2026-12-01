@@ -13,6 +13,9 @@ import {
   type MemoryContext,
   type MoveOutcome,
   type MoveReply,
+  type NextMove,
+  type ChecklistStep,
+  type GoalQuestion,
   type Observation,
   type ObservationReport,
   type PowerStatus,
@@ -39,6 +42,7 @@ import { focusOnly, knownMove, targetOf } from "./replay.ts";
 import type { SaidKind } from "./runner.ts";
 import { thumbnailOf } from "./thumbnail.ts";
 import {
+  answeredWords,
   carryOnWords,
   doneAnswer,
   goalCannotWords,
@@ -144,6 +148,8 @@ interface Turn {
   readonly allowed: Effect[];
   held: Held | null;
   hiccups: number;
+  steps: readonly string[];
+  on: number;
 }
 
 type Held = "device" | "thinking" | "locked";
@@ -186,6 +192,10 @@ export function moveMs(move: ScreenMove): number {
     case "scroll":
       return 30_000;
   }
+}
+
+export function checklistOf(steps: readonly string[], on: number): ChecklistStep[] {
+  return steps.map((words, index) => ({ words, state: index + 1 < on ? "done" : index + 1 === on ? "now" : "next" }));
 }
 
 function isComputer(device: Device): boolean {
@@ -244,7 +254,7 @@ export class GoalLoop {
     if (driving.listening) {
       driving.heard = { word, text };
       this.#wake(driving);
-      return word === "no" ? stopHereWords(driving.goal) : carryOnWords;
+      return word === "no" ? stopHereWords(driving.goal) : word === "yes" ? carryOnWords : answeredWords;
     }
     this.#guide(driving, text);
     return guidedWords;
@@ -339,6 +349,8 @@ export class GoalLoop {
       allowed: [],
       held: null,
       hiccups: 0,
+      steps: task.checklist.map((step) => step.words),
+      on: Math.max(1, task.checklist.findIndex((step) => step.state !== "done") + 1 || task.checklist.length + 1),
     };
     while (await this.#open(driving, turn)) {
       if (Date.now() > turn.deadline) {
@@ -400,6 +412,7 @@ export class GoalLoop {
           guidance: driving.guidance,
           memories: turn.memories,
           howto: turn.howto,
+          checklist: turn.task.checklist,
           observation,
         }),
         AbortSignal.any([driving.abort.signal, this.#options.closing]),
@@ -432,6 +445,7 @@ export class GoalLoop {
     if (driving.interrupted) {
       return this.#youFirst(driving, turn);
     }
+    await this.#follow(driving, turn, reply.next);
     const { seen, next } = reply.next;
     switch (next.kind) {
       case "done":
@@ -441,7 +455,7 @@ export class GoalLoop {
         await this.#end(driving, turn, "failed", goalCannotWords(turn.task, next.reason), next.reason);
         return false;
       case "ask":
-        return this.#listen(driving, turn, next.question);
+        return this.#listen(driving, turn, next.question, next.choices ?? []);
       case "move":
         return this.#move(driving, turn, observation, picture, seen, next);
     }
@@ -543,16 +557,39 @@ export class GoalLoop {
     return this.#listen(driving, turn, youFirstWords);
   }
 
-  async #listen(driving: Driving, turn: Turn, words: string): Promise<boolean> {
+  async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
+    const steps = chosen.steps ?? turn.steps;
+    if (steps.length === 0) {
+      return;
+    }
+    const on = chosen.next.kind === "done" ? steps.length + 1 : Math.min(Math.max(chosen.on ?? turn.on, 1), steps.length);
+    if (on === turn.on && steps.length === turn.steps.length && steps.every((words, index) => words === turn.steps[index])) {
+      return;
+    }
+    turn.steps = steps;
+    turn.on = on;
+    const tracked = await this.#options.goals.track(driving.accountId, driving.taskId, checklistOf(steps, on));
+    if (tracked !== null) {
+      turn.task = tracked;
+      this.#options.publishTask(driving.accountId, uuidv7(), tracked);
+    }
+  }
+
+  async #listen(driving: Driving, turn: Turn, words: string, choices: readonly string[] = []): Promise<boolean> {
+    const question: GoalQuestion = { question: words, choices: [...choices] };
     const { goals } = this.#options;
-    const held = await goals.hold(driving.accountId, driving.taskId, uuidv7());
+    if ((await goals.hold(driving.accountId, driving.taskId, uuidv7())) === null) {
+      return false;
+    }
+    const held = await goals.ask(driving.accountId, driving.taskId, question);
     if (held === null) {
       return false;
     }
+    turn.task = held;
     this.#options.publishTask(driving.accountId, uuidv7(), held);
     driving.heard = null;
     driving.listening = true;
-    await this.#tell(held, "report", words, null);
+    await this.#tell(held, "report", question.question, null);
     try {
       while (driving.heard === null) {
         if (!(await this.#open(driving, turn))) {
@@ -572,9 +609,8 @@ export class GoalLoop {
       await this.#end(driving, turn, "cancelled", null, "Cancelled because you said to stop.");
       return false;
     }
-    if (word === null) {
-      this.#guide(driving, text);
-    }
+    this.#guide(driving, text);
+    await goals.ask(driving.accountId, driving.taskId, null);
     const resumed = await goals.carryOn(driving.accountId, driving.taskId, uuidv7());
     if (resumed !== null) {
       this.#options.publishTask(driving.accountId, uuidv7(), resumed);

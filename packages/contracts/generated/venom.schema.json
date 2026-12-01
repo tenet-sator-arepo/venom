@@ -58,6 +58,9 @@
       "$ref": "#/$defs/ChatDocument"
     },
     {
+      "$ref": "#/$defs/ChecklistStep"
+    },
+    {
       "$ref": "#/$defs/ChooseEngine"
     },
     {
@@ -155,6 +158,9 @@
     },
     {
       "$ref": "#/$defs/GoalDone"
+    },
+    {
+      "$ref": "#/$defs/GoalQuestion"
     },
     {
       "$ref": "#/$defs/HaltEvent"
@@ -785,6 +791,24 @@
           "minLength": 1,
           "maxLength": 500,
           "pattern": "\\S"
+        },
+        "choices": {
+          "default": null,
+          "anyOf": [
+            {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1017,6 +1041,33 @@
       "required": [
         "title",
         "body"
+      ],
+      "additionalProperties": false
+    },
+    "ChecklistState": {
+      "type": "string",
+      "enum": [
+        "done",
+        "now",
+        "next"
+      ]
+    },
+    "ChecklistStep": {
+      "type": "object",
+      "properties": {
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "\\S"
+        },
+        "state": {
+          "$ref": "#/$defs/ChecklistState"
+        }
+      },
+      "required": [
+        "words",
+        "state"
       ],
       "additionalProperties": false
     },
@@ -2161,6 +2212,32 @@
       "required": [
         "kind",
         "answer"
+      ],
+      "additionalProperties": false
+    },
+    "GoalQuestion": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        },
+        "choices": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "required": [
+        "question",
+        "choices"
       ],
       "additionalProperties": false
     },
@@ -3527,6 +3604,14 @@
             }
           ]
         },
+        "checklist": {
+          "default": [],
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChecklistStep"
+          }
+        },
         "observation": {
           "$ref": "#/$defs/Observation"
         }
@@ -3608,6 +3693,38 @@
           "maxLength": 300,
           "pattern": "\\S"
         },
+        "steps": {
+          "default": null,
+          "anyOf": [
+            {
+              "minItems": 1,
+              "maxItems": 6,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "\\S"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "on": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "next": {
           "$ref": "#/$defs/MoveChoice"
         }
@@ -3663,6 +3780,10 @@
               "type": "null"
             }
           ]
+        },
+        "calm": {
+          "default": true,
+          "type": "boolean"
         }
       },
       "required": [
@@ -6242,6 +6363,25 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "checklist": {
+          "default": [],
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChecklistStep"
+          }
+        },
+        "asking": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoalQuestion"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "created_at": {

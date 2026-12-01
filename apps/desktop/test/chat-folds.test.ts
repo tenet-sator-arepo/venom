@@ -20,6 +20,8 @@ function task(id: string, status: Task["status"], request = "open notepad and ty
     progress: { done: 0, counted: 0, skipped: 0, ignored: 0, total: 0, percent: 0 },
     moves: 2,
     result: null,
+    checklist: [],
+    asking: null,
     created_at: "2026-11-29T09:00:00Z",
     updated_at: "2026-11-29T09:01:00Z",
   };

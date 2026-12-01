@@ -290,6 +290,30 @@ export const TaskProgress = z
   })
   .register(contracts, { id: "TaskProgress" });
 
+export const goalLimits = {
+  steps: 6,
+  stepWords: 40,
+  choices: 8,
+  choiceWords: 60,
+  question: 500,
+} as const;
+
+export const ChecklistState = z.enum(["done", "now", "next"]).register(contracts, { id: "ChecklistState" });
+
+export const ChecklistStep = z
+  .strictObject({
+    words: said(goalLimits.stepWords),
+    state: ChecklistState,
+  })
+  .register(contracts, { id: "ChecklistStep" });
+
+export const GoalQuestion = z
+  .strictObject({
+    question: said(goalLimits.question),
+    choices: z.array(said(goalLimits.choiceWords)).max(goalLimits.choices),
+  })
+  .register(contracts, { id: "GoalQuestion" });
+
 export const Task = z
   .strictObject({
     id: Id,
@@ -303,6 +327,8 @@ export const Task = z
     progress: TaskProgress,
     moves: stepCount,
     result: z.string().nullable(),
+    checklist: z.array(ChecklistStep).max(goalLimits.steps).default([]),
+    asking: GoalQuestion.nullable().default(null),
     created_at: Timestamp,
     updated_at: Timestamp,
   })
@@ -417,6 +443,9 @@ export type TaskKind = z.infer<typeof TaskKind>;
 export type TaskStatus = z.infer<typeof TaskStatus>;
 export type TaskProgress = z.infer<typeof TaskProgress>;
 export type Task = z.infer<typeof Task>;
+export type ChecklistState = z.infer<typeof ChecklistState>;
+export type ChecklistStep = z.infer<typeof ChecklistStep>;
+export type GoalQuestion = z.infer<typeof GoalQuestion>;
 export type SkillStatus = z.infer<typeof SkillStatus>;
 export type Skill = z.infer<typeof Skill>;
 export type MemoryType = z.infer<typeof MemoryType>;

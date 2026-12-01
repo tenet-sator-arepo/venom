@@ -1,8 +1,8 @@
-import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type MessageEvent, type MoveRequest, type NextMove, type TaskEvent } from "@venom/contracts";
+import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type MessageEvent, type MoveRequest, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { howToWords } from "../src/routes/howtos.ts";
-import { handToLoop, movesWith, teachWith } from "../src/testing.ts";
+import { handToLoop, movesWith, teachWith, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice } from "./acting-device.ts";
 import { call, createEnvironment, destroyEnvironment, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 

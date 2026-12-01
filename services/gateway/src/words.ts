@@ -173,3 +173,5 @@ export function stopHereWords(goal: string): string {
 export const guidedWords = "Got it. I will use that in my next move.";
 
 export const carryOnWords = "Okay, carrying on.";
+
+export const answeredWords = "Got it, carrying on with that.";

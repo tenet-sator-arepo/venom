@@ -1,8 +1,8 @@
-import { LaterList, Observation, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type NextMove, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { LaterList, Observation, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { handToLoop, movesWith, type MoveScript } from "../src/testing.ts";
+import { handToLoop, movesWith, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -480,9 +480,37 @@ describe("Definition of done 4: guidance while it works reaches every move after
     await say(here, "Open my LinkedIn");
     await near.until(venom("report", "Which account should I use"));
     const reply = await say(here, "the second one");
-    expect(((await near.until(answered(reply))) as MessageEvent).message.text).toBe("Okay, carrying on.");
+    expect(((await near.until(answered(reply))) as MessageEvent).message.text).toBe("Got it, carrying on with that.");
     await near.until(goal("completed"));
     expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["the second one"]);
+  });
+
+  it("keeps a live checklist and the open question on the job, and a bare continue still reaches the brain", async () => {
+    gateway.brain.mover = movesWith([
+      { seen: "The desktop is showing.", steps: ["Open Chrome", "Pick your account", "Open Gmail"], on: 1, next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null } } },
+      { seen: "Chrome shows its profile picker.", on: 2, next: { kind: "ask", question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } },
+      { seen: "Chrome shows its profile picker.", on: 2, next: { kind: "ask", question: "Which name should I click?", choices: ["Novemba", "Cedrick"] } },
+      { seen: "Gmail is open.", on: 3, next: { kind: "done", answer: "Your Gmail is open." } },
+    ]);
+    const { here, near } = await account();
+    await say(here, "Open my Gmail");
+    const asked = (await near.until((event) => event.type === "task" && event.task.asking?.question === "Which one is you, buddy?")) as TaskEvent;
+    expect(asked.task.asking?.choices).toEqual(["Novemba", "Cedrick"]);
+    expect(asked.task.checklist).toEqual([
+      { words: "Open Chrome", state: "done" },
+      { words: "Pick your account", state: "now" },
+      { words: "Open Gmail", state: "next" },
+    ]);
+    const first = await say(here, "continue");
+    expect(((await near.until(answered(first))) as MessageEvent).message.text).toBe("Okay, carrying on.");
+    await near.until((event) => event.type === "task" && event.task.asking?.question === "Which name should I click?");
+    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["continue"]);
+    await say(here, "the purple one, Novemba");
+    const completed = (await near.until(goal("completed"))) as TaskEvent;
+    expect(completed.task.asking).toBeNull();
+    expect(completed.task.checklist.every((step) => step.state === "done")).toBe(true);
+    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["continue", "the purple one, Novemba"]);
+    expect(gateway.brain.moves.at(-1)?.checklist.map((step) => step.state)).toEqual(["done", "now", "next"]);
   });
 });
 

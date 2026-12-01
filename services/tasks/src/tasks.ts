@@ -96,6 +96,8 @@ export interface TaskRow {
   readonly kind: TaskKind;
   readonly status: TaskStatus;
   readonly result: string | null;
+  readonly checklist?: unknown;
+  readonly asking?: unknown;
   readonly created_at: Date;
   readonly updated_at: Date;
 }
@@ -133,7 +135,7 @@ const finishedAs: Record<CommandOutcome, "done" | "stopped" | "failed"> = {
   refused: "failed",
 };
 
-export const taskColumns = "id, account_id, origin_device_id, target_device_id, request_text, kind, status, result, created_at, updated_at";
+export const taskColumns = "id, account_id, origin_device_id, target_device_id, request_text, kind, status, result, checklist, asking, created_at, updated_at";
 
 function count(total: number, one: string, many = `${one}s`): string {
   return `${total} ${total === 1 ? one : many}`;
@@ -226,6 +228,8 @@ function toTask(row: TaskRow, steps: readonly StepRow[], moves = 0): Task {
     progress: progressOf(steps.map((step) => step.status)),
     moves,
     result: row.result,
+    checklist: row.checklist ?? [],
+    asking: row.asking ?? null,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   });

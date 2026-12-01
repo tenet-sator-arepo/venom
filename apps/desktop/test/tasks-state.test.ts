@@ -39,6 +39,8 @@ function task(status: Task["status"], stepStatus: Task["plan"][number]["status"]
     progress: progressOf([stepStatus]),
     moves: 0,
     result: null,
+    checklist: [],
+    asking: null,
     created_at: "2026-10-31T19:00:00.000Z",
     updated_at: updatedAt,
   };
