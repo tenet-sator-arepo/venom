@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, type EmbeddingRequest, type MoveReply, type MoveRequest, type NextMove, type PlanDraft, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnEvent, type TurnRequest } from "@venom/contracts";
+import { EngineId, TurnEvent, type EmbeddingRequest, type MoveReply, type MoveRequest, type NextMove, type PlanDraft, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
+import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
 
-export type BrainStep = TurnEvent | { readonly pause: number } | { readonly hold: Promise<void> } | { readonly crash: BrainProblem };
+export type BrainStep = z.input<typeof TurnEvent> |{ readonly pause: number } | { readonly hold: Promise<void> } | { readonly crash: BrainProblem };
 
 export type BrainScript = (request: TurnRequest) => readonly BrainStep[];
 
@@ -111,7 +112,7 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
         } else if ("crash" in step) {
           throw new BrainError(step.crash);
         } else {
-          yield step;
+          yield TurnEvent.parse(step);
         }
       }
     },

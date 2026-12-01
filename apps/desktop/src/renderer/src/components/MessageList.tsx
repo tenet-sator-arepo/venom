@@ -8,13 +8,14 @@ import { foldTasks, foldTitle, shortName, type Fold } from "../chat-folds.ts";
 import { arrange, sentFrom, type Answer } from "../conversation.ts";
 import { moveAnswerWords } from "../move-words.ts";
 import { button, mark, surface, text } from "../ui.ts";
-import { DecisionCard, RefuseButton, SlideToConfirm } from "./Decision.tsx";
+import { DecisionCard, EyeButton, RefuseButton, SlideToConfirm } from "./Decision.tsx";
 import { DocumentCard } from "./DocumentCard.tsx";
 import { Emblem } from "./Emblem.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon, type IconName } from "./Icon.tsx";
 import { JobCard } from "./JobCard.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { PlanCard } from "./PlanCard.tsx";
+import { routeTag } from "./StepList.tsx";
 import { Chip, Popup, TaskFold } from "./TaskFold.tsx";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -156,7 +157,6 @@ function VenomBody({ message, plans, task, job, onOpenLink, onSaveDocument }: Bo
           stopping={plans.stopping(message.task_id)}
           onLoad={plans.loadMoves}
           onStop={plans.stop}
-          onContinue={plans.carryOn}
           onWatch={plans.watch}
         />
       )}
@@ -251,10 +251,66 @@ function QuestionDecision({ message, reply, onOpenLink }: { readonly message: Me
   );
 }
 
+interface PauseReason {
+  readonly word: string;
+  readonly icon: IconName;
+}
+
+function pauseReason(task: Task, devices: readonly Device[]): PauseReason {
+  const target = devices.find((device) => device.id === task.target_device_id);
+  if (target?.locked === true) {
+    return { word: "Computer locked", icon: "lock" };
+  }
+  if (target !== undefined && target.status !== "active") {
+    return { word: "Computer away", icon: "cloud" };
+  }
+  return { word: "Waiting for you", icon: "pause" };
+}
+
+function pausedJob(plans: Plans, task: Task | undefined, job: boolean): Task | null {
+  if (!job || task === undefined || task.status !== "awaiting_confirmation" || !plans.loaded(task.id)) {
+    return null;
+  }
+  return plans.moves(task.id).at(-1)?.status === "asking" ? null : task;
+}
+
+function PausedDecision({ message, task, plans, onOpenLink }: { readonly message: Message; readonly task: Task; readonly plans: Plans; readonly onOpenLink: (url: string) => void }) {
+  const [open, show, hide] = usePopup();
+  const reason = pauseReason(task, plans.devices);
+  const busy = plans.stopping(task.id);
+  const chips = (
+    <>
+      <Chip className="border-status-wait/40 bg-status-wait/[0.08] text-status-wait" icon={reason.icon}>
+        {reason.word}
+      </Chip>
+      <Chip className="border-line bg-white/[0.04] text-ink-muted" icon="laptop">
+        {routeTag(task.target_device_id, plans.deviceId, plans.devices).replace(/^On /u, "")}
+      </Chip>
+    </>
+  );
+  return (
+    <>
+      <DecisionCard eyebrow="Paused" title="Your turn, buddy" tone="amber" onSee={show} details={chips}>
+        <SlideToConfirm label="Slide to carry on" busyLabel="Carrying on" icon="play" tone="amber" busy={busy} onConfirm={() => plans.carryOn(task.id)} />
+        <RefuseButton label="Leave it" icon="cross" busy={busy} onRefuse={() => plans.stop(task.id)} />
+      </DecisionCard>
+      {open && (
+        <Popup title={shortName(task.request_text)} subtitle={foldTitle(task.request_text)} chips={chips} onClose={hide}>
+          <div className="flex flex-col gap-3 text-[14.5px]">
+            <Markdown source={message.text} onOpenLink={onOpenLink} />
+            <p className={text.support}>Slide to carry on, or type continue or leave it in the chat.</p>
+          </div>
+        </Popup>
+      )}
+    </>
+  );
+}
+
 const MessageItem = memo(function MessageItem({ message, from, plans, task, job, onOpenLink, onSaveDocument }: MessageItemProps) {
   const mine = message.speaker === "user";
   const reply = openReply(message, plans, task);
   const waiting = message.kind === "plan" && task?.status === "planned" ? task : null;
+  const paused = pausedJob(plans, task, job);
   const edge = message.kind === "question" ? "border-l-4 border-l-status-wait" : message.kind === "report" ? (reportEdge[task?.status ?? "completed"] ?? "") : "";
   return (
     <article className={`flex animate-rise gap-3 ${mine ? "justify-end" : "justify-start"}`}>
@@ -267,6 +323,8 @@ const MessageItem = memo(function MessageItem({ message, from, plans, task, job,
           <PlanDecision message={message} task={waiting} plans={plans} onOpenLink={onOpenLink} />
         ) : reply !== null ? (
           <QuestionDecision message={message} reply={reply} onOpenLink={onOpenLink} />
+        ) : paused !== null ? (
+          <PausedDecision message={message} task={paused} plans={plans} onOpenLink={onOpenLink} />
         ) : (
           <div className={`w-fit max-w-full px-4 py-3.5 text-[14.5px] ${surface.venom} ${edge}`}>
             <VenomBody message={message} plans={plans} task={task} job={job} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />
@@ -307,6 +365,60 @@ const FoldItem = memo(function FoldItem({ fold, plans, jobs, onOpenLink, onSaveD
   );
 });
 
+function FailedAnswer({ failure, retrying, onRetry }: { readonly failure: string; readonly retrying: boolean; readonly onRetry: () => void }) {
+  const [open, show, hide] = usePopup();
+  return (
+    <article className="flex animate-rise gap-3">
+      <VenomMark />
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+        <Byline mine={false} time={null} />
+        <section
+          role="alert"
+          className="relative w-full max-w-[560px] overflow-hidden rounded-[22px] rounded-tl-md border border-status-wait/30 bg-linear-to-br from-status-wait/[0.07] via-white/[0.02] to-transparent p-4 shadow-[0_0_40px_-22px_rgba(242,196,109,0.8)]"
+        >
+          <span aria-hidden="true" className="absolute top-4 bottom-4 left-0 w-[3px] rounded-r-full bg-status-wait shadow-[0_0_12px_2px_rgba(242,196,109,0.55)]" />
+          <div className="flex items-center gap-3 pl-1.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="text-[15px] font-semibold text-ink">I couldn't answer just now, buddy</span>
+              <span className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+                <Icon name="check" className="h-3 w-3 text-green-400" />
+                Your message is safe
+              </span>
+            </div>
+            <EyeButton label="What happened" onSee={show} />
+            <button
+              type="button"
+              onClick={onRetry}
+              disabled={retrying}
+              aria-label="Try again"
+              title="Try again"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-linear-to-b from-green-400 to-green-600 text-on-accent shadow-[0_0_24px_-4px_rgba(31,242,92,0.9)] transition-[filter,transform] duration-200 ease-ui hover:brightness-110 active:scale-[0.96] disabled:opacity-70"
+            >
+              {retrying ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-black/25 border-t-black/80" /> : <Icon name="retry" className="h-5 w-5" />}
+            </button>
+          </div>
+        </section>
+      </div>
+      {open && (
+        <Popup
+          title="What happened"
+          chips={
+            <Chip className="border-status-wait/40 bg-status-wait/[0.08] text-status-wait" icon="pause">
+              Not answered
+            </Chip>
+          }
+          onClose={hide}
+        >
+          <div className="flex flex-col gap-3 text-[14.5px]">
+            <p className="text-ink">{failure}</p>
+            <p className={text.support}>Tap Try again whenever you like. Your message is kept.</p>
+          </div>
+        </Popup>
+      )}
+    </article>
+  );
+}
+
 interface AnswerItemProps {
   readonly answer: Answer;
   readonly onRetry: (answer: Answer) => Promise<boolean>;
@@ -324,25 +436,7 @@ const AnswerItem = memo(function AnswerItem({ answer, onRetry, onOpenLink }: Ans
   }
 
   if (answer.failure !== null) {
-    return (
-      <article className="flex gap-3">
-        <VenomMark />
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-          <Byline mine={false} time={null} />
-          <div role="alert" className={`flex max-w-[92%] flex-col gap-2.5 border-l-4 border-l-status-fail px-4 py-3 ${surface.venom}`}>
-            <p className="flex items-start gap-2 text-ink">
-              <Icon name="warning" className="mt-1 h-3.5 w-3.5 shrink-0 text-status-fail" />
-              <span>{answer.failure}</span>
-            </p>
-            <p className={text.support}>Your message is saved. VENOM can try to answer it again.</p>
-            <button type="button" onClick={() => void retry()} disabled={retrying} className={`${button.secondary} self-start px-3.5 py-1.5 text-[13px]`}>
-              <Icon name={retrying ? "hourglass" : "retry"} />
-              <span>{retrying ? "Trying again" : "Try again"}</span>
-            </button>
-          </div>
-        </div>
-      </article>
-    );
+    return <FailedAnswer failure={answer.failure} retrying={retrying} onRetry={() => void retry()} />;
   }
 
   return (

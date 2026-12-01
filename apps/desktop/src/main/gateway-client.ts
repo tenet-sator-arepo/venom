@@ -12,7 +12,9 @@ import {
   HowToList,
   HowToNote,
   HowToStep,
+  HowToTaught,
   Id,
+  KeepTaughtHowTo,
   LaterItem,
   LaterList,
   LiveChallenge,
@@ -34,6 +36,7 @@ import {
   TaskList,
   TaskMove,
   TaskMoves,
+  TeachHowTo,
   type Capabilities,
   type CommandReport,
   type ObservationReport,
@@ -61,6 +64,7 @@ import type {
   SafetyResult,
   SendResult,
   StepResult,
+  TaughtResult,
   TaskResult,
   TasksResult,
   TaskStopResult,
@@ -102,6 +106,8 @@ const laterGone = "That item is no longer kept for later.";
 const howToGone = "That how-to is no longer kept.";
 
 const howToUnreadable = "VENOM could not read that change to the how-to.";
+const lessonUnreadable = "VENOM could not read that how-to. Try a little shorter, buddy.";
+const teachMs = 160_000;
 const signalUnreadable = "VENOM could not read that live screen signal.";
 const remoteUnreadable = "VENOM could not read that touch.";
 
@@ -449,6 +455,27 @@ export class GatewayClient {
       return result;
     }
     return { ok: true };
+  }
+
+  async teachHowTo(said: unknown, draft: unknown): Promise<TaughtResult> {
+    const parsed = TeachHowTo.safeParse({ said, draft });
+    if (!parsed.success) {
+      return { ok: false, code: "invalid_request", reason: lessonUnreadable };
+    }
+    const result = await this.#api.request("POST", "/v1/howtos/teach", { schema: HowToTaught, body: parsed.data, token: this.#token, timeoutMs: teachMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, draft: result.value.draft };
+  }
+
+  async keepTaughtHowTo(howto: unknown): Promise<HowToResult> {
+    const parsed = KeepTaughtHowTo.safeParse(howto);
+    if (!parsed.success) {
+      return { ok: false, code: "invalid_request", reason: lessonUnreadable };
+    }
+    return this.#howTo("POST", "/v1/howtos/taught", parsed.data);
   }
 
   async #howTo(method: "POST" | "PATCH" | "PUT", path: string, body: unknown): Promise<HowToResult> {

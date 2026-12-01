@@ -15,7 +15,6 @@ export interface JobCardProps {
   readonly stopping: boolean;
   readonly onLoad: (taskId: string) => void;
   readonly onStop: (taskId: string) => void;
-  readonly onContinue: (taskId: string) => void;
   readonly onWatch: () => void;
 }
 
@@ -29,7 +28,7 @@ function headline(task: Task, open: boolean, waiting: boolean, asking: boolean):
   return open ? "Working on it" : lookOfTask(task).word;
 }
 
-export function JobCard({ task, moves, loaded, deviceId, devices, stopping, onLoad, onStop, onContinue, onWatch }: JobCardProps) {
+export function JobCard({ task, moves, loaded, deviceId, devices, stopping, onLoad, onStop, onWatch }: JobCardProps) {
   const taskId = task?.id ?? null;
 
   useEffect(() => {
@@ -80,19 +79,6 @@ export function JobCard({ task, moves, loaded, deviceId, devices, stopping, onLo
           </span>
         )}
       </div>
-      {waiting && (
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="VENOM is waiting for you">
-          <button type="button" className={button.gateApprove} disabled={stopping} onClick={() => onContinue(task.id)}>
-            <Icon name="check" className="h-3.5 w-3.5 text-status-ok" />
-            <span>Continue</span>
-          </button>
-          <button type="button" className={button.gateCancel} disabled={stopping} onClick={() => onStop(task.id)}>
-            <Icon name="cross" className="h-3.5 w-3.5" />
-            <span>{stopping ? "Leaving it…" : "Leave it"}</span>
-          </button>
-          <span className={`${text.detail} text-ink-faint`}>or type continue or leave it</span>
-        </div>
-      )}
     </section>
   );
 }

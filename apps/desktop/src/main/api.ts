@@ -9,6 +9,7 @@ export interface RequestOptions<T> {
   readonly schema?: z.ZodType<T>;
   readonly body?: unknown;
   readonly token?: string | null;
+  readonly timeoutMs?: number;
 }
 
 export const unreachable: Failure = {
@@ -42,7 +43,7 @@ export class Api {
     return new URL(path, this.#base);
   }
 
-  async request<T = undefined>(method: string, path: string, { schema, body, token }: RequestOptions<T> = {}): Promise<Result<T>> {
+  async request<T = undefined>(method: string, path: string, { schema, body, token, timeoutMs }: RequestOptions<T> = {}): Promise<Result<T>> {
     let response: Response;
     try {
       response = await fetch(this.url(path), {
@@ -52,7 +53,7 @@ export class Api {
           ...(token == null ? {} : { authorization: `Bearer ${token}` }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(this.#timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs ?? this.#timeoutMs),
       });
     } catch {
       return unreachable;

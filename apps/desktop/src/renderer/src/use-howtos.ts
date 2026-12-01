@@ -1,6 +1,6 @@
-import { howToLimits, type ChangeHowTo, type HowTo } from "@venom/contracts";
+import { howToLimits, type ChangeHowTo, type HowTo, type KeepTaughtHowTo, type TaughtHowTo, type TaughtLine } from "@venom/contracts";
 import { useCallback, useEffect, useState } from "react";
-import type { ConnectionState, VenomBridge } from "../../shared/bridge.ts";
+import type { ConnectionState, HowToResult, TaughtResult, VenomBridge } from "../../shared/bridge.ts";
 import { applyHowToEvent, withHowTo, withoutHowTo } from "./howtos-state.ts";
 
 export interface HowTosState {
@@ -15,6 +15,8 @@ export interface HowTosState {
   note(howtoId: string, number: number, note: string | null): Promise<boolean>;
   forget(howtoId: string): Promise<boolean>;
   apply(howtoId: string, stepByStep: boolean): Promise<boolean>;
+  teach(said: readonly TaughtLine[], draft: TaughtHowTo | null): Promise<TaughtResult>;
+  keepTaught(howto: KeepTaughtHowTo): Promise<HowToResult>;
 }
 
 function adding(current: ReadonlySet<string>, id: string): ReadonlySet<string> {
@@ -128,5 +130,18 @@ export function useHowTos(bridge: VenomBridge, connection: ConnectionState): How
     [bridge],
   );
 
-  return { howtos, limit, loaded, failure, saving, applying, save, change, note, forget, apply };
+  const teach = useCallback((said: readonly TaughtLine[], draft: TaughtHowTo | null) => bridge.teachHowTo(said, draft), [bridge]);
+
+  const keepTaught = useCallback(
+    async (howto: KeepTaughtHowTo) => {
+      const result = await bridge.keepTaughtHowTo(howto);
+      if (result.ok) {
+        setHowTos((current) => withHowTo(current, result.howto));
+      }
+      return result;
+    },
+    [bridge],
+  );
+
+  return { howtos, limit, loaded, failure, saving, applying, save, change, note, forget, apply, teach, keepTaught };
 }

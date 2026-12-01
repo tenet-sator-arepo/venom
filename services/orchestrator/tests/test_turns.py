@@ -213,10 +213,7 @@ async def test_does_nothing_and_says_so_when_understanding_fails() -> None:
     final = events[0]
     assert isinstance(final, TurnFailed)
     assert final.reason == "rate_limited"
-    assert final.detail == (
-        "I could not tell whether you wanted an answer or wanted something done, so I did nothing. "
-        "The model service is busy right now. Try again in a minute."
-    )
+    assert final.detail == "The model service is busy right now. Nothing was done yet. Try again in a minute."
     assert [call.model for call in provider.calls] == ["quick"]
 
 

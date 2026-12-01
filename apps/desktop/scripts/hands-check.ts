@@ -101,7 +101,7 @@ const checks: readonly Check[] = [
       const started = performance.now();
       hello = await helper.start();
       console.log(`      started in ${((performance.now() - started) / 1000).toFixed(1)}s`);
-      console.log(`      apps it can open: ${hello.apps.length} (from your Start menu, plus File Explorer and Chrome)`);
+      console.log(`      apps it can open: ${hello.apps.length} (from your Start menu, plus File Explorer and your web browsers)`);
       console.log(`      scripts: ${hello.scripts.join(", ")}`);
       console.log(`      screen: ${hello.screen ? "yes" : "no"}, sandbox: ${hello.sandbox ? "ready" : "not ready"}`);
       console.log(`      work folder: ${hello.work}`);
@@ -409,6 +409,33 @@ const checks: readonly Check[] = [
     },
   },
   {
+    name: "Open Microsoft Edge on the test page",
+    run: async () => {
+      if (hello?.apps.includes("Microsoft Edge") !== true) {
+        console.log("      Microsoft Edge was not found on this computer.");
+        return "skipped";
+      }
+      const file = work(task, "page.html");
+      await writeFile(file, page, "utf8");
+      const opened = await helper.send({ op: "open_app", app: "Edge", open: file, task });
+      say(opened);
+      const edge = windowOf(opened);
+      if (!opened.ok || edge === null) {
+        return "failed";
+      }
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const described = await helper.send({ op: "describe", window: edge });
+        if (described.detail.includes("VENOM hands check")) {
+          console.log(`      Edge shows the test page: ${described.detail}`);
+          return "passed";
+        }
+        await sleep(250);
+      }
+      console.log("      Edge opened, but the test page never showed in it");
+      return "failed";
+    },
+  },
+  {
     name: "Look at the screen again when the window VENOM was using has closed",
     run: async () => {
       const looked = await helper.send({ op: "observe", window: closedWindow, desktop: false });
@@ -469,7 +496,7 @@ async function main(): Promise<void> {
   const passed = verdicts.filter((verdict) => verdict === "passed").length;
   const skipped = verdicts.filter((verdict) => verdict === "skipped").length;
   console.log(`Hands check: ${passed} of ${checks.length} passed${skipped > 0 ? `, ${skipped} skipped` : ""}.`);
-  console.log("Close Notepad without saving, and close the File Explorer, Calculator and Chrome windows it opened.");
+  console.log("Close Notepad without saving, and close the File Explorer, Calculator, Chrome and Edge windows it opened.");
   process.exitCode = passed + skipped === checks.length ? 0 : 1;
 }
 

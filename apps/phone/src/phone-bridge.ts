@@ -112,6 +112,8 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     noteHowTo: (howtoId, number, note) => gateway.noteHowTo(howtoId, number, note),
     forgetHowTo: (howtoId) => gateway.forgetHowTo(howtoId),
     applyHowTo: (howtoId, stepByStep) => gateway.applyHowTo(howtoId, stepByStep),
+    teachHowTo: (said, draft) => gateway.teachHowTo(said, draft),
+    keepTaughtHowTo: (howto) => gateway.keepTaughtHowTo(howto),
     history: () => gateway.history(),
     send: (text) => gateway.send(text),
     retry: (requestId) => gateway.retry(requestId),

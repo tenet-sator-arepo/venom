@@ -5,6 +5,9 @@ import type {
   ChatDocument,
   HowTo,
   HowToList,
+  KeepTaughtHowTo,
+  TaughtHowTo,
+  TaughtLine,
   LaterItem,
   LaterList,
   ConfirmationAnswered,
@@ -63,6 +66,8 @@ export type LaterItemResult = { readonly ok: true; readonly item: LaterItem } | 
 export type HowTosResult = { readonly ok: true; readonly list: HowToList } | Failure;
 
 export type HowToResult = { readonly ok: true; readonly howto: HowTo } | Failure;
+
+export type TaughtResult = { readonly ok: true; readonly draft: TaughtHowTo } | Failure;
 
 export type TasksResult = { readonly ok: true; readonly list: TaskList } | Failure;
 
@@ -135,6 +140,8 @@ export interface VenomBridge {
   noteHowTo(howtoId: string, number: number, note: string | null): Promise<HowToResult>;
   applyHowTo(howtoId: string, stepByStep: boolean): Promise<HowToResult>;
   forgetHowTo(howtoId: string): Promise<StepResult>;
+  teachHowTo(said: readonly TaughtLine[], draft: TaughtHowTo | null): Promise<TaughtResult>;
+  keepTaughtHowTo(howto: KeepTaughtHowTo): Promise<HowToResult>;
   history(): Promise<MessageHistory>;
   send(text: string): Promise<SendResult>;
   retry(requestId: string): Promise<SendResult>;
@@ -192,6 +199,8 @@ export const channels = {
   noteHowTo: "venom:note-howto",
   applyHowTo: "venom:apply-howto",
   forgetHowTo: "venom:forget-howto",
+  teachHowTo: "venom:teach-howto",
+  keepTaughtHowTo: "venom:keep-taught-howto",
   history: "venom:history",
   send: "venom:send",
   retry: "venom:retry",

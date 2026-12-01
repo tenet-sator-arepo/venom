@@ -208,7 +208,7 @@ class Orchestrator:
 
 
 def not_understood(reason: str) -> str:
-    return f"I could not tell whether you wanted an answer or wanted something done, so I did nothing. {reason} Try again in a minute."
+    return f"{reason} Nothing was done yet. Try again in a minute."
 
 
 def howto_list(howtos: Sequence[HowToChoice]) -> ConversationEntry:

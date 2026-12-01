@@ -308,6 +308,8 @@ function wire(): void {
   handle(channels.noteHowTo, (howtoId, number, note) => gateway.noteHowTo(howtoId, number, note));
   handle(channels.applyHowTo, (howtoId, stepByStep) => gateway.applyHowTo(howtoId, stepByStep));
   handle(channels.forgetHowTo, (howtoId) => gateway.forgetHowTo(howtoId));
+  handle(channels.teachHowTo, (said, draft) => gateway.teachHowTo(said, draft));
+  handle(channels.keepTaughtHowTo, (howto) => gateway.keepTaughtHowTo(howto));
   handle(channels.history, () => gateway.history());
   handle(channels.send, (text) => gateway.send(text));
   handle(channels.retry, (requestId) => gateway.retry(requestId));

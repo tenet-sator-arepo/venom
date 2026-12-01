@@ -65,6 +65,32 @@ function Get-ChromePath {
     return $null
 }
 
+function Get-DefaultValue([string]$Path) {
+    $item = Get-ItemProperty -LiteralPath $Path -ErrorAction SilentlyContinue
+    if ($null -eq $item) { return '' }
+    $value = $item.PSObject.Properties['(default)']
+    if ($null -eq $value) { return '' }
+    return ([string]$value.Value).Trim()
+}
+
+function Get-Browsers {
+    $list = New-Object System.Collections.ArrayList
+    $seen = @{}
+    foreach ($root in @('HKCU:\SOFTWARE\Clients\StartMenuInternet', 'HKLM:\SOFTWARE\Clients\StartMenuInternet', 'HKLM:\SOFTWARE\WOW6432Node\Clients\StartMenuInternet')) {
+        foreach ($entry in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+            $name = Get-DefaultValue $entry.PSPath
+            $command = Get-DefaultValue "$($entry.PSPath)\shell\open\command"
+            if ($name.Length -eq 0 -or $command.Length -eq 0) { continue }
+            $path = if ($command -match '^"([^"]+)"') { $Matches[1] } else { ($command -split '\s+')[0] }
+            $path = [Environment]::ExpandEnvironmentVariables($path)
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or $seen.ContainsKey($path.ToLowerInvariant())) { continue }
+            $seen[$path.ToLowerInvariant()] = $true
+            [void]$list.Add([pscustomobject]@{ Name = $name; Plain = (ConvertTo-Plain $name); Path = $path; Process = [IO.Path]::GetFileNameWithoutExtension($path) })
+        }
+    }
+    return $list.ToArray()
+}
+
 function Get-Python {
     foreach ($name in @('python', 'py')) {
         $found = @(Get-Command $name -CommandType Application -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\WindowsApps\*' })
@@ -112,6 +138,8 @@ function ConvertTo-Plain([string]$Text) {
     return (($Text.ToLowerInvariant() -replace $QuoteMarks, '' -replace '[^\p{L}\p{N}]+', ' ').Trim())
 }
 
+$Browsers = @(Get-Browsers)
+
 $script:StartApps = $null
 
 function Get-StartApps([bool]$Fresh) {
@@ -148,6 +176,14 @@ function Resolve-App([string]$Name) {
     foreach ($key in $Apps.Keys) {
         if ($key -eq 'chrome' -and $null -eq $ChromePath) { continue }
         if ($Apps[$key].Words -contains $wanted) { return @{ Key = $key; App = $Apps[$key]; Id = $null } }
+    }
+    $words = @($wanted -split ' ' | Where-Object { $_ })
+    foreach ($browser in $Browsers) {
+        $nameWords = @($browser.Plain -split ' ')
+        if ($browser.Plain -eq $wanted -or @($words | Where-Object { $nameWords -notcontains $_ }).Length -eq 0) {
+            $app = @{ Title = $browser.Name; Words = @(); Processes = @($browser.Process); Classes = @() }
+            return @{ Key = 'browser'; App = $app; Id = $null; Path = $browser.Path }
+        }
     }
     $found = @(Find-StartApp $wanted $false)
     if ($found.Length -eq 0) { $found = @(Find-StartApp $wanted $true) }
@@ -249,8 +285,17 @@ function Invoke-OpenApp($Request) {
             }
             $arguments = @('--force-renderer-accessibility', '--new-window', (Quote $address)) -join ' '
         }
+        'browser' {
+            $file = $resolved.Path
+            $address = 'about:blank'
+            if ($null -ne $open) {
+                $address = Resolve-WebAddress ([string]$open)
+                if ($null -eq $address) { return New-Result $false "'$open' is not a web address I can open." }
+            }
+            $arguments = @('--new-window', (Quote $address)) -join ' '
+        }
         'start' {
-            if ($null -ne $open) { return New-Result $false "I can open a file, folder or web address only with Notepad, File Explorer or Chrome so far, so I did not open $($app.Title)." }
+            if ($null -ne $open) { return New-Result $false "I can open a file, folder or web address only with Notepad, File Explorer or a web browser so far, so I did not open $($app.Title)." }
             $file = 'explorer.exe'
             $arguments = Quote "shell:AppsFolder\$($resolved.Id)"
             $timeout = 30000
@@ -1029,7 +1074,7 @@ try {
     [Venom.Hands]::Init()
     $screen = $true
     try { [void]$Automation::RootElement.Current.Name } catch { $screen = $false }
-    $special = @($Apps.Keys | Where-Object { $_ -ne 'chrome' -or $null -ne $ChromePath } | ForEach-Object { $Apps[$_].Title })
+    $special = @(@($Apps.Keys | Where-Object { $_ -ne 'chrome' -or $null -ne $ChromePath } | ForEach-Object { $Apps[$_].Title }) + @($Browsers | ForEach-Object { $_.Name }))
     $appNames = @(@($special) + @(Get-StartApps $true | ForEach-Object { $_.Name }) | Sort-Object -Unique)
     $scripts = @('powershell')
     if ($null -ne $Python) { $scripts += 'python' }

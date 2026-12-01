@@ -1,6 +1,6 @@
-import type { GatewayEvent, HowTo } from "@venom/contracts";
+import type { GatewayEvent, HowTo, TaughtHowTo } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { applyHowToEvent, findHowTos, savedFrom, withHowTo } from "../src/renderer/src/howtos-state.ts";
+import { applyHowToEvent, askedBack, findHowTos, readyToKeep, savedFrom, toldSoFar, withHowTo } from "../src/renderer/src/howtos-state.ts";
 
 const account = "01a12a2d-0000-7000-8000-000000000001";
 
@@ -49,5 +49,23 @@ describe("how-tos in the window", () => {
     expect(findHowTos([sums, weather], "   ")).toHaveLength(2);
     expect(savedFrom([sums, weather], sums.task_id ?? "")).toBe(sums);
     expect(savedFrom([sums], "01a12c54-0000-7000-8000-000000000000")).toBeNull();
+  });
+
+  it("keeps the Tell me talk short and ending with her words, and saves only a finished draft", () => {
+    const first = toldSoFar([], "  do the sum and copy it ");
+    expect(first).toEqual([{ speaker: "user", text: "do the sum and copy it" }]);
+    expect(toldSoFar(first, "   ")).toBe(first);
+    const unsure: TaughtHowTo = { name: null, app: null, steps: [], question: "Which sum should I do?" };
+    const asked = askedBack(first, unsure);
+    expect(asked.at(-1)).toEqual({ speaker: "venom", text: "Which sum should I do?" });
+    expect(readyToKeep(unsure, "Sum")).toBeNull();
+    const long = Array.from({ length: 14 }, (_, index) => `line ${index}`).reduce(toldSoFar, [] as ReturnType<typeof toldSoFar>);
+    expect(long).toHaveLength(12);
+    expect(long.at(-1)?.text).toBe("line 13");
+    const sum: TaughtHowTo = { name: "Sum in Calculator", app: "Calculator", steps: [{ kind: "open", label: "Calculator", said: "Open Calculator" }], question: null };
+    expect(askedBack(asked, sum)).toBe(asked);
+    expect(readyToKeep(sum, "  My   sum ")).toEqual({ name: "My sum", app: "Calculator", steps: sum.steps });
+    expect(readyToKeep(sum, "   ")?.name).toBe("Sum in Calculator");
+    expect(readyToKeep({ ...sum, steps: [] }, "Sum")).toBeNull();
   });
 });

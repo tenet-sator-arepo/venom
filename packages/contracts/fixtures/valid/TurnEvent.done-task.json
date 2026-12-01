@@ -1,0 +1,14 @@
+{
+  "type": "done",
+  "intent": "task",
+  "text": "open edge, go to bbc.com/news and scroll down a bit so I can see the top stories",
+  "document": null,
+  "plan": null,
+  "howto": null,
+  "model": null,
+  "usage": {
+    "input_tokens": 412,
+    "output_tokens": 9,
+    "cost_micro_usd": 520
+  }
+}

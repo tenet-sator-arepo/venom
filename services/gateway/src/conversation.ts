@@ -208,9 +208,9 @@ interface Chosen {
   readonly stepByStep: boolean;
 }
 
-function chosen(offered: readonly HowTo[], pick: HowToPick | undefined): Chosen | null {
-  const howto = pick === undefined ? undefined : offered[pick.number - 1];
-  return howto === undefined || pick === undefined ? null : { howto, stepByStep: pick.step_by_step };
+function chosen(offered: readonly HowTo[], pick: HowToPick | null): Chosen | null {
+  const howto = pick === null ? undefined : offered[pick.number - 1];
+  return howto === undefined || pick === null ? null : { howto, stepByStep: pick.step_by_step };
 }
 
 async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null): Promise<Reply> {

@@ -6856,7 +6856,15 @@
           ]
         },
         "howto": {
-          "$ref": "#/$defs/HowToPick"
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HowToPick"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "model": {
           "anyOf": [

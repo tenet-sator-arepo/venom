@@ -1,50 +1,20 @@
-import type { HowTo, HowToStep, HowToStepKind, Task } from "@venom/contracts";
+import type { HowTo, HowToStep, Task } from "@venom/contracts";
 import { useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { findHowTos, savedFrom } from "../howtos-state.ts";
 import { sinceWords } from "../move-words.ts";
 import type { HowTosState } from "../use-howtos.ts";
 import { button } from "../ui.ts";
+import { kindIcon, looksOf } from "./howto-looks.ts";
 import { Icon, type IconName } from "./Icon.tsx";
+import { TellMe } from "./TellMe.tsx";
 import { Trouble } from "./Trouble.tsx";
-
-const kindIcon: Record<HowToStepKind, IconName> = {
-  click: "tap",
-  type: "keyboard",
-  key: "keyboard",
-  scroll: "scroll",
-  open: "app",
-  pause: "pause",
-};
 
 const learnedLook: Record<HowTo["learned"], { readonly icon: IconName; readonly word: string }> = {
   show: { icon: "eye", word: "Shown" },
   tell: { icon: "keyboard", word: "Told" },
   job: { icon: "list", word: "From a job" },
 };
-
-const hues = [
-  "from-green-400/30 to-green-700/10",
-  "from-sky-400/30 to-sky-700/10",
-  "from-amber-300/30 to-amber-700/10",
-  "from-violet-400/30 to-violet-700/10",
-  "from-rose-400/30 to-rose-700/10",
-] as const;
-
-const glyphs: readonly (readonly [RegExp, IconName])[] = [
-  [/calc/iu, "grid"],
-  [/edge|chrome|firefox|browser|bing|google/iu, "globe"],
-  [/outlook|mail/iu, "mail"],
-  [/word|notepad|docs|note/iu, "file"],
-  [/weather/iu, "sun"],
-];
-
-function looksOf(howto: HowTo): { readonly glyph: IconName; readonly hue: string } {
-  const named = `${howto.app ?? ""} ${howto.name}`;
-  const glyph = glyphs.find(([pattern]) => pattern.test(named))?.[1] ?? "app";
-  const seed = [...named].reduce((sum, letter) => sum + letter.charCodeAt(0), 0);
-  return { glyph, hue: hues[seed % hues.length] ?? hues[0] };
-}
 
 function lastedWords(seconds: number | null): string | null {
   if (seconds === null) {
@@ -399,16 +369,18 @@ function Jobs({ jobs, state, now, onClose }: { readonly jobs: readonly Task[]; r
   );
 }
 
-const ways: readonly { readonly icon: IconName; readonly title: string; readonly hint: string; readonly ready: boolean }[] = [
-  { icon: "eye", title: "Show me", hint: "Do it once live, VENOM watches", ready: false },
-  { icon: "keyboard", title: "Tell me", hint: "Type the steps", ready: false },
-  { icon: "list", title: "Save a job", hint: "Keep a finished job", ready: true },
+type Way = "show" | "tell" | "job";
+
+const ways: readonly { readonly way: Way; readonly icon: IconName; readonly title: string; readonly hint: string; readonly ready: boolean }[] = [
+  { way: "show", icon: "eye", title: "Show me", hint: "Do it once live, VENOM watches", ready: false },
+  { way: "tell", icon: "keyboard", title: "Tell me", hint: "Say how you do it, any way you like", ready: true },
+  { way: "job", icon: "list", title: "Save a job", hint: "Keep a finished job", ready: true },
 ];
 
 export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState; readonly jobs: readonly Task[]; readonly onApplied: () => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [stepwise, setStepwise] = useState<ReadonlySet<string>>(new Set());
-  const [picking, setPicking] = useState(false);
+  const [teaching, setTeaching] = useState<Way | null>(null);
   const [query, setQuery] = useState("");
   const now = Date.now();
   const open = state.howtos.find((howto) => howto.id === openId) ?? null;
@@ -448,7 +420,7 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
             type="button"
             title={way.ready ? way.hint : `${way.hint}. Coming in the next updates.`}
             disabled={!way.ready}
-            onClick={() => setPicking(true)}
+            onClick={() => setTeaching(way.way)}
             className={`group relative flex flex-col items-center gap-2.5 overflow-hidden rounded-[18px] border px-3 py-5 transition-[border-color,transform] duration-300 ease-ui ${
               way.ready ? "glass-glow border-green-400/45 hover:-translate-y-0.5" : "glass cursor-default"
             }`}
@@ -462,7 +434,7 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
           </button>
         ))}
       </section>
-      {state.failure !== null && open === null && !picking && <Trouble reason={state.failure} />}
+      {state.failure !== null && open === null && teaching === null && <Trouble reason={state.failure} />}
       {state.howtos.length > 0 && (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
@@ -478,7 +450,7 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
             <Icon name="sparkle" className="h-6 w-6" />
           </span>
           <p className="text-[15px] font-semibold text-ink">No how-tos yet</p>
-          <p className="max-w-sm text-[13px] text-ink-muted">Tap Save a job to keep the way VENOM did something.</p>
+          <p className="max-w-sm text-[13px] text-ink-muted">Tap Tell me to teach VENOM your way, or Save a job to keep the way it did something.</p>
         </div>
       )}
       {state.howtos.length > 0 && shown.length === 0 && <p className="px-1 text-[13px] text-ink-muted">No how-to matches “{query.trim()}”.</p>}
@@ -490,7 +462,8 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
         </ul>
       )}
       {open !== null && <Sheet key={open.id} howto={open} state={state} run={run(open)} onClose={() => setOpenId(null)} />}
-      {picking && <Jobs jobs={jobs} state={state} now={now} onClose={() => setPicking(false)} />}
+      {teaching === "job" && <Jobs jobs={jobs} state={state} now={now} onClose={() => setTeaching(null)} />}
+      {teaching === "tell" && <TellMe state={state} onClose={() => setTeaching(null)} />}
     </div>
   );
 }

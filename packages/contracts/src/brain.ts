@@ -150,7 +150,7 @@ export const TurnDone = z
     text: z.string().min(1).max(16_000),
     document: ChatDocument.nullable(),
     plan: PlanDraft.nullable(),
-    howto: HowToPick.optional(),
+    howto: HowToPick.nullable().default(null),
     model: ModelName.nullable(),
     usage: TokenUsage,
   })
