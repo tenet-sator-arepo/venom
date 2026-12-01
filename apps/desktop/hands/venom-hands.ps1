@@ -127,6 +127,16 @@ function Get-TopWindows {
 
 $ShellClasses = @('Shell_TrayWnd', 'Shell_SecondaryTrayWnd', 'Progman', 'WorkerW', 'tooltips_class32', 'NotifyIconOverflowWindow')
 
+function Get-WindowAt([long]$Handle) {
+    try {
+        $element = $Automation::FromHandle([IntPtr]$Handle)
+        $current = $element.Current
+        $process = Get-Process -Id $current.ProcessId -ErrorAction Stop
+        return [pscustomobject]@{ Handle = $Handle; Process = $process.ProcessName.ToLowerInvariant(); Name = [string]$current.Name; Class = [string]$current.ClassName; Element = $element }
+    }
+    catch { return $null }
+}
+
 function Test-AppWindow($App, $Window) {
     if ($ShellClasses -contains $Window.Class) { return $false }
     if ($App.Processes.Length -gt 0 -and $App.Processes -notcontains $Window.Process) { return $false }
@@ -139,6 +149,98 @@ function ConvertTo-Plain([string]$Text) {
 }
 
 $Browsers = @(Get-Browsers)
+
+function Get-BrowserData([string]$Path) {
+    $application = Split-Path -Parent $Path
+    if ((Split-Path -Leaf $application) -ne 'Application') { return $null }
+    $product = Split-Path -Parent $application
+    $vendor = Split-Path -Parent $product
+    $data = Join-Path $env:LOCALAPPDATA (Join-Path (Split-Path -Leaf $vendor) (Join-Path (Split-Path -Leaf $product) 'User Data'))
+    if (Test-Path -LiteralPath (Join-Path $data 'Local State') -PathType Leaf) { return $data }
+    return $null
+}
+
+function Get-Profiles([string]$Path) {
+    $data = Get-BrowserData $Path
+    if ($null -eq $data) { return @() }
+    try { $state = Get-Content -LiteralPath (Join-Path $data 'Local State') -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { return @() }
+    $node = Get-Arg $state 'profile'
+    if ($null -eq $node) { return @() }
+    $cache = Get-Arg $node 'info_cache'
+    if ($null -eq $cache) { return @() }
+    $list = New-Object System.Collections.ArrayList
+    foreach ($entry in $cache.PSObject.Properties) {
+        $name = ([string](Get-Arg $entry.Value 'name')).Trim()
+        $person = ([string](Get-Arg $entry.Value 'gaia_name')).Trim()
+        $mail = ([string](Get-Arg $entry.Value 'user_name')).Trim()
+        [void]$list.Add([pscustomobject]@{ Folder = $entry.Name; Name = $name; Person = $person; Mail = $mail; Plain = (ConvertTo-Plain "$name $person $mail") })
+    }
+    return @($list.ToArray() | Sort-Object Name)
+}
+
+function Get-ProfileWords($Entry) {
+    $about = @(@($Entry.Person, $Entry.Mail) | Where-Object { $_.Length -gt 0 -and $_ -ne $Entry.Name })
+    if ($about.Length -eq 0) { return "'$($Entry.Name)'" }
+    return "'$($Entry.Name)' ($($about -join ', '))"
+}
+
+function Find-Profile($Profiles, [string]$Wanted) {
+    $plain = ConvertTo-Plain $Wanted
+    $exact = @($Profiles | Where-Object { @((ConvertTo-Plain $_.Name), (ConvertTo-Plain $_.Person), (ConvertTo-Plain $_.Mail)) -contains $plain })
+    if ($exact.Length -gt 0) { return $exact }
+    $words = @($plain -split ' ' | Where-Object { $_ })
+    if ($words.Length -eq 0) { return @() }
+    $scored = @(foreach ($candidate in $Profiles) {
+            $own = @($candidate.Plain -split ' ')
+            $hits = @($words | Where-Object { $own -contains $_ }).Length
+            if ($hits -gt 0) { [pscustomobject]@{ Profile = $candidate; Hits = $hits } }
+        })
+    if ($scored.Length -eq 0) { return @() }
+    $best = ($scored | Measure-Object -Property Hits -Maximum).Maximum
+    return @($scored | Where-Object { $_.Hits -eq $best } | ForEach-Object { $_.Profile })
+}
+
+function Get-BrowserStart($App, [string]$Path, $Request, [string[]]$Front) {
+    $wanted = ([string](Get-Arg $Request 'profile')).Trim()
+    $open = Get-Arg $Request 'open'
+    $address = 'about:blank'
+    if ($null -ne $open) {
+        $address = Resolve-WebAddress ([string]$open)
+        if ($null -eq $address) { return @{ Problem = "'$open' is not a web address I can open." } }
+    }
+    $profiles = @(Get-Profiles $Path)
+    $listed = ($profiles | ForEach-Object { Get-ProfileWords $_ }) -join ', '
+    if ($wanted.Length -gt 0) {
+        $found = @(Find-Profile $profiles $wanted)
+        if ($found.Length -ne 1) {
+            if ($profiles.Length -eq 0) { return @{ Problem = "I could not read the profiles of $($App.Title), so I opened nothing." } }
+            return @{ Problem = "'$wanted' does not match exactly one profile of $($App.Title), so I opened nothing. Its profiles are: $listed." }
+        }
+        $chosen = $found[0]
+        $arguments = @($Front + @("--profile-directory=$(Quote $chosen.Folder)", '--new-window', (Quote $address))) -join ' '
+        return @{ Arguments = $arguments; Profile = $chosen; Picker = $false; Listed = $listed; Names = @($profiles | ForEach-Object { $_.Name }) }
+    }
+    if ($profiles.Length -gt 1) {
+        $arguments = @($Front + @('--profile-directory="Guest Profile"')) -join ' '
+        return @{ Arguments = $arguments; Profile = $null; Picker = $true; Listed = $listed; Address = $address; Names = @($profiles | ForEach-Object { $_.Name }) }
+    }
+    $arguments = @($Front + @('--new-window', (Quote $address))) -join ' '
+    return @{ Arguments = $arguments; Profile = $null; Picker = $false; Listed = $listed; Names = @($profiles | ForEach-Object { $_.Name }) }
+}
+
+function Find-DesktopApp([string]$Wanted) {
+    $words = @($Wanted -split ' ' | Where-Object { $_ })
+    $kinds = @('.lnk', '.url', '.exe', '.appref-ms')
+    $folders = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('CommonDesktopDirectory')) | Where-Object { $_ } | Sort-Object -Unique
+    $files = @(foreach ($folder in $folders) { Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue | Where-Object { $kinds -contains $_.Extension.ToLowerInvariant() } })
+    $exact = @($files | Where-Object { (ConvertTo-Plain $_.BaseName) -eq $Wanted })
+    if ($exact.Length -gt 0) { return $exact }
+    return @($files | Where-Object {
+            $nameWords = @((ConvertTo-Plain $_.BaseName) -split ' ')
+            @($words | Where-Object { $nameWords -notcontains $_ }).Length -eq 0
+        })
+}
 
 $script:StartApps = $null
 
@@ -195,7 +297,16 @@ function Resolve-App([string]$Name) {
         $names = @($found | Select-Object -First 4 | ForEach-Object { $_.Name }) -join ', '
         return @{ Problem = "More than one app matches '$Name' ($names), so I opened nothing." }
     }
-    return @{ Problem = "I could not find an app called '$Name' on this computer." }
+    $shortcuts = @(Find-DesktopApp $wanted)
+    if ($shortcuts.Length -eq 1) {
+        $app = @{ Title = $shortcuts[0].BaseName; Words = @(); Processes = @(); Classes = @() }
+        return @{ Key = 'shortcut'; App = $app; Id = $null; Path = $shortcuts[0].FullName }
+    }
+    if ($shortcuts.Length -gt 1) {
+        $names = @($shortcuts | Select-Object -First 4 | ForEach-Object { $_.BaseName }) -join ', '
+        return @{ Problem = "More than one desktop shortcut matches '$Name' ($names), so I opened nothing." }
+    }
+    return @{ Problem = "I could not find an app called '$Name' in the Start menu or on the desktop, so I opened nothing. Look for it the way a person would: on the taskbar, or press win and type its name." }
 }
 
 function Resolve-Folder([string]$Open) {
@@ -258,6 +369,7 @@ function Invoke-OpenApp($Request) {
     $key = $resolved.Key
     $app = $resolved.App
     $arguments = $null
+    $browser = $null
     $timeout = 20000
     switch ($key) {
         'notepad' {
@@ -278,21 +390,20 @@ function Invoke-OpenApp($Request) {
         }
         'chrome' {
             $file = $ChromePath
-            $address = 'about:blank'
-            if ($null -ne $open) {
-                $address = Resolve-WebAddress ([string]$open)
-                if ($null -eq $address) { return New-Result $false "'$open' is not a web address I can open." }
-            }
-            $arguments = @('--force-renderer-accessibility', '--new-window', (Quote $address)) -join ' '
+            $browser = Get-BrowserStart $app $file $Request @('--force-renderer-accessibility')
+            if ($browser.ContainsKey('Problem')) { return New-Result $false $browser.Problem }
+            $arguments = $browser.Arguments
         }
         'browser' {
             $file = $resolved.Path
-            $address = 'about:blank'
-            if ($null -ne $open) {
-                $address = Resolve-WebAddress ([string]$open)
-                if ($null -eq $address) { return New-Result $false "'$open' is not a web address I can open." }
-            }
-            $arguments = @('--new-window', (Quote $address)) -join ' '
+            $browser = Get-BrowserStart $app $file $Request @()
+            if ($browser.ContainsKey('Problem')) { return New-Result $false $browser.Problem }
+            $arguments = $browser.Arguments
+        }
+        'shortcut' {
+            if ($null -ne $open) { return New-Result $false "I can open $($app.Title) from its desktop shortcut, but not with '$open' in it." }
+            $file = $resolved.Path
+            $timeout = 30000
         }
         'start' {
             if ($null -ne $open) { return New-Result $false "I can open a file, folder or web address only with Notepad, File Explorer or a web browser so far, so I did not open $($app.Title)." }
@@ -323,6 +434,18 @@ function Invoke-OpenApp($Request) {
     $focused = [Venom.Hands]::Focus($found.Window.Handle)
     $data = @{ window = $found.Window.Handle; title = $title; app = $key; reused = $found.Reused; focused = $focused }
     $how = if ($found.Reused) { "I used the $($app.Title) window that was already open" } else { "$($app.Title) is open and ready" }
+    if ($null -ne $browser) {
+        $data['picker'] = $browser.Picker
+        $data['profiles'] = [string[]]@($browser.Names)
+        if ($null -ne $browser.Profile) {
+            $data['profile'] = $browser.Profile.Name
+            return New-Result $true "$($app.Title) is open on the profile $(Get-ProfileWords $browser.Profile): $title." $data
+        }
+        if ($browser.Picker) {
+            $then = if ($browser.Address -ne 'about:blank') { " Once that profile is open, go to $($browser.Address)." } else { '' }
+            return New-Result $true "$($app.Title) is showing its profile picker, because it has more than one profile: $($browser.Listed). Click the profile the user means; when their words do not say which, ask them.$then" $data
+        }
+    }
     return New-Result $true "${how}: $title." $data
 }
 
@@ -715,12 +838,15 @@ function Invoke-Observe($Request) {
     $handle = Get-Arg $Request 'window'
     $desktop = (Get-Arg $Request 'desktop') -eq $true
     $behind = [long[]]@(@(Get-Arg $Request 'behind') | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
+    $own = [long[]]@(@(Get-Arg $Request 'own') | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
+    $waited = [Venom.Hands]::Calm(450, 3000, [long[]]@($own + $behind))
     $tops = @(Get-TopWindows)
     if ($null -ne $handle -and @($tops | Where-Object { $_.Handle -eq [long]$handle }).Length -eq 0) { $handle = $null }
     $front = [Venom.Hands]::Foreground()
     $target = if ($desktop) { [long]0 } elseif ($null -ne $handle) { [long]$handle } elseif ($behind.Length -gt 0 -and $behind -contains $front) { [Venom.Hands]::Behind($behind) } else { $front }
     if ($target -eq 0) { $desktop = $true }
     $window = @(if (-not $desktop) { $tops | Where-Object { $_.Handle -eq $target } })
+    if ($window.Length -eq 0 -and -not $desktop -and $target -ne 0) { $window = @(Get-WindowAt $target | Where-Object { $null -ne $_ }) }
     $screen = [Venom.Hands]::Screen()
     $scale = [Math]::Min(1.0, $PictureWidth / [double]$screen[0])
     $width = [Math]::Max(1, [int][Math]::Round($screen[0] * $scale))
@@ -750,6 +876,7 @@ function Invoke-Observe($Request) {
     elseif ($null -ne $handle) { return New-Result $false 'The window VENOM was looking at is closed.' }
     $boxes = New-Object 'System.Collections.Generic.List[int]'
     foreach ($mark in $marks) { $boxes.AddRange([int[]]@($mark.X, $mark.Y, $mark.W, $mark.H)) }
+    $print = [Venom.Hands]::Print()
     $picture = [Venom.Hands]::Look($width, $height, $boxes.ToArray(), $PictureLimit)
     $list = New-Object System.Collections.ArrayList
     $focused = $null
@@ -766,9 +893,12 @@ function Invoke-Observe($Request) {
         window = $title; app = $app; marks = $list.ToArray(); focused = $focused
     }
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }
-    $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks }
-    $data = @{ observation = $observation; window = $target; front = ($front -eq $target); scale = $scale }
-    return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use." $data
+    $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
+    $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Shell = $shell }
+    $calm = $waited -ge 0
+    $data = @{ observation = $observation; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
+    $still = if ($calm) { '' } else { ' The screen was still moving when I looked.' }
+    return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use.$still" $data
 }
 
 $KeyCodes = @{
@@ -780,11 +910,14 @@ $KeyCodes = @{
     'alt+left' = @(0x12, 0x25); 'alt+tab' = @(0x12, 0x09); 'win' = @(0x5B); 'win+d' = @(0x5B, 0x44); 'f5' = @(0x74)
 }
 $script:LastLook = $null
+$ChangeReach = 140
+$ChangePixels = 3
 
 function Get-LookWindow {
     if ($null -eq $script:LastLook) { throw 'VENOM has not looked at the screen yet, so it does not know where to act.' }
     if ($script:LastLook.Window -eq 0) { throw 'VENOM only looked at the desktop, so it opens an app before it clicks or types.' }
     $window = @(Get-TopWindows | Where-Object { $_.Handle -eq $script:LastLook.Window })
+    if ($window.Length -eq 0) { $window = @(Get-WindowAt $script:LastLook.Window | Where-Object { $null -ne $_ }) }
     if ($window.Length -eq 0) { throw 'The window VENOM looked at is closed.' }
     if (-not [Venom.Hands]::Focus($window[0].Handle)) { throw "I could not bring '$($window[0].Name)' to the front, so I did nothing." }
     return $window[0]
@@ -946,9 +1079,50 @@ function Invoke-MoveScroll($Window, $Move) {
     return New-Result $true "Scrolled $direction $steps steps in '$($Window.Name)'." @{ window = $Window.Handle }
 }
 
+function Test-Changed($Move) {
+    if ($null -eq $script:LastLook -or @('click', 'type', 'scroll') -notcontains [string](Get-Arg $Move 'kind')) { return $false }
+    $target = Get-Target $Move
+    if ($null -eq $target) { return $false }
+    return [Venom.Hands]::Moved($script:LastLook.Print, [Venom.Hands]::Print(), $target.Point[0], $target.Point[1], $ChangeReach) -gt $ChangePixels
+}
+
+function Invoke-DesktopMove($Move) {
+    switch ([string](Get-Arg $Move 'kind')) {
+        'click' {
+            if ($null -ne (Get-Arg $Move 'mark')) { return New-Result $false 'There are no marks on the desktop; point at the picture instead.' }
+            $target = Get-Target $Move
+            if ($null -eq $target) { return New-Result $false 'I was not told where to click.' }
+            $times = if ((Get-Arg $Move 'double') -eq $true) { 2 } else { 1 }
+            if (-not [Venom.Hands]::Press($target.Point[0], $target.Point[1], $false, $times)) { return New-Result $false "I could not click $($target.Label)." }
+            $how = if ($times -eq 2) { 'Double-clicked' } else { 'Clicked' }
+            return New-Result $true "$how $($target.Label) on the desktop."
+        }
+        'key' {
+            $name = ([string](Get-Arg $Move 'key')).ToLowerInvariant()
+            if (-not $KeyCodes.ContainsKey($name)) { return New-Result $false "The key '$name' is not on VENOM's list." }
+            if (-not [Venom.Hands]::Chord([Venom.Hands]::Foreground(), [int[]]$KeyCodes[$name])) { return New-Result $false 'The screen changed before I could press the key, so I pressed nothing.' }
+            return New-Result $true "Pressed $name."
+        }
+        'type' {
+            if ($null -ne (Get-Arg $Move 'mark')) { return New-Result $false 'There are no marks on the desktop to type into.' }
+            if (Test-PasswordFocus) { return New-Result $false 'The place to type is a password box, and VENOM never types passwords.' }
+            $text = [string](Get-Arg $Move 'text')
+            if ($text.Length -eq 0 -or $text.Length -gt $TypeLimit) { return New-Result $false "I can type 1 to $TypeLimit characters in one move." }
+            $typed = [Venom.Hands]::Type([Venom.Hands]::Foreground(), $text, 10)
+            if ($typed -lt $text.Length) { return New-Result $false "The place to type lost focus, so I stopped after $typed of $($text.Length) characters." }
+            if ((Get-Arg $Move 'enter') -eq $true) { [void][Venom.Hands]::Chord([Venom.Hands]::Foreground(), [int[]]@(0x0D)) }
+            return New-Result $true "Typed $($text.Length) characters."
+        }
+        default { return New-Result $false 'On the desktop I can click, press a key or type; open the app first for anything else.' }
+    }
+}
+
 function Invoke-Move($Request) {
     $move = Get-Arg $Request 'move'
     if ($null -eq $move) { return New-Result $false 'I was not told which move to make.' }
+    if ($null -eq $script:LastLook) { return New-Result $false 'VENOM has not looked at the screen yet, so it does not know where to act.' }
+    if (Test-Changed $move) { return New-Result $false 'The screen changed right where I was about to act, so I did nothing. Look again and choose from what is there now.' @{ changed = $true } }
+    if ($script:LastLook.Shell) { return Invoke-DesktopMove $move }
     $window = Get-LookWindow
     Start-Sleep -Milliseconds 120
     switch ([string](Get-Arg $move 'kind')) {

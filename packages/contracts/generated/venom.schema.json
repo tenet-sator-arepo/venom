@@ -5111,6 +5111,20 @@
               "type": "null"
             }
           ]
+        },
+        "profile": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

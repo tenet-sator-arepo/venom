@@ -734,6 +734,152 @@ namespace Venom
             return new int[] { Native.GetSystemMetrics(0), Native.GetSystemMetrics(1) };
         }
 
+        private const int PrintWidth = 96;
+        private const int PrintHeight = 60;
+        private const int PrintTolerance = 24;
+        private const int CalmPixels = 6;
+
+        public static byte[] Print()
+        {
+            int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));
+            int screenHeight = Math.Max(1, Native.GetSystemMetrics(1));
+            using (Bitmap screen = new Bitmap(screenWidth, screenHeight, PixelFormat.Format32bppArgb))
+            using (Bitmap small = new Bitmap(PrintWidth, PrintHeight, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics canvas = Graphics.FromImage(screen))
+                {
+                    canvas.CopyFromScreen(0, 0, 0, 0, new Size(screenWidth, screenHeight), CopyPixelOperation.SourceCopy);
+                }
+                using (Graphics canvas = Graphics.FromImage(small))
+                {
+                    canvas.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                    canvas.DrawImage(screen, new Rectangle(0, 0, PrintWidth, PrintHeight));
+                }
+                BitmapData bits = small.LockBits(new Rectangle(0, 0, PrintWidth, PrintHeight), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                try
+                {
+                    byte[] raw = new byte[bits.Stride * PrintHeight];
+                    Marshal.Copy(bits.Scan0, raw, 0, raw.Length);
+                    byte[] gray = new byte[PrintWidth * PrintHeight];
+                    for (int y = 0; y < PrintHeight; y++)
+                    {
+                        for (int x = 0; x < PrintWidth; x++)
+                        {
+                            int at = y * bits.Stride + x * 3;
+                            gray[y * PrintWidth + x] = (byte)((raw[at] * 29 + raw[at + 1] * 150 + raw[at + 2] * 77) >> 8);
+                        }
+                    }
+                    return gray;
+                }
+                finally
+                {
+                    small.UnlockBits(bits);
+                }
+            }
+        }
+
+        public static int Moved(byte[] before, byte[] after, int x, int y, int reach)
+        {
+            if (before == null || after == null || before.Length != PrintWidth * PrintHeight || after.Length != before.Length)
+            {
+                return int.MaxValue;
+            }
+            int left = 0;
+            int top = 0;
+            int right = PrintWidth;
+            int bottom = PrintHeight;
+            if (reach > 0)
+            {
+                int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));
+                int screenHeight = Math.Max(1, Native.GetSystemMetrics(1));
+                int centerX = x * PrintWidth / screenWidth;
+                int centerY = y * PrintHeight / screenHeight;
+                int spanX = Math.Max(1, reach * PrintWidth / screenWidth);
+                int spanY = Math.Max(1, reach * PrintHeight / screenHeight);
+                left = Math.Max(0, centerX - spanX);
+                top = Math.Max(0, centerY - spanY);
+                right = Math.Min(PrintWidth, centerX + spanX + 1);
+                bottom = Math.Min(PrintHeight, centerY + spanY + 1);
+            }
+            return Count(before, after, left, top, right, bottom, null);
+        }
+
+        private static int Count(byte[] before, byte[] after, int left, int top, int right, int bottom, bool[] skip)
+        {
+            int changed = 0;
+            for (int row = top; row < bottom; row++)
+            {
+                for (int column = left; column < right; column++)
+                {
+                    int at = row * PrintWidth + column;
+                    if ((skip == null || !skip[at]) && Math.Abs(before[at] - after[at]) > PrintTolerance)
+                    {
+                        changed++;
+                    }
+                }
+            }
+            return changed;
+        }
+
+        private static bool[] Masked(long[] windows)
+        {
+            if (windows == null || windows.Length == 0)
+            {
+                return null;
+            }
+            int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));
+            int screenHeight = Math.Max(1, Native.GetSystemMetrics(1));
+            bool[] mask = new bool[PrintWidth * PrintHeight];
+            foreach (long handle in windows)
+            {
+                IntPtr window = new IntPtr(handle);
+                if (!Native.IsWindow(window) || !Native.IsWindowVisible(window) || Native.IsIconic(window))
+                {
+                    continue;
+                }
+                Rect bounds;
+                if (Native.DwmGetWindowAttribute(window, 9, out bounds, Marshal.SizeOf(typeof(Rect))) != 0)
+                {
+                    Native.GetWindowRect(window, out bounds);
+                }
+                int left = Math.Max(0, bounds.Left * PrintWidth / screenWidth);
+                int top = Math.Max(0, bounds.Top * PrintHeight / screenHeight);
+                int right = Math.Min(PrintWidth, (bounds.Right * PrintWidth + screenWidth - 1) / screenWidth);
+                int bottom = Math.Min(PrintHeight, (bounds.Bottom * PrintHeight + screenHeight - 1) / screenHeight);
+                for (int row = top; row < bottom; row++)
+                {
+                    for (int column = left; column < right; column++)
+                    {
+                        mask[row * PrintWidth + column] = true;
+                    }
+                }
+            }
+            return mask;
+        }
+
+        public static int Calm(int quietMs, int limitMs, long[] skip)
+        {
+            bool[] mask = Masked(skip);
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            byte[] last = Print();
+            long still = 0;
+            while (clock.ElapsedMilliseconds < limitMs)
+            {
+                Thread.Sleep(120);
+                byte[] now = Print();
+                if (Count(last, now, 0, 0, PrintWidth, PrintHeight, mask) > CalmPixels)
+                {
+                    still = clock.ElapsedMilliseconds;
+                }
+                else if (clock.ElapsedMilliseconds - still >= quietMs)
+                {
+                    return (int)clock.ElapsedMilliseconds;
+                }
+                last = now;
+            }
+            return -(int)clock.ElapsedMilliseconds;
+        }
+
         public static Picture Look(int width, int height, int[] boxes, int limit)
         {
             int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));

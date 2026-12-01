@@ -230,15 +230,15 @@ describe("the hands in VENOM's look, think, act loop", () => {
   it("looks at the task's window and sends back what it saw", async () => {
     const { hands, calls, answered } = bench(async (request) => (request.op === "open_app" ? ok("Opened Notepad.", { window: 4242 }) : looked(4242)));
     const task = randomUUID();
-    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "open", app: "Notepad", open: null }, confirmed: false }).frame);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "open", app: "Notepad", open: null, profile: null }, confirmed: false }).frame);
     await answered(1);
     const { frame: observe, commandId } = signed({ kind: "observe", task_id: task });
     hands.receive(observe);
     const [, sight] = await answered(2);
     expect(sight).toEqual({ command_id: commandId, observation: look });
     expect(calls.map((call) => [call.request, call.timeoutMs])).toEqual([
-      [{ op: "open_app", app: "Notepad", open: null, task }, 40_000],
-      [{ op: "observe", window: 4242, desktop: false }, 60_000],
+      [{ op: "open_app", app: "Notepad", open: null, profile: null, task }, 40_000],
+      [{ op: "observe", window: 4242, desktop: false, own: [] }, 60_000],
     ]);
   });
 
@@ -252,9 +252,9 @@ describe("the hands in VENOM's look, think, act loop", () => {
     await answered(3);
     expect(calls.map((call) => call.request)).toEqual([
       { op: "front" },
-      { op: "observe", window: null, behind: [77] },
+      { op: "observe", window: null, behind: [77], own: [77] },
       { op: "move", move: { kind: "key", key: "enter" } },
-      { op: "observe", window: 4242, behind: [77] },
+      { op: "observe", window: 4242, behind: [77], own: [77] },
     ]);
   });
 
@@ -283,9 +283,9 @@ describe("the hands in VENOM's look, think, act loop", () => {
     await answered(2);
     expect(calls.map((call) => call.request)).toEqual([
       { op: "front" },
-      { op: "observe", window: null, behind: [77] },
+      { op: "observe", window: null, behind: [77], own: [77] },
       { op: "front" },
-      { op: "observe", window: null, behind: [77] },
+      { op: "observe", window: null, behind: [77], own: [77] },
     ]);
   });
 
@@ -337,7 +337,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const [, , , clicked] = await answered(4);
     expect(clicked).toMatchObject({ outcome: "done", detail: "Clicked." });
     expect(calls.map((call) => call.request)).toEqual([
-      { op: "observe", window: null, desktop: false },
+      { op: "observe", window: null, desktop: false, own: [] },
       { op: "spot", x: 900, y: 40 },
       { op: "move", move: { kind: "click", mark: null, point: { x: 900, y: 40 }, double: false } },
     ]);

@@ -26,6 +26,8 @@ const Observed = z.object({
   picture: z.string().min(1),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  window: z.string(),
+  app: z.string(),
   marks: z.array(z.object({ id: z.number().int(), name: z.string(), editable: z.boolean() })),
   focused: z.number().int().nullable(),
 });
@@ -34,6 +36,25 @@ let hello: HandHello | null = null;
 let notepad: number | null = null;
 let chrome: number | null = null;
 let calculator: number | null = null;
+let chromeProfiles: readonly string[] = [];
+
+const changingPage = [
+  "<!doctype html>",
+  '<html><head><meta charset="utf-8"><title>VENOM changing page</title></head>',
+  '<body style="font-family: sans-serif; padding: 48px">',
+  '<button id="changing" style="width: 420px; height: 160px; font-size: 28px; background: #2563eb; color: white">Changing button</button>',
+  "<script>setTimeout(() => { const button = document.getElementById('changing'); button.style.background = '#f59e0b'; button.textContent = 'It changed'; }, 6000);</script>",
+  "</body></html>",
+].join("\n");
+
+function profilesOf(result: HandResult): readonly string[] {
+  const value = result.data["profiles"];
+  return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.length > 0) : [];
+}
+
+function powershell(command: string): string {
+  return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", command], { encoding: "utf8" }).trim();
+}
 
 const page = [
   "<!doctype html>",
@@ -334,6 +355,39 @@ const checks: readonly Check[] = [
     },
   },
   {
+    name: "Show Chrome's profile picker when no account is named",
+    run: async () => {
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: "https://example.com", profile: null, task });
+      say(opened);
+      chromeProfiles = profilesOf(opened);
+      console.log(`      Chrome profiles: ${chromeProfiles.length === 0 ? "none read" : chromeProfiles.join(", ")}`);
+      if (!opened.ok) {
+        return "failed";
+      }
+      if (opened.data["picker"] !== true) {
+        console.log("      Chrome opened a normal window, because it has only one profile.");
+        return "skipped";
+      }
+      const looked = await helper.send({ op: "observe", window: windowOf(opened), desktop: false });
+      const seen = Observed.safeParse(looked.data["observation"]);
+      const names = seen.success ? seen.data.marks.map((mark) => mark.name.trim()).filter((name) => name.length > 0) : [];
+      console.log(`      VENOM sees on the picker: ${names.slice(0, 12).join(" | ")}`);
+      return looked.ok && names.some((name) => chromeProfiles.some((profile) => name.includes(profile))) ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Open Chrome on one chosen profile",
+    run: async () => {
+      const wanted = chromeProfiles.at(-1);
+      if (wanted === undefined) {
+        return "skipped";
+      }
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: "https://example.com", profile: wanted, task });
+      say(opened);
+      return opened.ok && opened.data["profile"] === wanted && windowOf(opened) !== null ? "passed" : "failed";
+    },
+  },
+  {
     name: "Open Chrome on a test page and click Say hello",
     run: async () => {
       if (hello?.apps.includes("Chrome") !== true) {
@@ -342,7 +396,7 @@ const checks: readonly Check[] = [
       }
       const file = work(task, "page.html");
       await writeFile(file, page, "utf8");
-      const opened = await helper.send({ op: "open_app", app: "Chrome", open: file, task });
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: file, profile: chromeProfiles.at(-1) ?? null, task });
       say(opened);
       chrome = windowOf(opened);
       if (!opened.ok || chrome === null) {
@@ -417,8 +471,14 @@ const checks: readonly Check[] = [
       }
       const file = work(task, "page.html");
       await writeFile(file, page, "utf8");
-      const opened = await helper.send({ op: "open_app", app: "Edge", open: file, task });
-      say(opened);
+      const first = await helper.send({ op: "open_app", app: "Edge", open: file, profile: null, task });
+      say(first);
+      const edgeProfiles = profilesOf(first);
+      console.log(`      Edge profiles: ${edgeProfiles.length === 0 ? "none read" : edgeProfiles.join(", ")}`);
+      const opened = first.data["picker"] === true ? await helper.send({ op: "open_app", app: "Edge", open: file, profile: edgeProfiles.at(-1) ?? null, task }) : first;
+      if (opened !== first) {
+        say(opened);
+      }
       const edge = windowOf(opened);
       if (!opened.ok || edge === null) {
         return "failed";
@@ -443,6 +503,72 @@ const checks: readonly Check[] = [
       const window = Number(looked.data["window"]);
       console.log(`      asked for a closed window, looked at: ${window === 0 ? "the desktop" : `window ${window}`}`);
       return looked.ok && Observed.safeParse(looked.data["observation"]).success && window !== closedWindow ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Wait until the screen is calm before looking",
+    run: async () => {
+      const looked = await helper.send({ op: "observe", window: null, desktop: false });
+      say(looked);
+      console.log(`      waited ${String(looked.data["waited"])} ms, calm: ${looked.data["calm"] === true ? "yes" : "no"}`);
+      return looked.ok && looked.data["calm"] === true ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Do nothing when the screen changed where VENOM was about to click",
+    run: async () => {
+      const file = work(task, "changing.html");
+      await writeFile(file, changingPage, "utf8");
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: file, profile: chromeProfiles.at(-1) ?? null, task });
+      say(opened);
+      const window = windowOf(opened);
+      if (!opened.ok || window === null) {
+        return "failed";
+      }
+      await sleep(1500);
+      const looked = await helper.send({ op: "observe", window, desktop: false });
+      const seen = Observed.safeParse(looked.data["observation"]);
+      const button = seen.success ? seen.data.marks.find((mark) => mark.name.includes("Changing button")) : undefined;
+      if (button === undefined) {
+        console.log("      the changing button was not found on the look");
+        return "failed";
+      }
+      await sleep(7000);
+      const clicked = await helper.send({ op: "move", move: { kind: "click", mark: button.id, point: null, double: false } });
+      say(clicked);
+      return !clicked.ok && clicked.data["changed"] === true ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Press Win like a person and look at what opens",
+    run: async () => {
+      await helper.send({ op: "observe", window: null, desktop: true });
+      const pressed = await helper.send({ op: "move", move: { kind: "key", key: "win" } });
+      say(pressed);
+      await sleep(1500);
+      const looked = await helper.send({ op: "observe", window: null, desktop: false });
+      say(looked);
+      const seen = Observed.safeParse(looked.data["observation"]);
+      const named = seen.success ? seen.data.window.trim() : "";
+      console.log(`      in front after Win: ${named.length > 0 ? `'${named}' of ${seen.success ? seen.data.app : ""}` : "nothing VENOM can name"}`);
+      const closed = await helper.send({ op: "move", move: { kind: "key", key: "escape" } });
+      say(closed);
+      return pressed.ok && looked.ok && named.length > 0 && closed.ok ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Open an app from a desktop shortcut",
+    run: async () => {
+      const desktop = powershell("[Environment]::GetFolderPath('Desktop')");
+      const link = join(desktop, "VENOM Check Pad.lnk");
+      powershell(`$link = (New-Object -ComObject WScript.Shell).CreateShortcut('${link.replaceAll("'", "''")}'); $link.TargetPath = 'notepad.exe'; $link.Save()`);
+      try {
+        const opened = await helper.send({ op: "open_app", app: "VENOM Check Pad", open: null, task });
+        say(opened);
+        return opened.ok && opened.data["app"] === "shortcut" ? "passed" : "failed";
+      } finally {
+        await rm(link, { force: true });
+      }
     },
   },
   {

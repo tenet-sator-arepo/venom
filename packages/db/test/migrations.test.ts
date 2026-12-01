@@ -72,7 +72,7 @@ describe("upgrading moves made before targets were recorded", () => {
         [{ name: "click", mark: null, point: { x: 3, y: 4 }, double: false }, "Clicked the point 3,4 in 'Calculator'."],
         [{ name: "type", text: "hi", mark: 3, enter: false }, "Typed 2 characters at the end of mark 3 'Search' and checked that it arrived."],
         [{ name: "key", key: "enter" }, "Pressed enter in 'Calculator'."],
-        [{ name: "open", app: "Calculator", open: null }, "Opened Calculator."],
+        [{ name: "open", app: "Calculator", open: null, profile: null }, "Opened Calculator."],
       ] as const;
       for (const [index, [move, detail]] of old.entries()) {
         await sql`

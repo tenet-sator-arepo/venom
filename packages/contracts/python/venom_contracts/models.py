@@ -617,6 +617,9 @@ class ScreenOffer(BaseModel):
     sdp: Annotated[str, Field(max_length=16384, min_length=1)]
 
 
+type Profile = Annotated[str, Field(max_length=120, min_length=1, pattern="\\S")]
+
+
 class ScreenOpen(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -624,6 +627,7 @@ class ScreenOpen(BaseModel):
     name: Literal["open"]
     app: Annotated[str, Field(max_length=80, min_length=1, pattern="\\S")]
     open: Open | None
+    profile: Profile | None = None
 
 
 class ScreenPause(BaseModel):

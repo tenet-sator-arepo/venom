@@ -41,7 +41,7 @@ const typing: NextMove = {
 
 const opening: NextMove = {
   seen: "The desktop is showing.",
-  next: { kind: "move", intent: "Open Notepad", effects: [], move: { name: "open", app: "Notepad", open: null } },
+  next: { kind: "move", intent: "Open Notepad", effects: [], move: { name: "open", app: "Notepad", open: null, profile: null } },
 };
 
 const signingIn: NextMove = {

@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
 
-export type BrainStep = z.input<typeof TurnEvent> |{ readonly pause: number } | { readonly hold: Promise<void> } | { readonly crash: BrainProblem };
+export type BrainStep = z.input<typeof TurnEvent> | { readonly pause: number } | { readonly hold: Promise<void> } | { readonly crash: BrainProblem };
 
 export type BrainScript = (request: TurnRequest) => readonly BrainStep[];
 

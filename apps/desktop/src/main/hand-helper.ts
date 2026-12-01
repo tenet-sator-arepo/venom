@@ -52,7 +52,7 @@ export type HandMove =
 
 export type HandRequest =
   | { readonly op: "ping" }
-  | { readonly op: "open_app"; readonly app: string; readonly open: string | null; readonly task: string }
+  | { readonly op: "open_app"; readonly app: string; readonly open: string | null; readonly profile?: string | null; readonly task: string }
   | { readonly op: "type_text"; readonly window: number | null; readonly title: string | null; readonly text: string }
   | { readonly op: "click"; readonly window: number | null; readonly title: string | null; readonly on: string }
   | { readonly op: "screenshot"; readonly window: number | null; readonly task: string }
@@ -60,7 +60,7 @@ export type HandRequest =
   | { readonly op: "describe"; readonly window: number }
   | { readonly op: "front" }
   | { readonly op: "spot"; readonly x: number; readonly y: number }
-  | { readonly op: "observe"; readonly window: number | null; readonly desktop?: boolean; readonly behind?: readonly number[] }
+  | { readonly op: "observe"; readonly window: number | null; readonly desktop?: boolean; readonly behind?: readonly number[]; readonly own?: readonly number[] }
   | { readonly op: "move"; readonly move: HandMove }
   | { readonly op: "remote"; readonly action: RemoteAction };
 

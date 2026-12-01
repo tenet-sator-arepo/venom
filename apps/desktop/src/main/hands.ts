@@ -380,8 +380,9 @@ export class Hands {
 
   async #observe(worker: HandWorker, { task_id: task }: ObserveCommand, signal: AbortSignal): Promise<Sent> {
     const window = this.#windows.get(task) ?? null;
-    const behind = window === null ? await this.#ownWindowsInFront(worker, signal) : (this.#options.ownWindows?.() ?? []);
-    const request: HandRequest = behind.length > 0 ? { op: "observe", window, behind } : { op: "observe", window, desktop: false };
+    const own = this.#options.ownWindows?.() ?? [];
+    const behind = window === null ? await this.#ownWindowsInFront(worker, signal) : own;
+    const request: HandRequest = behind.length > 0 ? { op: "observe", window, behind, own } : { op: "observe", window, desktop: false, own };
     const result = await worker.send(request, { signal, timeoutMs: observeMs });
     if (result.stopped) {
       return finished("stopped", "Stopped before it finished.");
@@ -432,7 +433,7 @@ export class Hands {
     }
     this.#looked = null;
     this.#spots.delete(task);
-    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, task } : { op: "move", move: handMove(move) };
+    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, task } : { op: "move", move: handMove(move) };
     const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) });
     this.#remember(task, result);
     if (result.stopped) {

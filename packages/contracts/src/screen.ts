@@ -146,6 +146,7 @@ export const ScreenOpen = z
     name: z.literal("open"),
     app: said(80),
     open: said(400).nullable(),
+    profile: said(120).nullable().default(null),
   })
   .register(contracts, { id: "ScreenOpen" });
 
