@@ -1,4 +1,4 @@
-import { TurnRequest, type ChatDocument, type Device, type EngineId, type MemoryContext, type MemoryItem, type Message, type MessageKind, type PlanDraft, type PowerStatus, type Task, type TokenUsage, type TurnDone } from "@venom/contracts";
+import { howToChoices, howToLimits, TurnRequest, type ChatDocument, type Device, type EngineId, type HowTo, type HowToPick, type MemoryContext, type MemoryItem, type Message, type MessageKind, type PlanDraft, type PowerStatus, type Task, type TokenUsage, type TurnDone } from "@venom/contracts";
 import type { DeviceRef, Kept, Store } from "@venom/db";
 import type { Identity } from "@venom/identity";
 import { addUsage, detect, MemoryError, nothingUsed, type Memory } from "@venom/memory";
@@ -10,7 +10,7 @@ import { BrainError, type Brain } from "./brain.ts";
 import type { RequestTrace } from "./live-hub.ts";
 import type { GoalLoop } from "./loop.ts";
 import { asksForLater, isKeptWords, keptWords, laterTitle, withoutKeptWords, withoutLaterAsk } from "./later.ts";
-import { goalStartWords, planWaiting } from "./words.ts";
+import { goalStartWords, howToStartWords, planWaiting } from "./words.ts";
 
 export const historyLimit = 20;
 
@@ -31,6 +31,7 @@ export interface Exchange {
   onMemory(item: MemoryItem, requestId: string): void;
   onTask(task: Task, requestId: string): void;
   onKept(kept: Kept, requestId: string): void;
+  onHowTo(howto: HowTo, requestId: string): void;
 }
 
 interface Reply {
@@ -95,11 +96,13 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
   const { store, brain, memory, loop, engine, trace, device, signal } = exchange;
   const asked = question.message;
   const remembered = await remember(exchange, question);
-  const [history, recall, target] = await Promise.all([
+  const [history, recall, target, howtos] = await Promise.all([
     store.conversationBefore(device.account_id, asked.id, historyLimit),
     memory.recall(device.account_id, asked.text, trace.requestId),
     loop.target(device),
+    store.howtos(device.account_id),
   ]);
+  const offered = target === null ? [] : howtos.slice(0, howToLimits.offered);
   const request = TurnRequest.parse({
     request_id: trace.requestId,
     account_id: device.account_id,
@@ -110,6 +113,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
     remembered: remembered?.context ?? null,
     connectors: [],
     task_mode: target === null ? "plan" : "loop",
+    howtos: howToChoices(offered),
     text: withoutLaterAsk(asked.text),
   });
   const spentBeforeAnswer = addUsage(recall.usage, remembered?.usage ?? nothingUsed);
@@ -123,7 +127,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
         const { text, document, taskId, kind, started }: Reply = event.plan !== null
           ? await planned(exchange, asked, event.plan)
           : event.intent === "task" && target !== null
-            ? await goal(exchange, asked, target)
+            ? await goal(exchange, asked, target, chosen(offered, event.howto))
             : { text: withoutKeptWords(event.text), taskId: null, kind: "text", ...(event.document === null ? {} : { document: event.document }) };
         const reply = await store.recordMessage({
           device,
@@ -199,7 +203,17 @@ async function planned({ tasks, identity, device, trace, onTask }: Exchange, ask
   return { text: planReply(routing.plan, task), taskId: task.id, kind: "plan" };
 }
 
-async function goal({ loop, power, device, trace, onTask }: Exchange, asked: Message, target: Device): Promise<Reply> {
+interface Chosen {
+  readonly howto: HowTo;
+  readonly stepByStep: boolean;
+}
+
+function chosen(offered: readonly HowTo[], pick: HowToPick | undefined): Chosen | null {
+  const howto = pick === undefined ? undefined : offered[pick.number - 1];
+  return howto === undefined || pick === undefined ? null : { howto, stepByStep: pick.step_by_step };
+}
+
+async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null): Promise<Reply> {
   const left = await power.status(device.account_id);
   if (left.answers_left <= 1) {
     const refused = left.engine_class === "free" ? refusePower.freeUsedUp(spec(left.engine), left.free_daily_answers) : refusePower.noPower(spec(left.engine));
@@ -208,6 +222,13 @@ async function goal({ loop, power, device, trace, onTask }: Exchange, asked: Mes
   try {
     const task = await loop.begin(device, asked.text, target, trace.requestId);
     onTask(task, uuidv7());
+    if (using !== null) {
+      const applied = await store.startHowTo({ device, requestId: trace.requestId, howtoId: using.howto.id, taskId: task.id, stepByStep: using.stepByStep });
+      if (applied !== null) {
+        onHowTo(applied, uuidv7());
+        return { text: howToStartWords(applied.name, target.name, using.stepByStep), taskId: task.id, kind: "report", started: { task, target } };
+      }
+    }
     return { text: goalStartWords(task, target.name, target.id !== device.id), taskId: task.id, kind: "report", started: { task, target } };
   } catch (error) {
     if (error instanceof TaskError) {

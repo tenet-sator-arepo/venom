@@ -1,8 +1,8 @@
-import { HowTo, HowToApplied, HowToList, Observation, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveRequest, type NextMove, type TaskEvent } from "@venom/contracts";
+import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type MessageEvent, type MoveRequest, type NextMove, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { howToWords } from "../src/routes/howtos.ts";
-import { handToLoop, movesWith } from "../src/testing.ts";
+import { handToLoop, movesWith, teachWith } from "../src/testing.ts";
 import { actingDevice, type ActingDevice } from "./acting-device.ts";
 import { call, createEnvironment, destroyEnvironment, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -219,5 +219,72 @@ describe("how-tos: Apply runs one, and the ring counts real runs", () => {
     expect(asked[0]?.moves.map((move) => [move.move.name, move.outcome])).toEqual([["open", "done"], ["type", "done"], ["key", "done"]]);
     expect(near.moves.slice(moved).map((command) => [command.move.name, command.confirmed])).toEqual([["open", false], ["type", false], ["key", false]]);
     await near.until((event) => event.type === "howto" && event.howto.id === howto.id && event.howto.worked === 1);
+  });
+});
+
+describe("how-tos: she asks for one in her own words, or teaches one by typing", () => {
+  it("applies the how-to the understanding picked from her chat words, with her changes as the goal", async () => {
+    const howto = await learned("Open Calculator and add 2+9.");
+    gateway.brain.script = (request) => {
+      const offered = request.howtos.find((choice) => choice.name === howto.name);
+      return [{ type: "done", intent: "task", text: request.text, document: null, plan: null, howto: offered === undefined ? undefined : { number: offered.number, step_by_step: false }, model: null, usage: { input_tokens: 300, output_tokens: 8, cost_micro_usd: 400 } }];
+    };
+    recording([finished]);
+    const text = "do my calculator thing again but with 3+3";
+    try {
+      expect((await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text } })).status).toBe(202);
+      const told = (await near.until((event) => venom("report", "On it, buddy. I am applying your how-to")(event) && event.message.text.includes(`"${howto.name}" on ${here.device.name}.`))) as MessageEvent;
+      const started = (await near.until((event) => event.type === "task" && event.task.request_text === text)) as TaskEvent;
+      expect(told.message.task_id).toBe(started.task.id);
+      await near.until((event) => event.type === "howto" && event.howto.id === howto.id && event.howto.applied === 1);
+      await near.until(completedTask(started.task.id));
+      expect(gateway.brain.requests.at(-1)?.howtos.some((choice) => choice.name === howto.name && choice.app === "Calculator")).toBe(true);
+    } finally {
+      gateway.brain.script = handToLoop;
+    }
+  });
+
+  it("drafts a how-to from free words, charges the thinking, and keeps it only when she saves it", async () => {
+    const draft: TaughtHowTo = {
+      name: "Sum in Calculator",
+      app: "Calculator",
+      steps: [
+        { kind: "open", label: "Calculator", said: "Open Calculator" },
+        { kind: "type", label: "Type 25*4", said: "Type 25*4 and press Enter" },
+      ],
+      question: null,
+    };
+    gateway.brain.teacher = teachWith(draft);
+    const before = (await listed(here.device_token)).howtos.length;
+    const said = [{ speaker: "user", text: "calc, 25 times 4 pls" }];
+
+    expect((await call(gateway.base, "POST", "/v1/howtos/teach", { token: here.device_token, body: { said: [{ speaker: "venom", text: "Hi" }] } })).status).toBe(400);
+    const taught = await call(gateway.base, "POST", "/v1/howtos/teach", { token: here.device_token, body: { said } });
+    expect(taught.status).toBe(200);
+    expect(HowToTaught.parse(await taught.json()).draft).toEqual(draft);
+    expect(gateway.brain.lessons.at(-1)).toMatchObject({ account_id: here.device.account_id, said, draft: null });
+    await near.until((event) => event.type === "power");
+    expect((await listed(here.device_token)).howtos).toHaveLength(before);
+
+    expect((await call(gateway.base, "POST", "/v1/howtos/taught", { token: here.device_token, body: { name: "Empty", app: null, steps: [] } })).status).toBe(400);
+    const kept = await call(gateway.base, "POST", "/v1/howtos/taught", { token: here.device_token, body: { name: draft.name, app: draft.app, steps: draft.steps } });
+    expect(kept.status).toBe(201);
+    const howto = HowTo.parse(await kept.json());
+    expect(howto).toMatchObject({ name: "Sum in Calculator", app: "Calculator", learned: "tell", task_id: null, applied: 0 });
+    expect(howto.steps).toEqual([
+      { number: 1, kind: "open", label: "Calculator", said: "Open Calculator", note: null },
+      { number: 2, kind: "type", label: "Type 25*4", said: "Type 25*4 and press Enter", note: null },
+    ]);
+    await near.until((event) => event.type === "howto" && event.howto.id === howto.id);
+    expect((await listed(stranger.device_token)).howtos).toEqual([]);
+  });
+
+  it("says plainly when the thinking could not draft the steps, and saves nothing", async () => {
+    gateway.brain.teacher = () => ({ type: "failed", reason: "unavailable", detail: "The model service could not be reached." });
+    const before = (await listed(here.device_token)).howtos.length;
+    const failed = await call(gateway.base, "POST", "/v1/howtos/teach", { token: here.device_token, body: { said: [{ speaker: "user", text: "open my news" }] } });
+    expect(failed.status).toBe(503);
+    expect(((await failed.json()) as { message: string }).message).toBe(howToWords.notTaught);
+    expect((await listed(here.device_token)).howtos).toHaveLength(before);
   });
 });

@@ -8,6 +8,8 @@ from venom_contracts.models import (
     ConversationEntry,
     DraftStep,
     EngineId,
+    HowToChoice,
+    HowToPick,
     MemoryContext,
     OpenAppAction,
     PlanDraft,
@@ -39,6 +41,7 @@ def turn(
     memories: list[MemoryContext] | None = None,
     remembered: MemoryContext | None = None,
     task_mode: TaskMode = "plan",
+    howtos: list[HowToChoice] | None = None,
 ) -> TurnRequest:
     return TurnRequest(
         request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01"),
@@ -50,6 +53,7 @@ def turn(
         remembered=remembered,
         connectors=[],
         task_mode=task_mode,
+        howtos=howtos or [],
         text=text,
     )
 
@@ -135,6 +139,40 @@ async def test_hands_a_task_to_the_loop_without_planning() -> None:
     assert isinstance(final, TurnDone)
     assert (final.intent, final.text, final.plan, final.model) == ("task", "Open Notepad and write my shopping list", None, None)
     assert final.usage.cost_micro_usd == 55
+
+
+TAUGHT = [
+    HowToChoice(number=1, name="Morning news", app="Chrome"),
+    HowToChoice(number=2, name="Sum in Calculator", app="Calculator"),
+]
+
+
+async def test_picks_the_taught_howto_the_user_means_however_they_say_it() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "howto": 2, "step_by_step": true}', "quick")]})
+    events = await run(provider, turn("do my calculator thing, slowly please", task_mode="loop", howtos=TAUGHT))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert (final.intent, final.howto) == ("task", HowToPick(number=2, step_by_step=True))
+    understanding = provider.calls[0]
+    assert "1. Morning news (Chrome)\n2. Sum in Calculator (Calculator)" in understanding.turns[-1].text
+    assert understanding.turns[-1].text.endswith("do my calculator thing, slowly please")
+
+
+async def test_ignores_a_howto_number_that_was_never_offered() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "howto": 7}', "quick")]})
+    events = await run(provider, turn("open the news", task_mode="loop", howtos=TAUGHT))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert (final.intent, final.howto) == ("task", None)
+
+
+async def test_offers_no_howtos_when_there_is_no_computer_to_use() -> None:
+    provider = ScriptedProvider({"quick": [task()], PRIMARY: [structured(NOTEPAD_PLAN.model_dump_json(), PRIMARY)]})
+    await run(provider, turn("Open Notepad and write my shopping list", howtos=TAUGHT))
+
+    assert "Morning news" not in provider.calls[0].turns[-1].text
 
 
 async def test_says_plainly_when_a_task_cannot_be_planned() -> None:

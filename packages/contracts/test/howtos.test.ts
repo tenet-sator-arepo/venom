@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApplyHowTo, ChangeHowTo, FollowHowTo, HowTo, HowToStep, MoveRequest, howToApp, howToName, howToSteps, moveLabel, type TaskMove } from "../src/index.ts";
+import { ApplyHowTo, ChangeHowTo, FollowHowTo, HowTo, HowToStep, Intent, KeepTaughtHowTo, MoveRequest, TeachHowTo, howToApp, howToChoices, howToName, howToSteps, moveLabel, taughtSteps, type TaskMove } from "../src/index.ts";
 
 const base = {
   task_id: "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e92",
@@ -78,5 +78,21 @@ describe("how-tos made from a finished job", () => {
     expect(FollowHowTo.safeParse({ name: "Add numbers", step_by_step: true, steps }).success).toBe(true);
     expect(FollowHowTo.safeParse({ name: "Add numbers", step_by_step: true, steps: [] }).success).toBe(false);
     expect(MoveRequest.shape.howto.parse(undefined)).toBeNull();
+  });
+
+  it("takes her own words to teach, numbers taught steps, and offers how-tos to the understanding by number", () => {
+    expect(TeachHowTo.parse({ said: [{ speaker: "user", text: "calc 25 times 4" }] }).draft).toBeNull();
+    expect(TeachHowTo.safeParse({ said: [{ speaker: "user", text: "calc" }, { speaker: "venom", text: "Which app?" }] }).success).toBe(false);
+    expect(TeachHowTo.safeParse({ said: [] }).success).toBe(false);
+    expect(KeepTaughtHowTo.safeParse({ name: "Sum", app: null, steps: [] }).success).toBe(false);
+    expect(taughtSteps([{ kind: "open", label: "Calculator", said: "Open Calculator" }, { kind: "key", label: "Enter", said: "Press Enter" }])).toEqual([
+      { number: 1, kind: "open", label: "Calculator", said: "Open Calculator", note: null },
+      { number: 2, kind: "key", label: "Enter", said: "Press Enter", note: null },
+    ]);
+    expect(howToChoices([{ name: "Morning news", app: "Chrome" }, { name: "Sum", app: null }])).toEqual([
+      { number: 1, name: "Morning news", app: "Chrome" },
+      { number: 2, name: "Sum", app: null },
+    ]);
+    expect(Intent.parse({ kind: "task" })).toEqual({ kind: "task", howto: null, step_by_step: false });
   });
 });

@@ -166,6 +166,9 @@
       "$ref": "#/$defs/HowToApplied"
     },
     {
+      "$ref": "#/$defs/HowToChoice"
+    },
+    {
       "$ref": "#/$defs/HowToEvent"
     },
     {
@@ -175,16 +178,25 @@
       "$ref": "#/$defs/HowToNote"
     },
     {
+      "$ref": "#/$defs/HowToPick"
+    },
+    {
       "$ref": "#/$defs/HowToRemovedEvent"
     },
     {
       "$ref": "#/$defs/HowToStep"
     },
     {
+      "$ref": "#/$defs/HowToTaught"
+    },
+    {
       "$ref": "#/$defs/IgnoreStep"
     },
     {
       "$ref": "#/$defs/Intent"
+    },
+    {
+      "$ref": "#/$defs/KeepTaughtHowTo"
     },
     {
       "$ref": "#/$defs/LaterEvent"
@@ -530,6 +542,27 @@
     },
     {
       "$ref": "#/$defs/TaskProgress"
+    },
+    {
+      "$ref": "#/$defs/TaughtHowTo"
+    },
+    {
+      "$ref": "#/$defs/TaughtLine"
+    },
+    {
+      "$ref": "#/$defs/TaughtStep"
+    },
+    {
+      "$ref": "#/$defs/TeachDone"
+    },
+    {
+      "$ref": "#/$defs/TeachFailed"
+    },
+    {
+      "$ref": "#/$defs/TeachHowTo"
+    },
+    {
+      "$ref": "#/$defs/TeachRequest"
     },
     {
       "$ref": "#/$defs/TextOutput"
@@ -2296,6 +2329,41 @@
       ],
       "additionalProperties": false
     },
+    "HowToChoice": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "\\S"
+        },
+        "app": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "app"
+      ],
+      "additionalProperties": false
+    },
     "HowToEvent": {
       "type": "object",
       "properties": {
@@ -2378,6 +2446,24 @@
       },
       "required": [
         "note"
+      ],
+      "additionalProperties": false
+    },
+    "HowToPick": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "step_by_step": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "number",
+        "step_by_step"
       ],
       "additionalProperties": false
     },
@@ -2472,6 +2558,18 @@
         "pause"
       ]
     },
+    "HowToTaught": {
+      "type": "object",
+      "properties": {
+        "draft": {
+          "$ref": "#/$defs/TaughtHowTo"
+        }
+      },
+      "required": [
+        "draft"
+      ],
+      "additionalProperties": false
+    },
     "IgnoreStep": {
       "type": "object",
       "properties": {
@@ -2499,6 +2597,23 @@
       "properties": {
         "kind": {
           "$ref": "#/$defs/IntentKind"
+        },
+        "howto": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 40
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step_by_step": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -2512,6 +2627,44 @@
         "question",
         "task"
       ]
+    },
+    "KeepTaughtHowTo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "\\S"
+        },
+        "app": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaughtStep"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "app",
+        "steps"
+      ],
+      "additionalProperties": false
     },
     "LaterEvent": {
       "type": "object",
@@ -3868,7 +4021,8 @@
         "understand",
         "plan",
         "act",
-        "reply"
+        "reply",
+        "teach"
       ]
     },
     "PublicKey": {
@@ -5996,7 +6150,8 @@
           "enum": [
             "Intent",
             "PlanDraft",
-            "NextMove"
+            "NextMove",
+            "TaughtHowTo"
           ]
         }
       },
@@ -6369,6 +6524,239 @@
         "stopped"
       ]
     },
+    "TaughtHowTo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "app": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaughtStep"
+          }
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "app",
+        "steps",
+        "question"
+      ],
+      "additionalProperties": false
+    },
+    "TaughtLine": {
+      "type": "object",
+      "properties": {
+        "speaker": {
+          "$ref": "#/$defs/Speaker"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "speaker",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "TaughtStep": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/HowToStepKind"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "\\S"
+        },
+        "said": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "kind",
+        "label",
+        "said"
+      ],
+      "additionalProperties": false
+    },
+    "TeachDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "taught"
+        },
+        "draft": {
+          "$ref": "#/$defs/TaughtHowTo"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "draft",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "TeachFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "TeachHowTo": {
+      "type": "object",
+      "properties": {
+        "said": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaughtLine"
+          }
+        },
+        "draft": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaughtHowTo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "said"
+      ],
+      "additionalProperties": false
+    },
+    "TeachReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TeachDone"
+        },
+        {
+          "$ref": "#/$defs/TeachFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "TeachRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "account_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "engine": {
+          "$ref": "#/$defs/EngineId"
+        },
+        "said": {
+          "minItems": 1,
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaughtLine"
+          }
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaughtHowTo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "account_id",
+        "engine",
+        "said",
+        "draft"
+      ],
+      "additionalProperties": false
+    },
     "TextOutput": {
       "type": "object",
       "properties": {
@@ -6466,6 +6854,9 @@
               "type": "null"
             }
           ]
+        },
+        "howto": {
+          "$ref": "#/$defs/HowToPick"
         },
         "model": {
           "anyOf": [
@@ -6581,6 +6972,14 @@
         },
         "task_mode": {
           "$ref": "#/$defs/TaskMode"
+        },
+        "howtos": {
+          "default": [],
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HowToChoice"
+          }
         },
         "text": {
           "$ref": "#/$defs/MessageText"

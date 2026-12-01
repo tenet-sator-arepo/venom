@@ -1,9 +1,11 @@
-import { AvailableEngines, EmbeddingFailure, Embeddings, MoveReply, TurnEvent, type EmbeddingRequest, type EngineId, type MoveRequest, type TurnRequest } from "@venom/contracts";
+import { AvailableEngines, EmbeddingFailure, Embeddings, MoveReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type MoveRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
+import type { z } from "zod";
 
 export interface Brain {
   turn(request: TurnRequest, signal: AbortSignal): AsyncGenerator<TurnEvent>;
   move(request: MoveRequest, signal: AbortSignal): Promise<MoveReply>;
+  teach(request: TeachRequest, signal: AbortSignal): Promise<TeachReply>;
   engines(): Promise<readonly EngineId[]>;
   embed(request: EmbeddingRequest): Promise<Embeddings>;
 }
@@ -34,11 +36,13 @@ export interface BrainClientOptions {
   readonly totalMs?: number;
   readonly embedMs?: number;
   readonly moveMs?: number;
+  readonly teachMs?: number;
 }
 
-export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000 }: BrainClientOptions): Brain {
+export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000 }: BrainClientOptions): Brain {
   const endpoint = new URL("/v1/turns", url);
   const movesEndpoint = new URL("/v1/moves", url);
+  const teachEndpoint = new URL("/v1/teach", url);
   const enginesEndpoint = new URL("/v1/engines", url);
   const embeddingsEndpoint = new URL("/v1/embeddings", url);
 
@@ -68,27 +72,11 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
     },
 
     async move(request, signal) {
-      const overall = AbortSignal.timeout(moveMs);
-      let response: Response;
-      try {
-        response = await fetch(movesEndpoint, {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify(request),
-          signal: AbortSignal.any([signal, overall]),
-        });
-      } catch (error) {
-        throw new BrainError(signal.aborted ? "stopped" : overall.aborted ? "timeout" : "unreachable", { cause: error });
-      }
-      if (!response.ok) {
-        await response.body?.cancel();
-        throw new BrainError("refused", { cause: new Error(`brain answered ${response.status}`) });
-      }
-      const parsed = MoveReply.safeParse(await response.json().catch(() => undefined));
-      if (!parsed.success) {
-        throw new BrainError("malformed", { cause: parsed.error });
-      }
-      return parsed.data;
+      return posted(movesEndpoint, request, signal, moveMs, MoveReply);
+    },
+
+    async teach(request, signal) {
+      return posted(teachEndpoint, request, signal, teachMs, TeachReply);
     },
 
     async engines() {
@@ -161,6 +149,30 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
       }
     },
   };
+}
+
+async function posted<T>(endpoint: URL, request: unknown, signal: AbortSignal, limitMs: number, shape: z.ZodType<T>): Promise<T> {
+  const overall = AbortSignal.timeout(limitMs);
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(request),
+      signal: AbortSignal.any([signal, overall]),
+    });
+  } catch (error) {
+    throw new BrainError(signal.aborted ? "stopped" : overall.aborted ? "timeout" : "unreachable", { cause: error });
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new BrainError("refused", { cause: new Error(`brain answered ${response.status}`) });
+  }
+  const parsed = shape.safeParse(await response.json().catch(() => undefined));
+  if (!parsed.success) {
+    throw new BrainError("malformed", { cause: parsed.error });
+  }
+  return parsed.data;
 }
 
 export function brainEmbedder(brain: Brain): Embedder {

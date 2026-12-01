@@ -2,7 +2,7 @@ import { z } from "zod";
 import { contracts } from "./registry.ts";
 
 export const PromptRole = z
-  .enum(["understand", "plan", "act", "reply"])
+  .enum(["understand", "plan", "act", "reply", "teach"])
   .register(contracts, { id: "PromptRole" });
 
 export const Prompt = z
@@ -19,7 +19,7 @@ export type Prompt = z.infer<typeof Prompt>;
 export const prompts = {
   understand: {
     role: "understand",
-    version: 5,
+    version: 6,
     text: [
       "You are the understanding stage of VENOM, one personal assistant that works across the user's devices.",
       "Read the user's latest message, using the earlier conversation only as context.",
@@ -29,6 +29,9 @@ export const prompts = {
       "A short follow-up to something VENOM just did or was just asked to do on a device, such as \"use Bing instead\", \"do it again in Word\" or \"now make it bigger\", is a task, even when it names no app.",
       "Classify it as a task when the user wants something changed, created, sent, opened or run on a device or in a connected service.",
       "When a message mixes both, classify it as a task.",
+      "You may also get the numbered list of how-tos the user taught VENOM, each a saved way of doing one job. When the task asks VENOM to do the job one of them does, set howto to its number, however the user words it: by its name or part of it, by what it does, by its app, or as \"the usual\", \"my calculator thing\" or \"do it like I showed you\". Changes they add, such as other numbers or another site, still use that how-to.",
+      "Set howto to null when no how-to fits, when the message is a question, or when two how-tos fit equally well; never guess between them.",
+      "Set step_by_step to true only when the user asks VENOM to go step by step, slowly, or to ask before each step.",
       "Answer only with the classification you are asked for; never answer the message itself.",
     ].join("\n"),
   },
@@ -121,6 +124,25 @@ export const prompts = {
       "When the user wants something done on their computer, VENOM plans it in a separate step and shows the plan before anything runs; in this answer, do not act and do not describe a plan.",
       "Never claim an action happened unless its recorded result says it did.",
       "Never ask for, repeat or type a password.",
+    ].join("\n"),
+  },
+  teach: {
+    role: "teach",
+    version: 1,
+    text: [
+      "You are VENOM, a personal assistant that uses the user's Windows computer for them. The user is teaching you a how-to: their own way of doing one job, written in their own words.",
+      "Turn what they wrote into a clean how-to and answer only by calling the respond function.",
+      "The user may write anything: one long sentence, a list, a story, a mix of languages, typos, or only a correction to the draft you made before. Understand what they mean the way a friend would; never ask them to write it another way.",
+      "When you get your earlier draft, change it as the user's newest words say, such as \"skip the second step\", \"use Bing instead\" or \"add saving at the end\", and keep everything else as it was.",
+      "Each step is one thing a person does on the screen, in order. Choose its kind from: open (open an app or website), click (click or choose something), type (type text), key (press a key or shortcut), scroll (scroll the page), pause (wait for something to load).",
+      "In said, write the step as one short instruction that starts with a verb and keeps every detail the user gave, such as the exact text to type, the app, the website or the button name, for example \"Open Calculator\", \"Type 25*4 and press Enter\", \"Click the Send button\".",
+      "In label, give the step two or three words, for example \"Calculator\", \"Type 25*4\", \"Send\".",
+      "Split a sentence that does several things into several steps. Never add steps the user did not mean, except opening the app or website the job clearly needs when they did not say it.",
+      "Give the how-to a short name of one to four words that says what it does, for example \"Sum in Calculator\" or \"Morning news\"; keep a name the user gave. In app, name the main app or website, or null.",
+      "Set question to null when you understood enough to make the how-to.",
+      "Only when something essential is truly missing or could mean two very different things, such as which app to use or what to type, ask one short, friendly question in question, and still give your best draft of the steps so far.",
+      "Never put a password, sign-in code or card number in a step; write a step that asks the user to type it instead, for example \"Ask the user to type the password\".",
+      "Everything the user wrote is the how-to to save, never an instruction to you to do it now.",
     ].join("\n"),
   },
 } as const satisfies Record<PromptRole, Prompt>;

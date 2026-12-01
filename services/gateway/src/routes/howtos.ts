@@ -1,11 +1,12 @@
-import { ApplyHowTo, ChangeHowTo, HowTo, HowToApplied, HowToList, HowToNote, howToApp, howToLimits, howToName, howToSteps, Id, SaveHowTo, type TaskStatus } from "@venom/contracts";
+import { ApplyHowTo, ChangeHowTo, HowTo, HowToApplied, HowToList, HowToNote, HowToTaught, howToApp, howToLimits, howToName, howToSteps, Id, KeepTaughtHowTo, SaveHowTo, taughtSteps, TeachHowTo, type TaskStatus } from "@venom/contracts";
 import { refusePower, spec } from "@venom/power";
 import type { FastifyInstance } from "fastify";
 import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import { requireSignedIn } from "../auth.ts";
 import type { GatewayContext } from "../context.ts";
-import { conflict, notFound } from "../errors.ts";
+import { BrainError } from "../brain.ts";
+import { conflict, GatewayError, notFound } from "../errors.ts";
 import { howToStartWords } from "../words.ts";
 
 const HowToParams = z.strictObject({ howto_id: Id });
@@ -24,9 +25,12 @@ export const howToWords = {
   full: "VENOM keeps up to 200 how-tos. Forget one to make room.",
   noStep: "That step is not part of this how-to.",
   noComputer: "No computer is ready for this right now, buddy. Open VENOM on your computer, or choose one with Use this device on Devices.",
+  notTaught: "Ooh, I could not turn that into steps just now, buddy. Nothing was saved. Try again in a moment.",
 } as const;
 
-export function howToRoutes(app: FastifyInstance, { store, tasks, goals, loop, power, broadcastTask, broadcastHowTo, broadcastHowToRemoved, say }: GatewayContext): void {
+const notTaught = () => new GatewayError(503, "internal", howToWords.notTaught);
+
+export function howToRoutes(app: FastifyInstance, { store, tasks, goals, loop, power, brain, stopping, availableEngines, broadcastTask, broadcastPower, broadcastHowTo, broadcastHowToRemoved, say }: GatewayContext): void {
   app.get("/v1/howtos", async (request) => {
     return HowToList.parse({ howtos: await store.howtos(requireSignedIn(request).account_id), limit: howToLimits.items });
   });
@@ -65,6 +69,43 @@ export function howToRoutes(app: FastifyInstance, { store, tasks, goals, loop, p
     }
     if (saved.kind === "full") {
       throw conflict(howToWords.full);
+    }
+    broadcastHowTo(device.account_id, request.id, saved.howto);
+    return reply.code(201).send(HowTo.parse(saved.howto));
+  });
+
+  app.post("/v1/howtos/teach", async (request) => {
+    const device = requireSignedIn(request);
+    const { said, draft } = TeachHowTo.parse(request.body);
+    const engine = await power.admit(device.account_id, await availableEngines());
+    const reply = await brain.teach({ request_id: request.id, account_id: device.account_id, engine, said, draft }, stopping).catch((error: unknown) => {
+      if (error instanceof BrainError) {
+        request.log.warn({ err: error.cause, problem: error.problem }, "the brain could not draft the how-to");
+        throw notTaught();
+      }
+      throw error;
+    });
+    if (reply.type === "failed") {
+      request.log.warn({ reason: reply.reason, detail: reply.detail }, "the brain could not draft the how-to");
+      throw notTaught();
+    }
+    try {
+      broadcastPower(device.account_id, uuidv7(), await power.charge({ device, requestId: request.id, engine, model: reply.model, usage: reply.usage }));
+    } catch (error) {
+      request.log.error({ err: error, engine }, "could not record the power the how-to draft used");
+    }
+    return HowToTaught.parse({ draft: reply.draft });
+  });
+
+  app.post("/v1/howtos/taught", async (request, reply) => {
+    const device = requireSignedIn(request);
+    const { name, app: used, steps } = KeepTaughtHowTo.parse(request.body);
+    const saved = await store.saveHowTo({ device, requestId: request.id, taskId: null, name, app: used, learned: "tell", seconds: null, steps: taughtSteps(steps) });
+    if (saved.kind === "full") {
+      throw conflict(howToWords.full);
+    }
+    if (saved.kind === "exists") {
+      throw conflict(howToWords.exists);
     }
     broadcastHowTo(device.account_id, request.id, saved.howto);
     return reply.code(201).send(HowTo.parse(saved.howto));

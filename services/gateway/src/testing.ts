@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, type EmbeddingRequest, type MoveReply, type MoveRequest, type NextMove, type PlanDraft, type TokenUsage, type TurnEvent, type TurnRequest } from "@venom/contracts";
+import { EngineId, type EmbeddingRequest, type MoveReply, type MoveRequest, type NextMove, type PlanDraft, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnEvent, type TurnRequest } from "@venom/contracts";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
 
@@ -9,12 +9,16 @@ export type BrainScript = (request: TurnRequest) => readonly BrainStep[];
 
 export type MoveScript = (request: MoveRequest) => MoveReply | Promise<MoveReply>;
 
+export type TeachScript = (request: TeachRequest) => TeachReply | Promise<TeachReply>;
+
 export interface ScriptedBrain extends Brain {
   readonly requests: TurnRequest[];
   readonly embedded: EmbeddingRequest[];
   readonly moves: MoveRequest[];
+  readonly lessons: TeachRequest[];
   script: BrainScript;
   mover: MoveScript;
+  teacher: TeachScript;
   available: readonly EngineId[];
   embedding: { model: string; working: boolean; usage: TokenUsage };
 }
@@ -58,6 +62,10 @@ export function movesWith(choices: readonly NextMove[]): MoveScript {
   };
 }
 
+export function teachWith(draft: TaughtHowTo, usage: TokenUsage = scriptedUsage): TeachScript {
+  return () => ({ type: "taught", draft, model: "scripted-teacher", usage });
+}
+
 const giveUp = movesWith([{ seen: "Nothing was scripted.", next: { kind: "cannot", reason: "No moves were scripted for this test." } }]);
 
 export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain {
@@ -65,8 +73,10 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     requests: [],
     embedded: [],
     moves: [],
+    lessons: [],
     script,
     mover: giveUp,
+    teacher: () => ({ type: "failed", reason: "not_configured", detail: "No how-to was scripted." }),
     available: EngineId.options,
     embedding: { model: "scripted-embedding", working: true, usage: { input_tokens: 8, output_tokens: 0, cost_micro_usd: 0 } },
     async engines() {
@@ -75,6 +85,10 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     async move(request) {
       brain.moves.push(request);
       return brain.mover(request);
+    },
+    async teach(request) {
+      brain.lessons.push(request);
+      return brain.teacher(request);
     },
     async embed(request) {
       brain.embedded.push(request);

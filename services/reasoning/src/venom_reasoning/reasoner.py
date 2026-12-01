@@ -22,6 +22,7 @@ from venom_contracts.models import (
     ReasoningRequest,
     ScreenClick,
     StructuredOutput,
+    TaughtHowTo,
     TokenUsage,
 )
 from venom_contracts.prompts import get_prompt
@@ -30,7 +31,7 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo}
 
 SHAPE_TRIES = 2
 
@@ -164,7 +165,7 @@ def done(completion: Completion, shape: type[BaseModel] | None) -> ReasoningDone
         value = validated(text, shape)
         if not coherent(value):
             raise ReasoningError("invalid_output", "The model's answer contradicted itself.")
-        text = value.model_dump_json()
+        text = value.model_dump_json(exclude_unset=True)
     return ReasoningDone(
         type="done",
         text=text,
@@ -184,6 +185,8 @@ def coherent(value: BaseModel) -> bool:
             return (cannot is None) != (not steps)
         case NextMove(next=MakeMove(move=ScreenClick(mark=mark, point=point))):
             return (mark is None) != (point is None)
+        case TaughtHowTo(name=name, steps=steps, question=question):
+            return question is not None or (name is not None and bool(steps))
         case _:
             return True
 

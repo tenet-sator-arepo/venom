@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Id, Timestamp } from "./primitives.ts";
-import { Task } from "./records.ts";
+import { Speaker, Task } from "./records.ts";
 import { contracts } from "./registry.ts";
 import { screenLimits, type ScreenKey, type TaskMove } from "./screen.ts";
 
@@ -11,6 +11,10 @@ export const howToLimits = {
   note: 300,
   steps: screenLimits.moves,
   items: 200,
+  offered: 40,
+  told: 2000,
+  lines: 12,
+  question: 300,
 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
@@ -108,6 +112,67 @@ export const FollowHowTo = z
   })
   .register(contracts, { id: "FollowHowTo" });
 
+export const HowToChoice = z
+  .strictObject({
+    number: z.int().min(1).max(howToLimits.offered),
+    name: said(howToLimits.name),
+    app: said(howToLimits.app).nullable(),
+  })
+  .register(contracts, { id: "HowToChoice" });
+
+export const HowToPick = z
+  .strictObject({
+    number: z.int().min(1).max(howToLimits.offered),
+    step_by_step: z.boolean(),
+  })
+  .register(contracts, { id: "HowToPick" });
+
+export const TaughtStep = z
+  .strictObject({
+    kind: HowToStepKind,
+    label: said(howToLimits.label),
+    said: said(screenLimits.intent),
+  })
+  .register(contracts, { id: "TaughtStep" });
+
+export const TaughtHowTo = z
+  .strictObject({
+    name: said(howToLimits.name).nullable(),
+    app: said(howToLimits.app).nullable(),
+    steps: z.array(TaughtStep).max(howToLimits.steps),
+    question: said(howToLimits.question).nullable(),
+  })
+  .register(contracts, { id: "TaughtHowTo" });
+
+export const TaughtLine = z
+  .strictObject({
+    speaker: Speaker,
+    text: said(howToLimits.told),
+  })
+  .register(contracts, { id: "TaughtLine" });
+
+export const TeachHowTo = z
+  .strictObject({
+    said: z.array(TaughtLine).min(1).max(howToLimits.lines),
+    draft: TaughtHowTo.nullable().default(null),
+  })
+  .refine((teach) => teach.said.at(-1)?.speaker === "user", "The last line must be the user's own words.")
+  .register(contracts, { id: "TeachHowTo" });
+
+export const HowToTaught = z
+  .strictObject({
+    draft: TaughtHowTo,
+  })
+  .register(contracts, { id: "HowToTaught" });
+
+export const KeepTaughtHowTo = z
+  .strictObject({
+    name: said(howToLimits.name),
+    app: said(howToLimits.app).nullable(),
+    steps: z.array(TaughtStep).min(1).max(howToLimits.steps),
+  })
+  .register(contracts, { id: "KeepTaughtHowTo" });
+
 export type HowToLearned = z.infer<typeof HowToLearned>;
 export type HowToStepKind = z.infer<typeof HowToStepKind>;
 export type HowToStep = z.infer<typeof HowToStep>;
@@ -119,6 +184,14 @@ export type HowToNote = z.infer<typeof HowToNote>;
 export type ApplyHowTo = z.infer<typeof ApplyHowTo>;
 export type HowToApplied = z.infer<typeof HowToApplied>;
 export type FollowHowTo = z.infer<typeof FollowHowTo>;
+export type HowToChoice = z.infer<typeof HowToChoice>;
+export type HowToPick = z.infer<typeof HowToPick>;
+export type TaughtStep = z.infer<typeof TaughtStep>;
+export type TaughtHowTo = z.infer<typeof TaughtHowTo>;
+export type TaughtLine = z.infer<typeof TaughtLine>;
+export type TeachHowTo = z.infer<typeof TeachHowTo>;
+export type HowToTaught = z.infer<typeof HowToTaught>;
+export type KeepTaughtHowTo = z.infer<typeof KeepTaughtHowTo>;
 
 const keyNames: Partial<Record<ScreenKey, string>> = {
   enter: "Enter",
@@ -179,6 +252,14 @@ export function howToApp(moves: readonly TaskMove[]): string | null {
     }
   }
   return null;
+}
+
+export function taughtSteps(steps: readonly TaughtStep[]): HowToStep[] {
+  return steps.slice(0, howToLimits.steps).map((step, index) => ({ number: index + 1, ...step, note: null }));
+}
+
+export function howToChoices(howtos: readonly Pick<HowTo, "name" | "app">[]): HowToChoice[] {
+  return howtos.slice(0, howToLimits.offered).map(({ name, app }, index) => ({ number: index + 1, name, app }));
 }
 
 export function howToName(text: string): string {

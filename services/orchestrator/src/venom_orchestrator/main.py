@@ -9,6 +9,7 @@ from venom_orchestrator.embedding import EmbeddingCatalogue, EmbeddingService, k
 from venom_orchestrator.engines import EngineCatalogue, keep_fresh
 from venom_orchestrator.moves import MoveChooser
 from venom_orchestrator.server import create_app
+from venom_orchestrator.teach import Teacher
 from venom_orchestrator.settings import BrainSettings, SettingsError
 from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.embeddings import OpenRouterEmbedder, listed_embedding_models
@@ -45,6 +46,7 @@ def main() -> None:
     reasoner = Reasoner(OpenRouterProvider(client))
     orchestrator = Orchestrator(reasoner, catalogue)
     chooser = MoveChooser(reasoner, catalogue)
+    teacher = Teacher(reasoner, catalogue)
     embedding_catalogue = EmbeddingCatalogue(settings.embed_model, test_drive=settings.test_drive)
     embeddings = EmbeddingService(OpenRouterEmbedder(client), embedding_catalogue)
 
@@ -65,7 +67,7 @@ def main() -> None:
             "TEST DRIVE is on: every engine answers with OpenRouter free models. Turn it off when OpenRouter has credit.",
         )
     uvicorn.run(
-        create_app(orchestrator, embeddings, chooser, background),
+        create_app(orchestrator, embeddings, chooser, teacher, background),
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level,

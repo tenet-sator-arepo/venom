@@ -4,11 +4,12 @@ import httpx2
 import pytest
 from pydantic import TypeAdapter
 
-from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, MoveChosen, MoveFailed, MoveReply, TurnDone, TurnEvent
+from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
 from venom_orchestrator.embedding import EmbeddingCatalogue, EmbeddingService
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import MoveChooser
 from venom_orchestrator.server import create_app
+from venom_orchestrator.teach import Teacher
 from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.reasoner import Reasoner
@@ -18,6 +19,7 @@ pytestmark = pytest.mark.anyio
 
 events_adapter: TypeAdapter[TurnEvent] = TypeAdapter(TurnEvent)
 reply_adapter: TypeAdapter[MoveReply] = TypeAdapter(MoveReply)
+taught_adapter: TypeAdapter[TeachReply] = TypeAdapter(TeachReply)
 
 TURN: dict[str, object] = {
     "request_id": "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01",
@@ -50,6 +52,7 @@ def client(
         Orchestrator(reasoner, engines),
         EmbeddingService(embedder or FixedEmbedder(), embeddings),
         MoveChooser(reasoner, engines),
+        Teacher(reasoner, engines),
     )
     return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://brain")
 
@@ -174,3 +177,24 @@ async def test_refuses_a_move_request_that_names_a_model() -> None:
     async with client(ScriptedProvider({})) as brain:
         response = await brain.post("/v1/moves", json={**MOVE, "model": HAIKU})
     assert response.status_code == 400
+
+
+async def test_drafts_a_howto_from_the_words_the_user_typed() -> None:
+    draft = '{"name": "Sum in Calculator", "app": "Calculator", "steps": [{"kind": "open", "label": "Calculator", "said": "Open Calculator"}], "question": null}'
+    provider = ScriptedProvider({DOVE: [structured(draft, DOVE)]})
+    async with client(provider) as brain:
+        response = await brain.post(
+            "/v1/teach",
+            json={
+                "request_id": TURN["request_id"],
+                "account_id": TURN["account_id"],
+                "engine": "dove",
+                "said": [{"speaker": "user", "text": "open calc"}],
+                "draft": None,
+            },
+        )
+
+    assert response.status_code == 200
+    reply = taught_adapter.validate_json(response.text)
+    assert isinstance(reply, TeachDone)
+    assert reply.draft.name == "Sum in Calculator"

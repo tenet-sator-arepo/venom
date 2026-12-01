@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MessageText } from "./gateway.ts";
-import { FollowHowTo } from "./howtos.ts";
+import { FollowHowTo, HowToChoice, howToLimits, HowToPick, TaughtHowTo, TaughtLine } from "./howtos.ts";
 import { MemoryContext } from "./memory.ts";
 import { EngineId, ModelName } from "./power.ts";
 import { Id } from "./primitives.ts";
@@ -32,6 +32,7 @@ export const TurnRequest = z
     remembered: MemoryContext.nullable(),
     connectors: z.array(ConnectorService).max(2),
     task_mode: TaskMode,
+    howtos: z.array(HowToChoice).max(howToLimits.offered).default([]),
     text: MessageText,
   })
   .register(contracts, { id: "TurnRequest" });
@@ -43,6 +44,8 @@ export const IntentKind = z
 export const Intent = z
   .strictObject({
     kind: IntentKind,
+    howto: z.int().min(1).max(howToLimits.offered).nullable().default(null),
+    step_by_step: z.boolean().default(false),
   })
   .register(contracts, { id: "Intent" });
 
@@ -51,7 +54,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -147,6 +150,7 @@ export const TurnDone = z
     text: z.string().min(1).max(16_000),
     document: ChatDocument.nullable(),
     plan: PlanDraft.nullable(),
+    howto: HowToPick.optional(),
     model: ModelName.nullable(),
     usage: TokenUsage,
   })
@@ -204,6 +208,37 @@ export const MoveReply = z
   .discriminatedUnion("type", [MoveChosen, MoveFailed])
   .register(contracts, { id: "MoveReply" });
 
+export const TeachRequest = z
+  .strictObject({
+    request_id: Id,
+    account_id: Id,
+    engine: EngineId,
+    said: z.array(TaughtLine).min(1).max(howToLimits.lines),
+    draft: TaughtHowTo.nullable(),
+  })
+  .register(contracts, { id: "TeachRequest" });
+
+export const TeachDone = z
+  .strictObject({
+    type: z.literal("taught"),
+    draft: TaughtHowTo,
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "TeachDone" });
+
+export const TeachFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "TeachFailed" });
+
+export const TeachReply = z
+  .discriminatedUnion("type", [TeachDone, TeachFailed])
+  .register(contracts, { id: "TeachReply" });
+
 export type ConversationEntry = z.infer<typeof ConversationEntry>;
 export type TaskMode = z.infer<typeof TaskMode>;
 export type TurnRequest = z.infer<typeof TurnRequest>;
@@ -232,3 +267,7 @@ export type MoveRequest = z.infer<typeof MoveRequest>;
 export type MoveChosen = z.infer<typeof MoveChosen>;
 export type MoveFailed = z.infer<typeof MoveFailed>;
 export type MoveReply = z.infer<typeof MoveReply>;
+export type TeachRequest = z.infer<typeof TeachRequest>;
+export type TeachDone = z.infer<typeof TeachDone>;
+export type TeachFailed = z.infer<typeof TeachFailed>;
+export type TeachReply = z.infer<typeof TeachReply>;

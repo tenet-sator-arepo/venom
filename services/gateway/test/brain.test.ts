@@ -16,6 +16,7 @@ const turn: TurnRequest = {
   remembered: null,
   connectors: [],
   task_mode: "plan",
+  howtos: [],
   text: "Explain what a mutex is",
 };
 
