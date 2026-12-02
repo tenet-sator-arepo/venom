@@ -12,6 +12,7 @@ export interface CompanionWindow {
 export interface MainWindow {
   isDestroyed(): boolean;
   isMinimized(): boolean;
+  isVisible(): boolean;
   minimize(): void;
   restore(): void;
   show(): void;
@@ -97,12 +98,21 @@ export class CompanionController {
       this.#tucked = false;
       this.#options.mark("plain", "VENOM");
     }
-    if (this.#tucked) {
+    if (!this.#showing()) {
+      this.#current()?.hide();
       return;
     }
     const window = this.#place();
     if (focus === true && this.#engaged !== null) {
       window.focus();
+    }
+  }
+
+  mainChanged(): void {
+    if (this.#showing() && this.#size !== null) {
+      this.#place();
+    } else if (!this.#showing()) {
+      this.#current()?.hide();
     }
   }
 
@@ -115,6 +125,10 @@ export class CompanionController {
   reveal(): void {
     this.#tucked = false;
     this.#options.mark("plain", "VENOM");
+    if (!this.#aside()) {
+      this.open();
+      return;
+    }
     if (this.#size !== null) {
       this.#place().focus();
     }
@@ -138,6 +152,15 @@ export class CompanionController {
 
   close(): void {
     this.#engaged = null;
+  }
+
+  #aside(): boolean {
+    const main = this.#options.main();
+    return main === null || main.isDestroyed() || main.isMinimized() || !main.isVisible();
+  }
+
+  #showing(): boolean {
+    return !this.#tucked && this.#aside();
   }
 
   #place(): CompanionWindow {
@@ -169,10 +192,15 @@ export class CompanionController {
       return;
     }
     this.#engaged = taskId;
+    if (this.#tucked) {
+      this.#tucked = false;
+      this.#options.mark("plain", "VENOM");
+    }
     this.#ensure();
     const main = this.#options.main();
     if (main !== null && !main.isDestroyed() && !main.isMinimized()) {
       main.minimize();
     }
+    this.mainChanged();
   }
 }

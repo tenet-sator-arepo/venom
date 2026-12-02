@@ -137,6 +137,7 @@ const zoomSteps: Readonly<Record<string, number>> = { "=": 0.5, "+": 0.5, "-": -
 const zoomRange = 3;
 
 let mainWindow: BrowserWindow | null = null;
+let mainChanged: () => void = () => undefined;
 
 const securePreferences = {
   preload: join(import.meta.dirname, "../preload/index.cjs"),
@@ -194,6 +195,10 @@ function createWindow(): BrowserWindow {
     webPreferences: securePreferences,
   });
   mainWindow = window;
+  window.on("minimize", () => mainChanged());
+  window.on("restore", () => mainChanged());
+  window.on("show", () => mainChanged());
+  window.on("hide", () => mainChanged());
   window.on("closed", () => {
     if (mainWindow === window) {
       mainWindow = null;
@@ -273,6 +278,7 @@ function wire(): void {
     mark: (mark, words) => tray?.mark(mark, words),
   });
   tray = new VenomTray(appIcon, () => companion.reveal());
+  mainChanged = () => companion.mainChanged();
   const onboarding = new Onboarding({ api, device, complete: (session) => sessions.signIn(session) });
   let reported: string | null = null;
 

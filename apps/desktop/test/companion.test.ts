@@ -127,6 +127,7 @@ function windows() {
     minimized: false,
     isDestroyed: () => false,
     isMinimized: () => main.minimized,
+    isVisible: () => true,
     minimize: vi.fn(() => {
       main.minimized = true;
     }),
@@ -171,7 +172,7 @@ describe("the companion window on the laptop", () => {
     expect(companion.visible).toBe(true);
   });
 
-  it("hides in the tray, marks the tray when a job ends, comes back when clicked, and comes back by itself to ask", () => {
+  it("hides in the tray, marks the tray when a job ends, comes back when clicked, and comes back by itself for a new job or a question", () => {
     const marks: string[] = [];
     const { control, companion } = controller(marks);
     control.follow(taskEvent(goal("running")));
@@ -187,9 +188,24 @@ describe("the companion window on the laptop", () => {
     expect(marks.at(-1)).toBe("plain:VENOM");
     control.tuck();
     control.follow(taskEvent(goal("running", { id: "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e06" })));
+    expect(control.tucked).toBe(false);
+    expect(companion.visible).toBe(true);
+    control.tuck();
     control.fit(424, 420, true);
     expect(control.tucked).toBe(false);
     expect(companion.visible).toBe(true);
+  });
+
+  it("stays hidden while the VENOM window is open, and shows once it is minimized", () => {
+    const { control, companion, main } = controller();
+    control.fit(424, 260, false);
+    expect(companion.visible).toBe(false);
+    main.minimize();
+    control.mainChanged();
+    expect(companion.visible).toBe(true);
+    main.restore();
+    control.mainChanged();
+    expect(companion.visible).toBe(false);
   });
 
   it("leaves VENOM alone for a job on another computer", () => {
