@@ -1,12 +1,20 @@
 import type { GoalQuestion, Message, Task, TaskMove } from "@venom/contracts";
+import type { Answer } from "./conversation.ts";
 
 export type CompanionView =
   | { readonly kind: "hidden" }
-  | { readonly kind: "ready"; readonly last: Task | null }
+  | { readonly kind: "ready"; readonly last: Task | null; readonly talk: Talk | null }
   | { readonly kind: "working"; readonly task: Task; readonly doing: string | null }
   | { readonly kind: "confirm"; readonly task: Task; readonly move: TaskMove; readonly title: string; readonly website: boolean }
   | { readonly kind: "ask"; readonly task: Task; readonly question: GoalQuestion }
   | { readonly kind: "waiting"; readonly task: Task };
+
+export interface Talk {
+  readonly asked: Message;
+  readonly reply: Message | null;
+  readonly writing: string | null;
+  readonly failure: string | null;
+}
 
 const openStatuses: ReadonlySet<Task["status"]> = new Set(["created", "running", "awaiting_confirmation"]);
 const endedStatuses: ReadonlySet<Task["status"]> = new Set(["completed", "failed", "stopped", "cancelled"]);
@@ -40,11 +48,24 @@ export function saidDuring(messages: readonly Message[], task: Task): readonly M
   return said.slice(-saidShown);
 }
 
-export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => readonly TaskMove[], deviceId: string): CompanionView {
+export function lastTalk(messages: readonly Message[], answers: ReadonlyMap<string, Answer>, tasks: readonly Task[]): Talk | null {
+  const asked = messages.findLast((message) => message.speaker === "user");
+  if (asked === undefined || tasks.some((task) => task.created_at >= asked.created_at || (task.kind === "goal" && asked.created_at <= task.updated_at))) {
+    return null;
+  }
+  const after = messages.filter((message) => message.speaker === "venom" && message.created_at >= asked.created_at);
+  if (after.some((message) => message.task_id !== null)) {
+    return null;
+  }
+  const answer = [...answers.values()].find((item) => item.askedId === asked.id);
+  return { asked, reply: after[0] ?? null, writing: answer === undefined || answer.text.length === 0 ? null : answer.text, failure: answer?.failure ?? null };
+}
+
+export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => readonly TaskMove[], deviceId: string, talk: (tasks: readonly Task[]) => Talk | null = () => null): CompanionView {
   const list = [...tasks];
   const task = newest(list, deviceId, openStatuses);
   if (task === null) {
-    return { kind: "ready", last: newest(list, deviceId, endedStatuses) };
+    return { kind: "ready", last: newest(list, deviceId, endedStatuses), talk: talk(list) };
   }
   if (task.asking !== null) {
     return { kind: "ask", task, question: task.asking };

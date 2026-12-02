@@ -110,6 +110,26 @@ describe("message store", () => {
     ]);
   });
 
+  it("marks what VENOM really did on a device as a recorded job result in the conversation", async () => {
+    const owner = connect(database.migratorUrl, { max: 1 });
+    const fresh = await insertAccountWithDevice(owner);
+    const [task] = await owner<{ id: string }[]>`
+      insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status)
+      values (${fresh.accountId}, ${fresh.deviceId}, ${fresh.deviceId}, 'check my credits', 'goal', 'completed') returning id
+    `;
+    await owner.end();
+    const asker = { id: fresh.deviceId, account_id: fresh.accountId };
+    const requestId = uuidv7();
+    await store.recordMessage({ device: asker, requestId, speaker: "user", text: "check my credits" });
+    await store.recordMessage({ device: asker, requestId, speaker: "venom", kind: "report", taskId: task?.id ?? "", text: "Done. You have $4.69 left." });
+    const pivot = await store.recordMessage({ device: asker, requestId: uuidv7(), speaker: "user", text: "is that enough?" });
+
+    expect(await store.conversationBefore(asker.account_id, pivot.id, 20)).toEqual([
+      { speaker: "user", text: "check my credits" },
+      { speaker: "venom", text: "Recorded job result: Done. You have $4.69 left." },
+    ]);
+  });
+
   it("finds the question of a request and whether it was answered", async () => {
     const requestId = uuidv7();
     const question = await store.recordMessage({ device, requestId, speaker: "user", text: "Explain what a mutex is" });

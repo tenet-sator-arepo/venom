@@ -40,6 +40,8 @@ export interface Store extends LaterStore, HowToStore {
   close(): Promise<void>;
 }
 
+const recordedResult = "Recorded job result: ";
+
 interface EntryRow {
   speaker: string;
   text: string;
@@ -142,6 +144,7 @@ export function createStore(url: string): Store {
             earlier.speaker,
             left(
               case
+                when earlier.task_id is not null and earlier.kind = 'report' then ${recordedResult} || earlier.text
                 when earlier.document is null then earlier.text
                 else earlier.text || E'\n\n<document>\n# ' || (earlier.document ->> 'title') || E'\n' || (earlier.document ->> 'body') || E'\n</document>'
               end,

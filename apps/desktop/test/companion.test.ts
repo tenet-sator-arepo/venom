@@ -1,7 +1,7 @@
 import { progressOf, type GatewayEvent, type Message, type Task, type TaskMove } from "@venom/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { CompanionController, type CompanionWindow, type MainWindow } from "../src/main/companion.ts";
-import { companionView, confirmTitle, saidDuring } from "../src/renderer/src/companion-state.ts";
+import { companionView, confirmTitle, lastTalk, saidDuring } from "../src/renderer/src/companion-state.ts";
 
 const accountId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const deviceId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -55,7 +55,7 @@ function opening(status: TaskMove["status"]): TaskMove {
 describe("what the companion on the screen shows", () => {
   it("shows the checklist while VENOM works on this computer, and only the ready box for another computer", () => {
     expect(companionView([goal("running")], () => [opening("done")], deviceId)).toMatchObject({ kind: "working", doing: "Open Chrome at Gmail's address." });
-    expect(companionView([goal("running", { target_device_id: otherDevice })], () => [], deviceId)).toEqual({ kind: "ready", last: null });
+    expect(companionView([goal("running", { target_device_id: otherDevice })], () => [], deviceId)).toEqual({ kind: "ready", last: null, talk: null });
   });
 
   it("asks VENOM's own question with the choices it sees", () => {
@@ -71,30 +71,43 @@ describe("what the companion on the screen shows", () => {
 
   it("stays on the screen when the job ends, with the answer, and is ready for the next wish", () => {
     const done = goal("completed", { result: "Done. Your Gmail is open." });
-    expect(companionView([done], () => [], deviceId)).toEqual({ kind: "ready", last: done });
-    expect(companionView([], () => [], deviceId)).toEqual({ kind: "ready", last: null });
+    expect(companionView([done], () => [], deviceId)).toEqual({ kind: "ready", last: done, talk: null });
+    expect(companionView([], () => [], deviceId)).toEqual({ kind: "ready", last: null, talk: null });
   });
 
   it("shows what she said while the job ran, and nothing from before it", () => {
-    const line = (id: string, speaker: Message["speaker"], text: string, at: string): Message => ({
-      id: `0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5f${id}`,
-      account_id: accountId,
-      device_id: deviceId,
-      speaker,
-      kind: "text",
-      text,
-      task_id: null,
-      step_id: null,
-      move_id: null,
-      document: null,
-      created_at: at,
-    });
     const before = line("01", "user", "open chrome and go to my gmail", "2026-12-02T07:59:59.000Z");
     const guide = line("02", "user", "use muncox", "2026-12-02T08:00:20.000Z");
     const reply = line("03", "venom", "Got it, carrying on with that.", "2026-12-02T08:00:21.000Z");
     expect(saidDuring([before, guide, reply], goal("running"))).toEqual([guide, reply]);
   });
+
+  it("shows VENOM's chat answer to her newest words, but not words she said during a job or that started one", () => {
+    const done = goal("completed");
+    const asked = line("04", "user", "view the lanking", "2026-12-02T08:05:00.000Z");
+    const answer = line("05", "venom", "Did you mean ranking?", "2026-12-02T08:05:03.000Z");
+    expect(lastTalk([asked, answer], new Map(), [done])).toEqual({ asked, reply: answer, writing: null, failure: null });
+    expect(lastTalk([asked], new Map([["r", { requestId: "r", origin: "r", askedId: asked.id, text: "Did you", failure: null }]]), [done])).toMatchObject({ reply: null, writing: "Did you" });
+    expect(lastTalk([line("02", "user", "use muncox", "2026-12-02T08:00:20.000Z")], new Map(), [done])).toBeNull();
+    expect(lastTalk([asked], new Map(), [done, goal("running", { created_at: "2026-12-02T08:05:01.000Z" })])).toBeNull();
+  });
 });
+
+function line(id: string, speaker: Message["speaker"], text: string, at: string): Message {
+  return {
+    id: `0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5f${id}`,
+    account_id: accountId,
+    device_id: deviceId,
+    speaker,
+    kind: "text",
+    text,
+    task_id: null,
+    step_id: null,
+    move_id: null,
+    document: null,
+    created_at: at,
+  };
+}
 
 function windows() {
   const companion: CompanionWindow & { visible: boolean } = {

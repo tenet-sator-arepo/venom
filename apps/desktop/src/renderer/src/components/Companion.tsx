@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Reac
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
 import { answerWords, jobTitle, tookWords } from "../chat-folds.ts";
-import { companionView, saidDuring } from "../companion-state.ts";
+import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
 import { useTasks } from "../use-tasks.ts";
@@ -217,18 +217,56 @@ function Finished({ task, onOpen }: { readonly task: Task; readonly onOpen: () =
   );
 }
 
+function plain(text: string): string {
+  return text.replace(/\*\*|__|`/gu, "").replace(/^#{1,6}\s+/gmu, "");
+}
+
+function Conversation({ talk, onOpen }: { readonly talk: Talk; readonly onOpen: () => void }) {
+  const reply = talk.reply;
+  const words = reply !== null ? plain(reply.text) : talk.writing !== null ? plain(talk.writing) : null;
+  return (
+    <div className="relative flex flex-col gap-2.5">
+      <div className="flex justify-end">
+        <span className="line-clamp-3 max-w-[85%] rounded-2xl bg-white/[0.07] px-3 py-1.5 text-[12.5px] text-white/85">{talk.asked.text}</span>
+      </div>
+      <div className="relative flex items-start gap-2.5 rounded-2xl border border-green-400/25 bg-green-400/[0.05] p-3">
+        {words === null && talk.failure === null && (
+          <span className="flex items-center gap-1.5 py-1 text-[13px] text-green-200/80">
+            <span className="h-1.5 w-1.5 animate-ping rounded-full bg-green-400" />
+            Thinking...
+          </span>
+        )}
+        {talk.failure !== null && words === null && <span className="text-[13px] text-status-wait">I couldn't answer just now, buddy. Your message is safe; open VENOM to try again.</span>}
+        {words !== null && (
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            {reply?.document != null && (
+              <span className="flex items-center gap-1.5 text-[12px] text-green-300">
+                <Icon name="file" className="h-3.5 w-3.5" />
+                {reply.document.title}
+              </span>
+            )}
+            <p className="max-h-[220px] overflow-y-auto pr-1 text-[13.5px] leading-snug whitespace-pre-line text-white">{words}</p>
+          </div>
+        )}
+        <Round icon="eye" label="See it in VENOM" onClick={onOpen} />
+      </div>
+    </div>
+  );
+}
+
 export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const [conversation] = useState(() => createConversation(bridge, scheduler));
   const connection = useStore(conversation.store, (state) => state.connection);
   const messages = useStore(conversation.store, (state) => state.messages);
   const send = useStore(conversation.store, (state) => state.send);
+  const answers = useStore(conversation.store, (state) => state.answers);
   const deviceId = useDeviceId(bridge);
   const tasks = useTasks(bridge, connection);
   const [picked, setPicked] = useState<string | null>(null);
   const [saying, setSaying] = useState(false);
   const [settings, setSettings] = useState<SafetySettings | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId);
+  const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
   const task: Task | null = view.kind === "hidden" || view.kind === "ready" ? null : view.task;
   const question = view.kind === "ask" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
@@ -301,7 +339,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "ready" && (
         <Shell tone="green">
           <Head eyebrow="VENOM · Ready" title="What's next, buddy?" tone="green" onStop={null} onOpen={open} onHide={hide} />
-          {view.last !== null && <Finished task={view.last} onOpen={open} />}
+          {view.talk !== null ? <Conversation talk={view.talk} onOpen={open} /> : view.last !== null && <Finished task={view.last} onOpen={open} />}
           <TellBar key="ready" placeholder="Ask anything, or tell me what to do" busy={saying} big onSay={(text) => void say(text)} />
         </Shell>
       )}
