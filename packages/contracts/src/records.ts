@@ -295,6 +295,7 @@ export const goalLimits = {
   stepWords: 40,
   choices: 8,
   choiceWords: 60,
+  title: 60,
   question: 500,
 } as const;
 
@@ -329,6 +330,7 @@ export const Task = z
     result: z.string().nullable(),
     checklist: z.array(ChecklistStep).max(goalLimits.steps).default([]),
     asking: GoalQuestion.nullable().default(null),
+    title: said(goalLimits.title).nullable().default(null),
     created_at: Timestamp,
     updated_at: Timestamp,
   })

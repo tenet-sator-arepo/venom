@@ -1,7 +1,7 @@
-import { progressOf, type GatewayEvent, type Task, type TaskMove } from "@venom/contracts";
+import { progressOf, type GatewayEvent, type Message, type Task, type TaskMove } from "@venom/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { CompanionController, type CompanionWindow, type MainWindow } from "../src/main/companion.ts";
-import { companionView, confirmTitle, doneShowMs } from "../src/renderer/src/companion-state.ts";
+import { companionView, confirmTitle, saidDuring } from "../src/renderer/src/companion-state.ts";
 
 const accountId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const deviceId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -29,6 +29,7 @@ function goal(status: Task["status"], change: Partial<Task> = {}): Task {
       { words: "Open Gmail", state: "next" },
     ],
     asking: null,
+    title: null,
     created_at: started,
     updated_at: "2026-12-02T08:01:12.000Z",
     ...change,
@@ -51,29 +52,47 @@ function opening(status: TaskMove["status"]): TaskMove {
   };
 }
 
-const at = Date.parse("2026-12-02T08:01:14.000Z");
-
 describe("what the companion on the screen shows", () => {
-  it("shows the checklist while VENOM works on this computer, and nothing for another computer", () => {
-    expect(companionView([goal("running")], () => [opening("done")], deviceId, at)).toMatchObject({ kind: "working", doing: "Open Chrome at Gmail's address." });
-    expect(companionView([goal("running", { target_device_id: otherDevice })], () => [], deviceId, at)).toEqual({ kind: "hidden" });
+  it("shows the checklist while VENOM works on this computer, and only the ready box for another computer", () => {
+    expect(companionView([goal("running")], () => [opening("done")], deviceId)).toMatchObject({ kind: "working", doing: "Open Chrome at Gmail's address." });
+    expect(companionView([goal("running", { target_device_id: otherDevice })], () => [], deviceId)).toEqual({ kind: "ready", last: null });
   });
 
   it("asks VENOM's own question with the choices it sees", () => {
     const asking = goal("awaiting_confirmation", { asking: { question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } });
-    expect(companionView([asking], () => [opening("done")], deviceId, at)).toMatchObject({ kind: "ask", question: { question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } });
+    expect(companionView([asking], () => [opening("done")], deviceId)).toMatchObject({ kind: "ask", question: { question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } });
   });
 
   it("turns a website check into one tap with the site's name", () => {
-    const view = companionView([goal("awaiting_confirmation")], () => [opening("asking")], deviceId, at);
+    const view = companionView([goal("awaiting_confirmation")], () => [opening("asking")], deviceId);
     expect(view).toMatchObject({ kind: "confirm", title: "Open mail.google.com?", website: true });
     expect(confirmTitle({ ...opening("asking"), move: { name: "key", key: "enter" }, intent: "Press Enter to send." })).toBe("Press Enter to send?");
   });
 
-  it("keeps Done on the screen for a moment with how long it took, then goes away", () => {
-    const done = goal("completed", { result: "Your Gmail is open." });
-    expect(companionView([done], () => [], deviceId, at)).toMatchObject({ kind: "done", ok: true, seconds: 72 });
-    expect(companionView([done], () => [], deviceId, Date.parse(done.updated_at) + doneShowMs + 1)).toEqual({ kind: "hidden" });
+  it("stays on the screen when the job ends, with the answer, and is ready for the next wish", () => {
+    const done = goal("completed", { result: "Done. Your Gmail is open." });
+    expect(companionView([done], () => [], deviceId)).toEqual({ kind: "ready", last: done });
+    expect(companionView([], () => [], deviceId)).toEqual({ kind: "ready", last: null });
+  });
+
+  it("shows what she said while the job ran, and nothing from before it", () => {
+    const line = (id: string, speaker: Message["speaker"], text: string, at: string): Message => ({
+      id: `0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5f${id}`,
+      account_id: accountId,
+      device_id: deviceId,
+      speaker,
+      kind: "text",
+      text,
+      task_id: null,
+      step_id: null,
+      move_id: null,
+      document: null,
+      created_at: at,
+    });
+    const before = line("01", "user", "open chrome and go to my gmail", "2026-12-02T07:59:59.000Z");
+    const guide = line("02", "user", "use muncox", "2026-12-02T08:00:20.000Z");
+    const reply = line("03", "venom", "Got it, carrying on with that.", "2026-12-02T08:00:21.000Z");
+    expect(saidDuring([before, guide, reply], goal("running"))).toEqual([guide, reply]);
   });
 });
 
@@ -112,35 +131,58 @@ function taskEvent(task: Task): GatewayEvent {
 }
 
 describe("the companion window on the laptop", () => {
-  it("minimizes VENOM when a job starts here, sits above the taskbar, and brings VENOM back when it ends", async () => {
+  function controller(marks: string[] = []) {
     const { companion, main } = windows();
-    const controller = new CompanionController({
+    const control = new CompanionController({
       create: () => companion,
       main: () => main,
       deviceId: () => deviceId,
       workArea: () => ({ x: 0, y: 0, width: 1920, height: 1152 }),
-      restoreDelayMs: 5,
+      mark: (mark, words) => marks.push(`${mark}:${words}`),
     });
-    controller.follow(taskEvent(goal("running")));
+    return { control, companion, main };
+  }
+
+  it("minimizes VENOM when a job starts here, sits above the taskbar, and stays when the job ends", () => {
+    const { control, companion, main } = controller();
+    control.follow(taskEvent(goal("running")));
     expect(main.minimized).toBe(true);
-    controller.fit(424, 300, false);
+    control.fit(424, 300, false);
     expect(companion.setBounds).toHaveBeenCalledWith({ x: 1484, y: 840, width: 424, height: 300 });
     expect(companion.visible).toBe(true);
     expect(companion.focus).not.toHaveBeenCalled();
-    controller.fit(424, 420, true);
+    control.fit(424, 420, true);
     expect(companion.focus).toHaveBeenCalledTimes(1);
-    controller.follow(taskEvent(goal("completed")));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(main.minimized).toBe(false);
-    controller.fit(0, 0, false);
+    control.follow(taskEvent(goal("completed")));
+    expect(main.minimized).toBe(true);
+    expect(companion.visible).toBe(true);
+  });
+
+  it("hides in the tray, marks the tray when a job ends, comes back when clicked, and comes back by itself to ask", () => {
+    const marks: string[] = [];
+    const { control, companion } = controller(marks);
+    control.follow(taskEvent(goal("running")));
+    control.fit(424, 300, false);
+    control.tuck();
     expect(companion.visible).toBe(false);
+    control.fit(424, 320, false);
+    expect(companion.visible).toBe(false);
+    control.follow(taskEvent(goal("completed")));
+    expect(marks.at(-1)).toBe("news:VENOM · Done · click to open");
+    control.reveal();
+    expect(companion.visible).toBe(true);
+    expect(marks.at(-1)).toBe("plain:VENOM");
+    control.tuck();
+    control.follow(taskEvent(goal("running", { id: "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e06" })));
+    control.fit(424, 420, true);
+    expect(control.tucked).toBe(false);
+    expect(companion.visible).toBe(true);
   });
 
   it("leaves VENOM alone for a job on another computer", () => {
-    const { companion, main } = windows();
-    const controller = new CompanionController({ create: () => companion, main: () => main, deviceId: () => deviceId, workArea: () => ({ x: 0, y: 0, width: 1920, height: 1152 }) });
-    controller.follow(taskEvent(goal("running", { target_device_id: otherDevice })));
+    const { control, main } = controller();
+    control.follow(taskEvent(goal("running", { target_device_id: otherDevice })));
     expect(main.minimize).not.toHaveBeenCalled();
-    expect(controller.engaged).toBeNull();
+    expect(control.engaged).toBeNull();
   });
 });

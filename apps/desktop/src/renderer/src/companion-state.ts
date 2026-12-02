@@ -1,21 +1,21 @@
-import type { ChecklistStep, GoalQuestion, Task, TaskMove } from "@venom/contracts";
-
-export const doneShowMs = 12_000;
+import type { GoalQuestion, Message, Task, TaskMove } from "@venom/contracts";
 
 export type CompanionView =
   | { readonly kind: "hidden" }
+  | { readonly kind: "ready"; readonly last: Task | null }
   | { readonly kind: "working"; readonly task: Task; readonly doing: string | null }
   | { readonly kind: "confirm"; readonly task: Task; readonly move: TaskMove; readonly title: string; readonly website: boolean }
   | { readonly kind: "ask"; readonly task: Task; readonly question: GoalQuestion }
-  | { readonly kind: "waiting"; readonly task: Task }
-  | { readonly kind: "done"; readonly task: Task; readonly ok: boolean; readonly seconds: number };
+  | { readonly kind: "waiting"; readonly task: Task };
 
 const openStatuses: ReadonlySet<Task["status"]> = new Set(["created", "running", "awaiting_confirmation"]);
+const endedStatuses: ReadonlySet<Task["status"]> = new Set(["completed", "failed", "stopped", "cancelled"]);
+const saidShown = 4;
 
-function newest(tasks: Iterable<Task>, deviceId: string): Task | null {
+function newest(tasks: Iterable<Task>, deviceId: string, wanted: ReadonlySet<Task["status"]>): Task | null {
   let found: Task | null = null;
   for (const task of tasks) {
-    if (task.kind === "goal" && task.target_device_id === deviceId && (found === null || task.created_at > found.created_at)) {
+    if (task.kind === "goal" && task.target_device_id === deviceId && wanted.has(task.status) && (found === null || task.created_at > found.created_at)) {
       found = task;
     }
   }
@@ -35,32 +35,27 @@ export function confirmTitle(move: TaskMove): string {
   return `${intent}?`;
 }
 
-export function finishedChecklist(steps: readonly ChecklistStep[], ok: boolean): readonly ChecklistStep[] {
-  return ok ? steps.map((step) => ({ ...step, state: "done" })) : steps;
+export function saidDuring(messages: readonly Message[], task: Task): readonly Message[] {
+  const said = messages.filter((message) => message.created_at > task.created_at && message.task_id === null && message.document === null && (message.speaker === "user" || message.kind === "text"));
+  return said.slice(-saidShown);
 }
 
-export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => readonly TaskMove[], deviceId: string, now: number): CompanionView {
-  const task = newest(tasks, deviceId);
+export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => readonly TaskMove[], deviceId: string): CompanionView {
+  const list = [...tasks];
+  const task = newest(list, deviceId, openStatuses);
   if (task === null) {
-    return { kind: "hidden" };
-  }
-  if (!openStatuses.has(task.status)) {
-    const ended = Date.parse(task.updated_at);
-    if (task.status === "planned" || now - ended > doneShowMs) {
-      return { kind: "hidden" };
-    }
-    return { kind: "done", task, ok: task.status === "completed", seconds: Math.max(1, Math.round((ended - Date.parse(task.created_at)) / 1000)) };
+    return { kind: "ready", last: newest(list, deviceId, endedStatuses) };
   }
   if (task.asking !== null) {
     return { kind: "ask", task, question: task.asking };
   }
-  const list = moves(task.id);
-  const asking = list.findLast((move) => move.status === "asking");
+  const made = moves(task.id);
+  const asking = made.findLast((move) => move.status === "asking");
   if (asking !== undefined && task.status === "awaiting_confirmation") {
     return { kind: "confirm", task, move: asking, title: confirmTitle(asking), website: asking.effects.includes("reaches_outside") };
   }
   if (task.status === "awaiting_confirmation") {
     return { kind: "waiting", task };
   }
-  return { kind: "working", task, doing: list.at(-1)?.intent ?? null };
+  return { kind: "working", task, doing: made.at(-1)?.intent ?? null };
 }

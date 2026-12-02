@@ -214,6 +214,7 @@ export const NextMove = z
     seen: said(screenLimits.seen),
     steps: z.array(said(goalLimits.stepWords)).min(1).max(goalLimits.steps).nullable().default(null),
     on: z.int().min(1).max(goalLimits.steps).nullable().default(null),
+    title: said(goalLimits.title).nullable().default(null),
     next: MoveChoice,
   })
   .register(contracts, { id: "NextMove" });

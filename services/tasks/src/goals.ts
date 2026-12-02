@@ -41,7 +41,7 @@ export interface Goals {
   answer(device: DeviceRef, taskId: string, moveId: string, decision: ConfirmDecision, requestId: string): Promise<MoveChange>;
   finish(accountId: string, moveId: string, outcome: MoveOutcome, detail: string, requestId: string): Promise<MoveChange | null>;
   hold(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
-  track(accountId: string, taskId: string, checklist: readonly ChecklistStep[]): Promise<Task | null>;
+  track(accountId: string, taskId: string, checklist: readonly ChecklistStep[], title: string | null): Promise<Task | null>;
   ask(accountId: string, taskId: string, question: GoalQuestion | null): Promise<Task | null>;
   carryOn(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
   end(accountId: string, taskId: string, status: GoalEnd, result: string, requestId: string): Promise<Task | null>;
@@ -64,6 +64,7 @@ interface MoveRow {
 const moveColumns = "id, task_id, number, intent, seen, move, effects, status, detail, created_at, finished_at";
 
 const resultLimit = 600;
+const titleLimit = 60;
 
 const earlierMinutes = 15;
 
@@ -306,11 +307,12 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
       });
     },
 
-    async track(accountId, taskId, checklist) {
+    async track(accountId, taskId, checklist, title) {
       const steps = ChecklistStep.array().parse(checklist);
+      const named = title === null ? null : clip(title.trim(), titleLimit);
       return sql.begin(async (tx) => {
         const [row] = await tx<{ id: string }[]>`
-          update tasks set checklist = ${tx.json(steps)}, updated_at = clock_timestamp()
+          update tasks set checklist = ${tx.json(steps)}, title = coalesce(${named === "" ? null : named}, title), updated_at = clock_timestamp()
           where id = ${taskId} and account_id = ${accountId} and kind = 'goal' and status = any(${openTaskStatuses})
           returning id
         `;

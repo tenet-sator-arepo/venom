@@ -559,16 +559,17 @@ export class GoalLoop {
 
   async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
     const steps = chosen.steps ?? turn.steps;
-    if (steps.length === 0) {
+    const title = chosen.title !== null && chosen.title !== turn.task.title ? chosen.title : null;
+    if (steps.length === 0 && title === null) {
       return;
     }
-    const on = chosen.next.kind === "done" ? steps.length + 1 : Math.min(Math.max(chosen.on ?? turn.on, 1), steps.length);
-    if (on === turn.on && steps.length === turn.steps.length && steps.every((words, index) => words === turn.steps[index])) {
+    const on = steps.length === 0 ? turn.on : chosen.next.kind === "done" ? steps.length + 1 : Math.min(Math.max(chosen.on ?? turn.on, 1), steps.length);
+    if (title === null && on === turn.on && steps.length === turn.steps.length && steps.every((words, index) => words === turn.steps[index])) {
       return;
     }
     turn.steps = steps;
     turn.on = on;
-    const tracked = await this.#options.goals.track(driving.accountId, driving.taskId, checklistOf(steps, on));
+    const tracked = await this.#options.goals.track(driving.accountId, driving.taskId, steps.length === 0 ? turn.task.checklist : checklistOf(steps, on), title);
     if (tracked !== null) {
       turn.task = tracked;
       this.#options.publishTask(driving.accountId, uuidv7(), tracked);

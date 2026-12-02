@@ -1,27 +1,28 @@
-import type { ChecklistStep, SafetySettings, Task } from "@venom/contracts";
+import type { ChecklistStep, Message, SafetySettings, Task } from "@venom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { ConnectionState, VenomBridge } from "../../../shared/bridge.ts";
-import { companionView, finishedChecklist, type CompanionView } from "../companion-state.ts";
+import { useStore } from "zustand";
+import type { VenomBridge } from "../../../shared/bridge.ts";
+import { answerWords, jobTitle, tookWords } from "../chat-folds.ts";
+import { companionView, saidDuring } from "../companion-state.ts";
+import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon, type IconName } from "./Icon.tsx";
 
 type Tone = "green" | "amber";
 
-function useConnection(bridge: VenomBridge): ConnectionState {
-  const [state, setState] = useState<ConnectionState>("connecting");
-  useEffect(() => {
-    let active = true;
-    void bridge.connection().then((current) => active && setState(current));
-    const stop = bridge.onConnection((current) => active && setState(current));
-    return () => {
-      active = false;
-      stop();
-    };
-  }, [bridge]);
-  return state;
-}
+const scheduler: Scheduler = {
+  frame: (run) => {
+    requestAnimationFrame(() => run());
+  },
+  later: (run, ms) => {
+    const timer = window.setTimeout(run, ms);
+    return () => window.clearTimeout(timer);
+  },
+};
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 function useDeviceId(bridge: VenomBridge): string | null {
   const [deviceId, setDeviceId] = useState<string | null>(null);
@@ -36,18 +37,6 @@ function useDeviceId(bridge: VenomBridge): string | null {
     };
   }, [bridge]);
   return deviceId;
-}
-
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!running) {
-      return;
-    }
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  return now;
 }
 
 function Checklist({ steps }: { readonly steps: readonly ChecklistStep[] }) {
@@ -95,9 +84,32 @@ function Shell({ tone, children }: { readonly tone: Tone; readonly children: Rea
   );
 }
 
-function Head({ eyebrow, title, tone, onStop, onOpen }: { readonly eyebrow: string; readonly title: string; readonly tone: Tone; readonly onStop: (() => void) | null; readonly onOpen: () => void }) {
+function Round({ icon, label, onClick, danger = false }: { readonly icon: IconName; readonly label: string; readonly onClick: () => void; readonly danger?: boolean }) {
   return (
-    <div className="relative flex items-center gap-3.5">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 bg-white/[0.03] text-white/65 transition-colors ${danger ? "hover:border-red-400/60 hover:text-red-300" : "hover:border-green-400/50 hover:text-green-200"}`}
+    >
+      <Icon name={icon} className="h-4 w-4" />
+    </button>
+  );
+}
+
+interface HeadProps {
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly tone: Tone;
+  readonly onStop: (() => void) | null;
+  readonly onOpen: () => void;
+  readonly onHide: () => void;
+}
+
+function Head({ eyebrow, title, tone, onStop, onOpen, onHide }: HeadProps) {
+  return (
+    <div className="relative flex items-center gap-3">
       <button type="button" onClick={onOpen} className="shrink-0 rounded-full" aria-label="Open VENOM">
         <Emblem size={44} alive />
       </button>
@@ -109,18 +121,15 @@ function Head({ eyebrow, title, tone, onStop, onOpen }: { readonly eyebrow: stri
           </span>
           {eyebrow}
         </span>
-        <h1 className="line-clamp-3 text-[17px] leading-snug font-semibold text-white">{title}</h1>
+        <h1 className="line-clamp-3 text-[16.5px] leading-snug font-semibold text-white">{title}</h1>
       </div>
-      {onStop !== null && (
-        <button type="button" onClick={onStop} aria-label="Stop" className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/15 text-white/70 transition-colors hover:border-red-400/60 hover:text-red-300">
-          <Icon name="stop" className="h-4 w-4" />
-        </button>
-      )}
+      {onStop !== null && <Round icon="stop" label="Stop" onClick={onStop} danger />}
+      <Round icon="down" label="Hide in the tray" onClick={onHide} />
     </div>
   );
 }
 
-function SayIt({ placeholder, onSay, busy }: { readonly placeholder: string; readonly onSay: (text: string) => void; readonly busy: boolean }) {
+function TellBar({ placeholder, onSay, busy, big }: { readonly placeholder: string; readonly onSay: (text: string) => void; readonly busy: boolean; readonly big: boolean }) {
   const [text, setText] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
@@ -133,19 +142,37 @@ function SayIt({ placeholder, onSay, busy }: { readonly placeholder: string; rea
     }
   };
   return (
-    <form onSubmit={submit} className="relative flex items-center gap-2 rounded-full border border-white/12 bg-black/50 py-1.5 pr-1.5 pl-4 shadow-[inset_0_1px_10px_rgba(0,0,0,0.6)] focus-within:border-green-400/50">
+    <form
+      onSubmit={submit}
+      className={`relative flex items-center gap-2 rounded-full border border-green-400/40 bg-black/60 py-1.5 pr-1.5 pl-4 shadow-[0_0_24px_-10px_rgba(31,242,92,0.9),inset_0_1px_10px_rgba(0,0,0,0.6)] focus-within:border-green-400/70 ${big ? "min-h-[56px]" : ""}`}
+    >
       <input
         ref={field}
         value={text}
         onChange={(event) => setText(event.target.value)}
         placeholder={placeholder}
         maxLength={2000}
-        className="min-w-0 flex-1 bg-transparent text-[14px] text-white outline-none placeholder:text-white/35"
+        className="min-w-0 flex-1 bg-transparent text-[14px] text-white outline-none placeholder:text-white/40"
       />
       <button type="submit" disabled={busy || text.trim().length === 0} aria-label="Send" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-green-400 text-black shadow-[0_0_18px_-2px_rgba(31,242,92,0.9)] transition-opacity disabled:opacity-40">
         <Icon name="send" className="h-4 w-4" />
       </button>
     </form>
+  );
+}
+
+function Said({ lines }: { readonly lines: readonly Message[] }) {
+  if (lines.length === 0) {
+    return null;
+  }
+  return (
+    <div className="relative flex flex-col gap-1.5">
+      {lines.map((message) => (
+        <div key={message.id} className={`flex ${message.speaker === "user" ? "justify-end" : "justify-start"}`}>
+          <span className={`line-clamp-3 max-w-[85%] rounded-2xl px-3 py-1.5 text-[12.5px] ${message.speaker === "user" ? "bg-white/[0.07] text-white/85" : "border border-green-400/25 bg-green-400/[0.06] text-green-100"}`}>{message.text}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -173,42 +200,41 @@ function Choices({ choices, picked, onPick }: { readonly choices: readonly strin
   );
 }
 
-function minutes(seconds: number): string {
-  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
-}
-
-function Done({ view, onOpen }: { readonly view: Extract<CompanionView, { kind: "done" }>; readonly onOpen: () => void }) {
-  const { task, ok, seconds } = view;
-  const words = task.result ?? (ok ? "All done." : "I could not finish this one, buddy.");
+function Finished({ task, onOpen }: { readonly task: Task; readonly onOpen: () => void }) {
+  const ok = task.status === "completed";
+  const words = answerWords(task) ?? (ok ? "All done." : "I could not finish this one, buddy.");
   return (
-    <Shell tone={ok ? "green" : "amber"}>
-      <button type="button" onClick={onOpen} className="relative flex items-center gap-3.5 text-left">
-        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-black ${ok ? "bg-green-400 shadow-[0_0_30px_-2px_rgba(31,242,92,0.95)]" : "bg-status-wait"}`}>
-          <Icon name={ok ? "check" : "warning"} className="h-6 w-6" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className={`hud text-[9.5px] ${ok ? "text-green-300" : "text-status-wait"}`}>{ok ? `Done · ${minutes(seconds)}` : "Stopped"}</span>
-          <span className="line-clamp-4 text-[14.5px] leading-snug text-white">{words}</span>
-        </span>
-      </button>
-      <Checklist steps={finishedChecklist(task.checklist, ok)} />
-    </Shell>
+    <div className={`relative flex items-start gap-3 rounded-2xl border p-3.5 ${ok ? "border-green-400/30 bg-green-400/[0.06]" : "border-status-wait/35 bg-status-wait/[0.06]"}`}>
+      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-black ${ok ? "bg-green-400 shadow-[0_0_24px_-2px_rgba(31,242,92,0.95)]" : "bg-status-wait"}`}>
+        <Icon name={ok ? "check" : "warning"} className="h-5 w-5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className={`hud text-[9px] ${ok ? "text-green-300" : "text-status-wait"}`}>{`${ok ? "Done" : "Stopped"} · ${timeFormat.format(new Date(task.updated_at))} · ${tookWords(task)}`}</span>
+        <span className="line-clamp-5 text-[14px] leading-snug text-white">{words}</span>
+      </div>
+      <Round icon="eye" label="See it in VENOM" onClick={onOpen} />
+    </div>
   );
 }
 
 export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
-  const connection = useConnection(bridge);
+  const [conversation] = useState(() => createConversation(bridge, scheduler));
+  const connection = useStore(conversation.store, (state) => state.connection);
+  const messages = useStore(conversation.store, (state) => state.messages);
+  const send = useStore(conversation.store, (state) => state.send);
   const deviceId = useDeviceId(bridge);
   const tasks = useTasks(bridge, connection);
-  const now = useNow(true);
   const [picked, setPicked] = useState<string | null>(null);
   const [saying, setSaying] = useState(false);
   const [settings, setSettings] = useState<SafetySettings | null>(null);
   const root = useRef<HTMLDivElement>(null);
-  const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, now);
-  const task: Task | null = view.kind === "hidden" ? null : view.task;
+  const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId);
+  const task: Task | null = view.kind === "hidden" || view.kind === "ready" ? null : view.task;
   const question = view.kind === "ask" ? view.question.question : null;
+  const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
+
+  useEffect(() => conversation.connect(), [conversation]);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -251,10 +277,11 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
 
   const say = async (text: string) => {
     setSaying(true);
-    await bridge.send(text);
+    await send(text);
     setSaying(false);
   };
   const open = () => void bridge.companionOpen();
+  const hide = () => void bridge.companionHide();
   const stop = task === null ? null : () => void tasks.stopTask(task.id);
   const alwaysFine = async () => {
     if (settings === null || view.kind !== "confirm") {
@@ -267,26 +294,37 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     }
     await tasks.answerMove(view.task.id, view.move.id, "approve");
   };
+  const title = task === null ? "" : jobTitle(task, task.request_text);
 
   return (
     <div ref={root} className="inline-flex p-3 select-none">
+      {view.kind === "ready" && (
+        <Shell tone="green">
+          <Head eyebrow="VENOM · Ready" title="What's next, buddy?" tone="green" onStop={null} onOpen={open} onHide={hide} />
+          {view.last !== null && <Finished task={view.last} onOpen={open} />}
+          <TellBar key="ready" placeholder="Ask anything, or tell me what to do" busy={saying} big onSay={(text) => void say(text)} />
+        </Shell>
+      )}
       {view.kind === "working" && (
         <Shell tone="green">
-          <Head eyebrow="VENOM · Watching" title={view.task.request_text} tone="green" onStop={stop} onOpen={open} />
+          <Head eyebrow="VENOM · Working" title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
           <Checklist steps={view.task.checklist} />
           {view.doing !== null && <p className="relative -mt-1 line-clamp-2 text-[12.5px] text-white/45">{view.doing}</p>}
+          <Said lines={said} />
+          <TellBar key="working" placeholder="Add something while I work..." busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
       {view.kind === "waiting" && (
         <Shell tone="amber">
-          <Head eyebrow="VENOM · Waiting" title="Waiting for you, buddy" tone="amber" onStop={stop} onOpen={open} />
+          <Head eyebrow="VENOM · Waiting" title="Waiting for you, buddy" tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           <Checklist steps={view.task.checklist} />
-          <SayIt placeholder="Say carry on, or anything else" busy={saying} onSay={(text) => void say(text)} />
+          <Said lines={said} />
+          <TellBar key="waiting" placeholder="Say carry on, or anything else" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
       {view.kind === "ask" && (
         <Shell tone="amber">
-          <Head eyebrow="VENOM needs you" title={view.question.question} tone="amber" onStop={stop} onOpen={open} />
+          <Head eyebrow="VENOM needs you" title={view.question.question} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           <Checklist steps={view.task.checklist} />
           <Choices
             choices={view.question.choices}
@@ -296,12 +334,12 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
               void say(choice);
             }}
           />
-          <SayIt placeholder="Or say it any way you like" busy={saying} onSay={(text) => void say(text)} />
+          <TellBar key="ask" placeholder="Or say it any way you like" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
       {view.kind === "confirm" && (
         <Shell tone="amber">
-          <Head eyebrow="VENOM needs you" title={view.title} tone="amber" onStop={stop} onOpen={open} />
+          <Head eyebrow="VENOM needs you" title={view.title} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           <Checklist steps={view.task.checklist} />
           <div className="relative flex items-center gap-2.5">
             <button
@@ -331,7 +369,6 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           )}
         </Shell>
       )}
-      {view.kind === "done" && <Done view={view} onOpen={open} />}
     </div>
   );
 }

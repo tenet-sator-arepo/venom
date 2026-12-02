@@ -396,6 +396,9 @@ type Steps = Annotated[list[Step1], Field(max_length=6, min_length=1)]
 type On = Annotated[int, Field(ge=1, le=6)]
 
 
+type Title = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
+
+
 type Focused = Annotated[int, Field(ge=1, le=60)]
 
 
@@ -1953,6 +1956,7 @@ class NextMove(BaseModel):
     seen: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
     steps: Steps | None = None
     on: On | None = None
+    title: Title | None = None
     next: MoveChoice
 
 
@@ -2107,6 +2111,7 @@ class Task(BaseModel):
         list[ChecklistStep], Field(max_length=6, validate_default=True)
     ] = []
     asking: GoalQuestion | None = None
+    title: Title | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
 

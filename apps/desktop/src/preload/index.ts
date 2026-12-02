@@ -70,6 +70,7 @@ const bridge: VenomBridge = {
   pointer: () => ipcRenderer.invoke(channels.pointer),
   companionFit: (width, height, focus) => ipcRenderer.invoke(channels.companionFit, width, height, focus),
   companionOpen: () => ipcRenderer.invoke(channels.companionOpen),
+  companionHide: () => ipcRenderer.invoke(channels.companionHide),
   connection: () => ipcRenderer.invoke(channels.connection),
   onEvent: (listener) => subscribe<GatewayEvent>(channels.event, listener),
   onConnection: (listener) => subscribe<ConnectionState>(channels.connectionChanged, listener),

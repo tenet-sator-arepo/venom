@@ -10,6 +10,7 @@ import { Api } from "./api.ts";
 import { Attention } from "./attention.ts";
 import { Awake, awakeLevel } from "./awake.ts";
 import { CompanionController } from "./companion.ts";
+import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
@@ -263,12 +264,15 @@ function wire(): void {
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
   const awake = new Awake(powerSaveBlocker);
   const device = () => describeThisComputer(config.profile, screen);
+  let tray: VenomTray | null = null;
   const companion = new CompanionController({
     create: createCompanion,
     main: () => mainWindow,
     deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
     workArea: () => displays.getPrimaryDisplay().workArea,
+    mark: (mark, words) => tray?.mark(mark, words),
   });
+  tray = new VenomTray(appIcon, () => companion.reveal());
   const onboarding = new Onboarding({ api, device, complete: (session) => sessions.signIn(session) });
   let reported: string | null = null;
 
@@ -412,6 +416,7 @@ function wire(): void {
   handle(channels.pointer, () => pointerSpot(hands.caret));
   handle(channels.companionFit, (width, height, focus) => companion.fit(width, height, focus));
   handle(channels.companionOpen, () => companion.open());
+  handle(channels.companionHide, () => companion.tuck());
 
   if (!globalShortcut.register(haltShortcut, () => {
     if (sessions.view.kind === "signed_in") {
@@ -424,6 +429,7 @@ function wire(): void {
 
   app.on("before-quit", () => {
     companion.close();
+    tray?.destroy();
     awake.set("none");
     attention.stop();
     halt.close();

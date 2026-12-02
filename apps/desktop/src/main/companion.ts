@@ -25,22 +25,32 @@ export interface WorkArea {
   readonly height: number;
 }
 
+export type TrayMark = "plain" | "news";
+
 export interface CompanionOptions {
   readonly create: () => CompanionWindow;
   readonly main: () => MainWindow | null;
   readonly deviceId: () => string | null;
   readonly workArea: () => WorkArea;
-  readonly restoreDelayMs?: number;
+  readonly mark: (mark: TrayMark, words: string) => void;
 }
 
 const openStatuses: ReadonlySet<Task["status"]> = new Set(["created", "running", "awaiting_confirmation"]);
 const margin = 12;
 
+const endedWords: Partial<Record<Task["status"], string>> = {
+  completed: "VENOM · Done · click to open",
+  failed: "VENOM · Could not finish · click to open",
+  stopped: "VENOM · Stopped · click to open",
+  cancelled: "VENOM · Stopped · click to open",
+};
+
 export class CompanionController {
   readonly #options: CompanionOptions;
   #window: CompanionWindow | null = null;
   #engaged: string | null = null;
-  #restore: ReturnType<typeof setTimeout> | null = null;
+  #tucked = false;
+  #size: { readonly width: number; readonly height: number } | null = null;
 
   constructor(options: CompanionOptions) {
     this.#options = options;
@@ -48,6 +58,10 @@ export class CompanionController {
 
   get engaged(): string | null {
     return this.#engaged;
+  }
+
+  get tucked(): boolean {
+    return this.#tucked;
   }
 
   follow(event: GatewayEvent): void {
@@ -61,7 +75,10 @@ export class CompanionController {
     if (openStatuses.has(task.status)) {
       this.#engage(task.id);
     } else if (this.#engaged === task.id) {
-      this.#release();
+      this.#engaged = null;
+      if (this.#tucked) {
+        this.#options.mark("news", endedWords[task.status] ?? "VENOM · click to open");
+      }
     }
   }
 
@@ -70,18 +87,36 @@ export class CompanionController {
       return;
     }
     if (width <= 0 || height <= 0) {
+      this.#size = null;
       this.#current()?.hide();
       return;
     }
-    const window = this.#window ?? this.#ensure();
     const area = this.#options.workArea();
-    const fitted = { width: Math.min(Math.ceil(width), area.width), height: Math.min(Math.ceil(height), area.height) };
-    window.setBounds({ x: area.x + area.width - fitted.width - margin, y: area.y + area.height - fitted.height - margin, ...fitted });
-    if (!window.isVisible()) {
-      window.showInactive();
+    this.#size = { width: Math.min(Math.ceil(width), area.width), height: Math.min(Math.ceil(height), area.height) };
+    if (focus === true && this.#tucked) {
+      this.#tucked = false;
+      this.#options.mark("plain", "VENOM");
     }
+    if (this.#tucked) {
+      return;
+    }
+    const window = this.#place();
     if (focus === true && this.#engaged !== null) {
       window.focus();
+    }
+  }
+
+  tuck(): void {
+    this.#tucked = true;
+    this.#current()?.hide();
+    this.#options.mark("plain", "VENOM · click to open");
+  }
+
+  reveal(): void {
+    this.#tucked = false;
+    this.#options.mark("plain", "VENOM");
+    if (this.#size !== null) {
+      this.#place().focus();
     }
   }
 
@@ -102,11 +137,18 @@ export class CompanionController {
   }
 
   close(): void {
-    if (this.#restore !== null) {
-      clearTimeout(this.#restore);
-      this.#restore = null;
-    }
     this.#engaged = null;
+  }
+
+  #place(): CompanionWindow {
+    const window = this.#ensure();
+    const size = this.#size ?? { width: 424, height: 200 };
+    const area = this.#options.workArea();
+    window.setBounds({ x: area.x + area.width - size.width - margin, y: area.y + area.height - size.height - margin, ...size });
+    if (!window.isVisible()) {
+      window.showInactive();
+    }
+    return window;
   }
 
   #current(): CompanionWindow | null {
@@ -123,10 +165,6 @@ export class CompanionController {
   }
 
   #engage(taskId: string): void {
-    if (this.#restore !== null) {
-      clearTimeout(this.#restore);
-      this.#restore = null;
-    }
     if (this.#engaged === taskId) {
       return;
     }
@@ -136,16 +174,5 @@ export class CompanionController {
     if (main !== null && !main.isDestroyed() && !main.isMinimized()) {
       main.minimize();
     }
-  }
-
-  #release(): void {
-    this.#engaged = null;
-    this.#restore = setTimeout(() => {
-      this.#restore = null;
-      const main = this.#options.main();
-      if (this.#engaged === null && main !== null && !main.isDestroyed() && main.isMinimized()) {
-        main.restore();
-      }
-    }, this.#options.restoreDelayMs ?? 1500);
   }
 }

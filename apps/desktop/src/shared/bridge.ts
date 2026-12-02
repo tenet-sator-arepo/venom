@@ -166,6 +166,7 @@ export interface VenomBridge {
   pointer(): Promise<Pointing | null>;
   companionFit(width: number, height: number, focus: boolean): Promise<void>;
   companionOpen(): Promise<void>;
+  companionHide(): Promise<void>;
   connection(): Promise<ConnectionState>;
   onEvent(listener: (event: GatewayEvent) => void): () => void;
   onConnection(listener: (state: ConnectionState) => void): () => void;
@@ -227,6 +228,7 @@ export const channels = {
   pointer: "venom:pointer",
   companionFit: "venom:companion-fit",
   companionOpen: "venom:companion-open",
+  companionHide: "venom:companion-hide",
   connection: "venom:connection",
   event: "venom:event",
   connectionChanged: "venom:connection-changed",

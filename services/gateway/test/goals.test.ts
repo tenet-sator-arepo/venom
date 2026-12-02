@@ -485,9 +485,9 @@ describe("Definition of done 4: guidance while it works reaches every move after
     expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["the second one"]);
   });
 
-  it("keeps a live checklist and the open question on the job, and a bare continue still reaches the brain", async () => {
+  it("keeps a live checklist, the job's own title and the open question on the job, and a bare continue still reaches the brain", async () => {
     gateway.brain.mover = movesWith([
-      { seen: "The desktop is showing.", steps: ["Open Chrome", "Pick your account", "Open Gmail"], on: 1, next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null } } },
+      { seen: "The desktop is showing.", steps: ["Open Chrome", "Pick your account", "Open Gmail"], on: 1, title: "Gmail inbox", next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null } } },
       { seen: "Chrome shows its profile picker.", on: 2, next: { kind: "ask", question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } },
       { seen: "Chrome shows its profile picker.", on: 2, next: { kind: "ask", question: "Which name should I click?", choices: ["Novemba", "Cedrick"] } },
       { seen: "Gmail is open.", on: 3, next: { kind: "done", answer: "Your Gmail is open." } },
@@ -496,6 +496,7 @@ describe("Definition of done 4: guidance while it works reaches every move after
     await say(here, "Open my Gmail");
     const asked = (await near.until((event) => event.type === "task" && event.task.asking?.question === "Which one is you, buddy?")) as TaskEvent;
     expect(asked.task.asking?.choices).toEqual(["Novemba", "Cedrick"]);
+    expect(asked.task.title).toBe("Gmail inbox");
     expect(asked.task.checklist).toEqual([
       { words: "Open Chrome", state: "done" },
       { words: "Pick your account", state: "now" },

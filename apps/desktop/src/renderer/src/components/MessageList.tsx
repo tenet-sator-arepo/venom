@@ -4,7 +4,7 @@ import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
 import type { SaveResult } from "../../../shared/bridge.ts";
 import type { ConversationStore } from "../conversation-store.ts";
-import { foldTasks, foldTitle, shortName, type Fold } from "../chat-folds.ts";
+import { foldTasks, foldTitle, jobTitle, type Fold } from "../chat-folds.ts";
 import { arrange, sentFrom, type Answer } from "../conversation.ts";
 import { moveAnswerWords } from "../move-words.ts";
 import { button, mark, surface, text } from "../ui.ts";
@@ -195,7 +195,7 @@ function PlanDecision({ message, task, plans, onOpenLink }: { readonly message: 
   const discarding = plans.discarding(task.id);
   const target = plans.devices.find((device) => device.id === task.target_device_id) ?? null;
   const offline = task.target_device_id !== null && target?.status !== "active";
-  const title = shortName(task.request_text);
+  const title = jobTitle(task, task.request_text);
   const request = foldTitle(task.request_text);
   return (
     <>
@@ -295,7 +295,7 @@ function PausedDecision({ message, task, plans, onOpenLink }: { readonly message
         <RefuseButton label="Leave it" icon="cross" busy={busy} onRefuse={() => plans.stop(task.id)} />
       </DecisionCard>
       {open && (
-        <Popup title={shortName(task.request_text)} subtitle={foldTitle(task.request_text)} chips={chips} onClose={hide}>
+        <Popup title={jobTitle(task, task.request_text)} subtitle={foldTitle(task.request_text)} chips={chips} onClose={hide}>
           <div className="flex flex-col gap-3 text-[14.5px]">
             <Markdown source={message.text} onOpenLink={onOpenLink} />
             <p className={text.support}>Slide to carry on, or type continue or leave it in the chat.</p>
@@ -345,8 +345,8 @@ interface FoldItemProps {
 }
 
 const FoldItem = memo(function FoldItem({ fold, plans, jobs, onOpenLink, onSaveDocument }: FoldItemProps) {
-  const { task, request, messages } = fold;
-  const head = messages[0];
+  const { task, request, messages, said } = fold;
+  const head = [...messages, ...said].reduce<Message | undefined>((latest, message) => (latest === undefined || message.created_at > latest.created_at ? message : latest), undefined);
   return (
     <article className="flex animate-rise gap-3">
       <VenomMark />
@@ -356,6 +356,7 @@ const FoldItem = memo(function FoldItem({ fold, plans, jobs, onOpenLink, onSaveD
           task={task}
           request={request}
           messages={messages}
+          said={said}
           deviceId={plans.deviceId}
           devices={plans.devices}
           body={(message) => <VenomBody message={message} plans={plans} task={task ?? undefined} job={jobs.has(message.id)} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />}

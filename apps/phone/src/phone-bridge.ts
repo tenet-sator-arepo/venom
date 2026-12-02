@@ -145,6 +145,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     pointer: async () => null,
     companionFit: async () => undefined,
     companionOpen: async () => undefined,
+    companionHide: async () => undefined,
     connection: async () => gateway.state,
     onEvent: (listener) => gateway.onEvent(listener),
     onConnection: (listener) => gateway.onState(listener),
