@@ -22,7 +22,7 @@ describe("replay: known steps are made exactly, without thinking", () => {
     const seen = screen([mark(1, "Seven"), mark(2, "Plus")]);
     expect(targetOf({ name: "click", mark: 2, point: null, double: false }, seen)).toEqual(plus);
     expect(targetOf({ name: "key", key: "enter" }, seen)).toEqual({ kind: null, name: null, window: "Calculator" });
-    expect(targetOf({ name: "open", app: "Calculator", open: null, profile: null }, seen)).toBeNull();
+    expect(targetOf({ name: "open", app: "Calculator", open: null, profile: null, window: null }, seen)).toBeNull();
   });
 
   it("finds the same button again even when its mark number moved", () => {
@@ -67,8 +67,9 @@ describe("replay: known steps are made exactly, without thinking", () => {
   });
 
   it("leaves a step with a note to thinking, and keeps the step's own words", () => {
-    const open = { name: "open" as const, app: "Calculator", open: null, profile: null };
+    const open = { name: "open" as const, app: "Calculator", open: null, profile: null, window: null };
     expect(knownMove(step(open, null, "Use the scientific mode."), screen([]))).toBeNull();
     expect(knownMove(step(open, null), screen([]))).toEqual({ kind: "move", intent: "Press the button.", effects: [], move: open });
+    expect(knownMove(step({ ...open, window: 2 }, null), screen([]))).toBeNull();
   });
 });

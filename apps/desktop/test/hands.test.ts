@@ -217,6 +217,7 @@ const look: Observation = {
   window: "Untitled - Notepad",
   app: "Notepad",
   calm: true,
+  open: [],
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },
@@ -231,14 +232,14 @@ describe("the hands in VENOM's look, think, act loop", () => {
   it("looks at the task's window and sends back what it saw", async () => {
     const { hands, calls, answered } = bench(async (request) => (request.op === "open_app" ? ok("Opened Notepad.", { window: 4242 }) : looked(4242)));
     const task = randomUUID();
-    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "open", app: "Notepad", open: null, profile: null }, confirmed: false }).frame);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "open", app: "Notepad", open: null, profile: null, window: null }, confirmed: false }).frame);
     await answered(1);
     const { frame: observe, commandId } = signed({ kind: "observe", task_id: task });
     hands.receive(observe);
     const [, sight] = await answered(2);
     expect(sight).toEqual({ command_id: commandId, observation: look });
     expect(calls.map((call) => [call.request, call.timeoutMs])).toEqual([
-      [{ op: "open_app", app: "Notepad", open: null, profile: null, task }, 40_000],
+      [{ op: "open_app", app: "Notepad", open: null, profile: null, window: null, task }, 40_000],
       [{ op: "observe", window: 4242, desktop: false, own: [] }, 60_000],
     ]);
   });

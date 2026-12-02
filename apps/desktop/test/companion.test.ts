@@ -43,7 +43,7 @@ function opening(status: TaskMove["status"]): TaskMove {
     number: 1,
     intent: "Open Chrome at Gmail's address.",
     seen: "The desktop is showing.",
-    move: { name: "open", app: "Chrome", open: "https://mail.google.com/mail", profile: null },
+    move: { name: "open", app: "Chrome", open: "https://mail.google.com/mail", profile: null, window: null },
     effects: ["reaches_outside"],
     status,
     detail: null,

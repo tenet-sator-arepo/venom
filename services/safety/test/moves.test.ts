@@ -26,6 +26,7 @@ const seen: Observation = {
   ],
   focused: 5,
   calm: true,
+  open: [],
 };
 
 function move(chosen: ScreenMove, effects: readonly Effect[] = []): MakeMove {
@@ -95,8 +96,8 @@ describe("fixed rules judge every move by what is really on the screen", () => {
   });
 
   it("treats opening a web address as reaching outside, and a local file as not", () => {
-    expect(judgeMove(move({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null }), seen, "standard")).toMatchObject({ verdict: "ask", effects: ["reaches_outside"] });
-    expect(judgeMove(move({ name: "open", app: "Notepad", open: null, profile: null }), seen, "standard").verdict).toBe("go");
+    expect(judgeMove(move({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null, window: null }), seen, "standard")).toMatchObject({ verdict: "ask", effects: ["reaches_outside"] });
+    expect(judgeMove(move({ name: "open", app: "Notepad", open: null, profile: null, window: null }), seen, "standard").verdict).toBe("go");
   });
 
   it("lets the brain make a move stricter, never safer", () => {
@@ -122,7 +123,7 @@ describe("the computer checks every move again by itself", () => {
   it("lets a move it would not ask about run without a yes", () => {
     expect(refusesOnDevice({ name: "click", mark: 3, point: null, double: false }, marks, null, false)).toBeNull();
     expect(refusesOnDevice({ name: "click", mark: 1, point: null, double: false }, marks, null, false)).toBeNull();
-    expect(refusesOnDevice({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null }, marks, null, false)).toBeNull();
+    expect(refusesOnDevice({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null, window: null }, marks, null, false)).toBeNull();
   });
 
   it("refuses money, passwords and an unreadable spot unless the user said yes", () => {

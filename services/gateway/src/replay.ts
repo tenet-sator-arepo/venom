@@ -34,6 +34,7 @@ export function targetOf(move: ScreenMove, seen: Observation): MoveTarget | null
 export function replayed({ move, target }: ReplayStep, seen: Observation): ScreenMove | null {
   switch (move.name) {
     case "open":
+      return move.window === null ? move : null;
     case "pause":
       return move;
     case "key":

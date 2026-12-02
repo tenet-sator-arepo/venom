@@ -16,7 +16,7 @@ const width = 64;
 const height = 40;
 const picture = encode({ data: Buffer.alloc(width * height * 4, 90), width, height }, 80).data.toString("base64");
 
-const opening: NextMove = { seen: "The desktop is showing.", next: { kind: "move", intent: "Open the Calculator app.", effects: [], move: { name: "open", app: "Calculator", open: null, profile: null } } };
+const opening: NextMove = { seen: "The desktop is showing.", next: { kind: "move", intent: "Open the Calculator app.", effects: [], move: { name: "open", app: "Calculator", open: null, profile: null, window: null } } };
 const typing: NextMove = { seen: "Calculator is open.", next: { kind: "move", intent: "Type the sum.", effects: [], move: { name: "type", text: "1+2+3", mark: null, enter: false } } };
 const pressing: NextMove = { seen: "The sum is typed.", next: { kind: "move", intent: "Press Enter to see the total.", effects: [], move: { name: "key", key: "enter" } } };
 const finished: NextMove = { seen: "The total is 6.", next: { kind: "done", answer: "The total is 6." } };

@@ -433,7 +433,7 @@ export class Hands {
     }
     this.#looked = null;
     this.#spots.delete(task);
-    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, task } : { op: "move", move: handMove(move) };
+    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: move.window, task } : { op: "move", move: handMove(move) };
     const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) });
     this.#remember(task, result);
     if (result.stopped) {

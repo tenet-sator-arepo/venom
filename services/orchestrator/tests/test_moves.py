@@ -12,6 +12,7 @@ from venom_contracts.models import (
     MoveOutcome,
     MoveRequest,
     Observation,
+    OpenWindow,
     PastMove,
     ScreenBox,
     ScreenClick,
@@ -47,6 +48,7 @@ def asked(
     howto: FollowHowTo | None = None,
     checklist: list[dict[str, str]] | None = None,
     calm: bool = True,
+    open_windows: list[dict[str, str]] | None = None,
 ) -> MoveRequest:
     return MoveRequest.model_validate(
         {
@@ -61,7 +63,7 @@ def asked(
             "howto": howto,
             "checklist": checklist or [],
             "observation": Observation(
-                picture=PICTURE, width=1280, height=720, window="Untitled - Notepad", app="Notepad", marks=[EDITOR, SAVE], focused=1, calm=calm
+                picture=PICTURE, width=1280, height=720, window="Untitled - Notepad", app="Notepad", marks=[EDITOR, SAVE], focused=1, calm=calm, open=[OpenWindow.model_validate(item) for item in open_windows or []]
             ),
         }
     )
@@ -242,3 +244,12 @@ def test_shows_the_model_its_checklist_and_a_screen_that_is_still_loading() -> N
     assert "The screen was still changing when VENOM looked, for example a page that is still loading." in texts[-1].splitlines()
     assert all("checklist" not in text for text in [entry.text for entry in briefing(asked())])
     assert all("still changing" not in text for text in [entry.text for entry in briefing(asked())])
+
+
+def test_shows_the_model_the_windows_already_open_so_it_can_use_them() -> None:
+    windows = [{"app": "notepad", "title": "Untitled - Notepad"}, {"app": "chrome", "title": "Credits | OpenRouter - Google Chrome"}]
+    look = briefing(asked(open_windows=windows))[-1].text.splitlines()
+
+    assert "Windows already open on the computer, the one in front first (number, app, title):" in look
+    assert '2. chrome "Credits | OpenRouter - Google Chrome"' in look
+    assert all("already open" not in line for line in briefing(asked())[-1].text.splitlines())

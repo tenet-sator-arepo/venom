@@ -155,7 +155,7 @@ describe("how-tos VENOM keeps", () => {
       insert into moves (task_id, account_id, number, intent, seen, move, status, detail, target, started_at, finished_at)
       values (${source}, ${device.account_id}, ${number}, 'A move.', 'The screen.', ${owner.json(move)}, ${status}, 'It ran.', ${target === null ? null : owner.json(target)}, clock_timestamp(), clock_timestamp())
     `;
-    await moved(1, "done", { name: "open", app: "Calculator", open: null, profile: null }, null);
+    await moved(1, "done", { name: "open", app: "Calculator", open: null, profile: null, window: null }, null);
     await moved(2, "failed", { name: "click", mark: 4, point: null, double: false }, { kind: "button", name: "Six", window: "Calculator" });
     await moved(3, "done", { name: "type", text: "1+2+3", mark: null, enter: false }, { kind: null, name: null, window: "Calculator" });
     await moved(4, "done", { name: "key", key: "enter" }, { kind: null, name: null, window: "Calculator" });
@@ -170,7 +170,7 @@ describe("how-tos VENOM keeps", () => {
     await store.startHowTo({ device, requestId: uuidv7(), howtoId: saved.howto.id, taskId, stepByStep: false });
     expect(await store.howToReplay({ accountId: stranger.account_id, taskId })).toEqual([]);
     expect(await store.howToReplay({ accountId: device.account_id, taskId })).toEqual([
-      { number: 1, said: "Open the Calculator app.", note: null, move: { name: "open", app: "Calculator", open: null, profile: null }, effects: [], target: null },
+      { number: 1, said: "Open the Calculator app.", note: null, move: { name: "open", app: "Calculator", open: null, profile: null, window: null }, effects: [], target: null },
       { number: 2, said: "Type the sum.", note: "Use the buttons.", move: { name: "type", text: "1+2+3", mark: null, enter: false }, effects: [], target: { kind: null, name: null, window: "Calculator" } },
       { number: 3, said: "Press Enter to see the total.", note: null, move: { name: "key", key: "enter" }, effects: [], target: { kind: null, name: null, window: "Calculator" } },
     ]);

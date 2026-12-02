@@ -25,6 +25,7 @@ from venom_contracts.models import (
     ScreenKeyPress,
     ScreenMark,
     ScreenMove,
+    ScreenOpen,
     ScreenPoint,
     ScreenScroll,
     ScreenType,
@@ -174,6 +175,8 @@ def described(move: ScreenMove) -> str:
             return f"type {len(text)} characters{where}{' then Enter' if enter else ''}"
         case ScreenScroll(direction=direction, steps=steps):
             return f"scroll {direction} {steps}"
+        case ScreenOpen(window=int(number)):
+            return f"bring open window {number} to the front"
         case _:
             return move.name
 
@@ -191,6 +194,9 @@ def screen(seen: Observation) -> str:
         lines.extend(mark(item, seen.focused) for item in seen.marks)
     else:
         lines.append("There are no marks in this window; point at the picture when you click.")
+    if seen.open:
+        lines.append("Windows already open on the computer, the one in front first (number, app, title):")
+        lines.extend(f'{number}. {flat(item.app)} "{flat(item.title)}"' for number, item in enumerate(seen.open, start=1))
     return "\n".join(lines)
 
 

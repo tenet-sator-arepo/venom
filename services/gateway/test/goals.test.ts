@@ -41,7 +41,7 @@ const typing: NextMove = {
 
 const opening: NextMove = {
   seen: "The desktop is showing.",
-  next: { kind: "move", intent: "Open Notepad", effects: [], move: { name: "open", app: "Notepad", open: null, profile: null } },
+  next: { kind: "move", intent: "Open Notepad", effects: [], move: { name: "open", app: "Notepad", open: null, profile: null, window: null } },
 };
 
 const signingIn: NextMove = {
@@ -487,7 +487,7 @@ describe("Definition of done 4: guidance while it works reaches every move after
 
   it("keeps a live checklist, the job's own title and the open question on the job, and a bare continue still reaches the brain", async () => {
     gateway.brain.mover = movesWith([
-      { seen: "The desktop is showing.", steps: ["Open Chrome", "Pick your account", "Open Gmail"], on: 1, title: "Gmail inbox", next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null } } },
+      { seen: "The desktop is showing.", steps: ["Open Chrome", "Pick your account", "Open Gmail"], on: 1, title: "Gmail inbox", next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },
       { seen: "Chrome shows its profile picker.", on: 2, next: { kind: "ask", question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } },
       { seen: "Chrome shows its profile picker.", on: 2, next: { kind: "ask", question: "Which name should I click?", choices: ["Novemba", "Cedrick"] } },
       { seen: "Gmail is open.", on: 3, next: { kind: "done", answer: "Your Gmail is open." } },

@@ -30,6 +30,7 @@ const Observed = z.object({
   app: z.string(),
   marks: z.array(z.object({ id: z.number().int(), name: z.string(), editable: z.boolean() })),
   focused: z.number().int().nullable(),
+  open: z.array(z.object({ app: z.string(), title: z.string() })).default([]),
 });
 
 let hello: HandHello | null = null;
@@ -569,6 +570,24 @@ const checks: readonly Check[] = [
       } finally {
         await rm(link, { force: true });
       }
+    },
+  },
+  {
+    name: "See the windows already open and bring one back to the front",
+    run: async () => {
+      const looked = await helper.send({ op: "observe", window: null, desktop: false });
+      const seen = Observed.safeParse(looked.data["observation"]);
+      const open = seen.success ? seen.data.open : [];
+      console.log(`      open windows: ${open.slice(0, 6).map((item) => `${item.app} "${item.title}"`).join(" | ")}`);
+      const number = open.findIndex((item, index) => index > 0 && item.app === "notepad") + 1;
+      if (number < 2) {
+        console.log("      no Notepad window behind the front one");
+        return "failed";
+      }
+      const brought = await helper.send({ op: "open_app", app: "Notepad", open: null, profile: null, window: number, task });
+      say(brought);
+      const front = await helper.send({ op: "front" });
+      return brought.ok && windowOf(brought) !== null && front.data["window"] === windowOf(brought) ? "passed" : "failed";
     },
   },
   {

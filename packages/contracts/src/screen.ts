@@ -10,6 +10,7 @@ export const screenLimits = {
   markName: 120,
   windowTitle: 300,
   appName: 120,
+  openWindows: 15,
   typedText: 2000,
   scrollSteps: 10,
   pauseSeconds: 10,
@@ -73,6 +74,13 @@ export const MoveTarget = z
   })
   .register(contracts, { id: "MoveTarget" });
 
+export const OpenWindow = z
+  .strictObject({
+    app: z.string().max(screenLimits.appName),
+    title: z.string().max(screenLimits.windowTitle),
+  })
+  .register(contracts, { id: "OpenWindow" });
+
 export const Observation = z
   .strictObject({
     picture: z.string().min(1).max(screenLimits.pictureCharacters).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -83,6 +91,7 @@ export const Observation = z
     marks: z.array(ScreenMark).max(screenLimits.marks),
     focused: markNumber.nullable(),
     calm: z.boolean().default(true),
+    open: z.array(OpenWindow).max(screenLimits.openWindows).default([]),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
@@ -149,6 +158,7 @@ export const ScreenOpen = z
     app: said(80),
     open: said(400).nullable(),
     profile: said(120).nullable().default(null),
+    window: z.int().min(1).max(screenLimits.openWindows).nullable().default(null),
   })
   .register(contracts, { id: "ScreenOpen" });
 
@@ -253,6 +263,7 @@ export type ScreenSpot = z.infer<typeof ScreenSpot>;
 export type ScreenMark = z.infer<typeof ScreenMark>;
 export type MoveTarget = z.infer<typeof MoveTarget>;
 export type Observation = z.infer<typeof Observation>;
+export type OpenWindow = z.infer<typeof OpenWindow>;
 export type ScreenKey = z.infer<typeof ScreenKey>;
 export type ScreenClick = z.infer<typeof ScreenClick>;
 export type ScreenType = z.infer<typeof ScreenType>;

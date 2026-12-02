@@ -13,7 +13,7 @@ function move(number: number, intent: string, step: TaskMove["move"], status: Ta
 }
 
 const moves: TaskMove[] = [
-  move(1, "Open the Calculator app.", { name: "open", app: "Calculator", open: null, profile: null }),
+  move(1, "Open the Calculator app.", { name: "open", app: "Calculator", open: null, profile: null, window: null }),
   move(2, "Click the One button.", { name: "click", mark: 26, point: null, double: false }, "done", "Clicked mark 26 'One' in 'Calculator'."),
   move(3, "Click the Plus button.", { name: "click", mark: 29, point: null, double: false }, "failed", "The button did not answer."),
   move(4, "Type the rest of the sum.", { name: "type", text: "2+3+4+5+6+7+8+9", mark: null, enter: false }),

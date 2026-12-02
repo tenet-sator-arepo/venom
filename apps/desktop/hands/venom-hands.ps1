@@ -389,6 +389,8 @@ function Expand-Window($Window) {
 }
 
 function Invoke-OpenApp($Request) {
+    $number = Get-Arg $Request 'window'
+    if ($null -ne $number) { return Invoke-BringForward ([int]$number) }
     $requested = [string](Get-Arg $Request 'app')
     $open = Get-Arg $Request 'open'
     $resolved = Resolve-App $requested
@@ -868,6 +870,43 @@ function Get-Marks($Window, [double]$Scale, [int]$Width, [int]$Height) {
     return $chosen
 }
 
+$LastOpen = @()
+$OpenLimit = 15
+
+function Get-OpenWindows($Tops, [long[]]$Own) {
+    $found = New-Object System.Collections.ArrayList
+    foreach ($window in $Tops) {
+        if ($found.Count -ge $OpenLimit) { break }
+        if ($Own -contains $window.Handle -or $ShellClasses -contains $window.Class -or $window.Process -eq 'searchhost') { continue }
+        $title = ([string]$window.Name -replace '\s+', ' ').Trim()
+        if ($title.Length -eq 0) { continue }
+        if ($title.Length -gt 300) { $title = $title.Substring(0, 297) + '...' }
+        $app = [string]$window.Process
+        if ($app.Length -gt 120) { $app = $app.Substring(0, 120) }
+        [void]$found.Add([pscustomobject]@{ Handle = $window.Handle; App = $app; Title = $title; Window = $window })
+    }
+    return $found.ToArray()
+}
+
+function Invoke-BringForward([int]$Number) {
+    $chosen = @($script:LastOpen)
+    if ($Number -lt 1 -or $Number -gt $chosen.Length) { return New-Result $false "There is no open window number $Number on my last look. Look again and choose from the list." }
+    $entry = $chosen[$Number - 1]
+    if (-not [Venom.Hands]::Exists($entry.Handle)) { return New-Result $false "'$($entry.Title)' was closed since my last look." }
+    try {
+        $pattern = $null
+        if ($entry.Window.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern) -and $pattern.Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) {
+            $pattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
+        }
+    }
+    catch { }
+    $focused = [Venom.Hands]::Focus($entry.Handle)
+    $filled = Expand-Window $entry.Window
+    $data = @{ window = $entry.Handle; title = $entry.Title; app = $entry.App; reused = $true; focused = $focused; filled = $filled }
+    if (-not $focused) { return New-Result $false "Windows did not let me bring '$($entry.Title)' to the front." $data }
+    return New-Result $true "Brought the open window '$($entry.Title)' to the front." $data
+}
+
 function Invoke-Observe($Request) {
     $handle = Get-Arg $Request 'window'
     $desktop = (Get-Arg $Request 'desktop') -eq $true
@@ -923,9 +962,12 @@ function Invoke-Observe($Request) {
             })
     }
     $calm = $waited -ge 0
+    $opened = @(Get-OpenWindows $tops $own)
+    $script:LastOpen = $opened
     $observation = @{
         picture = $picture.Data; width = $picture.Width; height = $picture.Height
         window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm
+        open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title } })
     }
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }
     $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
