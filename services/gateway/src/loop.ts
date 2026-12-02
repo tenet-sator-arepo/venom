@@ -224,7 +224,7 @@ export class GoalLoop {
     const devices = await identity.devices(device.account_id);
     const chosen = devices.find((candidate) => candidate.in_use);
     if (chosen !== undefined) {
-      return isComputer(chosen) && hub.canAct(chosen.id) ? chosen : null;
+      return isComputer(chosen) ? chosen : null;
     }
     const able = devices.filter((candidate) => isComputer(candidate) && hub.canAct(candidate.id));
     return able.find((candidate) => candidate.id === device.id) ?? able.sort(recent)[0] ?? null;

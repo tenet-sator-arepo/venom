@@ -218,6 +218,24 @@ describe("gentle when the connection drops", () => {
     expect(watch.events.filter(venom("report", "That did not work."))).toEqual([]);
   }, drillMs);
 
+  it("starts the job on the computer in use even while its link is reconnecting, and carries on when it is back", async () => {
+    gateway.brain.mover = movesWith([typing, finished]);
+    const { here, near } = await account();
+    const chosen = await call(gateway.base, "POST", `/v1/devices/${here.device.id}/use`, { token: here.device_token });
+    expect(chosen.status).toBe(200);
+    const there = await attachOverHttp(gateway.base, environment.mailer, `goals-${accounts}@venom.test`, "goals secret word");
+    const watch = await actingDevice(gateway.base, there);
+    opened.push(watch);
+    near.close();
+    await say(there, "Write a shopping list in Notepad");
+    await watch.until(venom("report", "Ooh, I lost the connection to"));
+    expect(watch.events.filter((event) => event.type === "message" && event.message.kind === "plan")).toEqual([]);
+    const again = await actingDevice(gateway.base, here, { screen: notepad, keys: near.keys });
+    opened.push(again);
+    await watch.until(goal("completed"));
+    expect(again.moves).toHaveLength(1);
+  }, drillMs);
+
   it("holds the job while the thinking service cannot be reached, and carries on when it answers again", async () => {
     let calls = 0;
     const script = movesWith([typing, finished]);
