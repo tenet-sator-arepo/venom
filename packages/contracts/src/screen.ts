@@ -99,6 +99,7 @@ export const screenKeys = [
   "up", "down", "left", "right", "page_up", "page_down", "home", "end",
   "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+f", "ctrl+l", "ctrl+t", "ctrl+w", "ctrl+home", "ctrl+end",
   "alt+left", "alt+tab", "win", "win+d", "f5",
+  "win+up", "win+down", "shift+tab", "ctrl+tab", "space",
 ] as const;
 
 export const ScreenKey = z.enum(screenKeys).register(contracts, { id: "ScreenKey" });

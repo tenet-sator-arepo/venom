@@ -43,7 +43,7 @@ const changingPage = [
   '<html><head><meta charset="utf-8"><title>VENOM changing page</title></head>',
   '<body style="font-family: sans-serif; padding: 48px">',
   '<button id="changing" style="width: 420px; height: 160px; font-size: 28px; background: #2563eb; color: white">Changing button</button>',
-  "<script>setTimeout(() => { const button = document.getElementById('changing'); button.style.background = '#f59e0b'; button.textContent = 'It changed'; }, 6000);</script>",
+  "<script>setTimeout(() => { const button = document.getElementById('changing'); button.style.background = '#f59e0b'; button.textContent = 'It changed'; }, 15000);</script>",
   "</body></html>",
 ].join("\n");
 
@@ -533,7 +533,7 @@ const checks: readonly Check[] = [
         console.log("      the changing button was not found on the look");
         return "failed";
       }
-      await sleep(7000);
+      await sleep(15000);
       const clicked = await helper.send({ op: "move", move: { kind: "click", mark: button.id, point: null, double: false } });
       say(clicked);
       return !clicked.ok && clicked.data["changed"] === true ? "passed" : "failed";

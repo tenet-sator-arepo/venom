@@ -203,6 +203,10 @@ const keyNames: Partial<Record<ScreenKey, string>> = {
   page_down: "Page down",
   win: "Start",
   "win+d": "Desktop",
+  "win+up": "Fill the screen",
+  "win+down": "Shrink the window",
+  "ctrl+tab": "Next tab",
+  space: "Space",
   "alt+tab": "Switch app",
   f5: "Refresh",
 };

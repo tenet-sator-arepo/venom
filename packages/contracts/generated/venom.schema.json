@@ -5080,7 +5080,12 @@
         "alt+tab",
         "win",
         "win+d",
-        "f5"
+        "f5",
+        "win+up",
+        "win+down",
+        "shift+tab",
+        "ctrl+tab",
+        "space"
       ]
     },
     "ScreenKeyPress": {

@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { Companion } from "./components/Companion.tsx";
 import "./theme.css";
 
 const root = document.getElementById("root");
@@ -11,6 +12,6 @@ if (root === null) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {window.location.hash === "#companion" ? <Companion bridge={window.venom} /> : <App />}
   </StrictMode>,
 );

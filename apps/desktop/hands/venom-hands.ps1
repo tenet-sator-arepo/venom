@@ -361,6 +361,33 @@ function Wait-Ready($Window, [int]$TimeoutMs) {
     return $null
 }
 
+$Picker = $null
+
+function Close-Picker([long]$Keep) {
+    $window = $script:Picker
+    $script:Picker = $null
+    if ($window.Handle -eq $Keep -or -not [Venom.Hands]::Exists($window.Handle)) { return }
+    try {
+        $pattern = $null
+        if ($window.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern)) { $pattern.Close() }
+    }
+    catch { }
+}
+
+function Expand-Window($Window) {
+    try {
+        $pattern = $null
+        if (-not $Window.Element.TryGetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern, [ref]$pattern)) { return $false }
+        $current = $pattern.Current
+        if ($current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Maximized) { return $true }
+        if (-not $current.CanMaximize) { return $false }
+        $pattern.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Maximized)
+        [void][Venom.Hands]::Calm(400, 2500, [long[]]@())
+        return $true
+    }
+    catch { return $false }
+}
+
 function Invoke-OpenApp($Request) {
     $requested = [string](Get-Arg $Request 'app')
     $open = Get-Arg $Request 'open'
@@ -431,8 +458,15 @@ function Invoke-OpenApp($Request) {
     }
     if ($null -eq $found) { return New-Result $false "$($app.Title) did not show a window within $([int]($timeout / 1000)) seconds." }
     if ($null -eq $title) { return New-Result $false "$($app.Title) opened a window, but it never became ready." }
+    if ($null -ne $browser) {
+        if ($browser.Picker) { $script:Picker = $found.Window }
+        elseif ($null -ne $script:Picker) {
+            Close-Picker $found.Window.Handle
+        }
+    }
+    $filled = Expand-Window $found.Window
     $focused = [Venom.Hands]::Focus($found.Window.Handle)
-    $data = @{ window = $found.Window.Handle; title = $title; app = $key; reused = $found.Reused; focused = $focused }
+    $data = @{ window = $found.Window.Handle; title = $title; app = $key; reused = $found.Reused; focused = $focused; filled = $filled }
     $how = if ($found.Reused) { "I used the $($app.Title) window that was already open" } else { "$($app.Title) is open and ready" }
     if ($null -ne $browser) {
         $data['picker'] = $browser.Picker
@@ -443,7 +477,7 @@ function Invoke-OpenApp($Request) {
         }
         if ($browser.Picker) {
             $then = if ($browser.Address -ne 'about:blank') { " Once that profile is open, go to $($browser.Address)." } else { '' }
-            return New-Result $true "$($app.Title) is showing its profile picker, because it has more than one profile: $($browser.Listed). Click the profile the user means; when their words do not say which, ask them.$then" $data
+            return New-Result $true "$($app.Title) is showing its profile picker, because it has more than one profile: $($browser.Listed). When the user names the account in any way, open $($app.Title) again with profile set to their words, never guess a tile; click a tile only when they describe its picture.$then" $data
         }
     }
     return New-Result $true "${how}: $title." $data
@@ -908,6 +942,7 @@ $KeyCodes = @{
     'ctrl+a' = @(0x11, 0x41); 'ctrl+c' = @(0x11, 0x43); 'ctrl+v' = @(0x11, 0x56); 'ctrl+f' = @(0x11, 0x46)
     'ctrl+l' = @(0x11, 0x4C); 'ctrl+t' = @(0x11, 0x54); 'ctrl+w' = @(0x11, 0x57); 'ctrl+home' = @(0x11, 0x24); 'ctrl+end' = @(0x11, 0x23)
     'alt+left' = @(0x12, 0x25); 'alt+tab' = @(0x12, 0x09); 'win' = @(0x5B); 'win+d' = @(0x5B, 0x44); 'f5' = @(0x74)
+    'win+up' = @(0x5B, 0x26); 'win+down' = @(0x5B, 0x28); 'shift+tab' = @(0x10, 0x09); 'ctrl+tab' = @(0x11, 0x09); 'space' = @(0x20)
 }
 $script:LastLook = $null
 $ChangeReach = 140

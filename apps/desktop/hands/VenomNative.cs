@@ -298,6 +298,8 @@ namespace Venom
         private const uint VirtualToScan = 0;
         private const uint VirtualToCharacter = 2;
         private const int ModifierPause = 60;
+        private const int KeyHold = 12;
+        private const int WordPause = 45;
         private const uint NextWindow = 2;
         private const int ExtendedStyleIndex = -20;
         private const long ToolWindowStyle = 0x80;
@@ -439,6 +441,11 @@ namespace Venom
                 if (next == '\n' || next == '\t')
                 {
                     Thread.Sleep(Math.Max(delay, 60));
+                    Settle(target);
+                }
+                else if (!char.IsLetterOrDigit(next))
+                {
+                    Thread.Sleep(Math.Max(delay, WordPause));
                     Settle(target);
                 }
                 else if (delay > 0)
@@ -1184,7 +1191,7 @@ namespace Venom
             Input[] press = { KeyStroke((ushort)key, false, layout), KeyStroke((ushort)key, true, layout) };
             if (held.Count == 0)
             {
-                Send(press);
+                Tap(press, target);
                 return;
             }
             Send(held.ConvertAll(modifier => KeyStroke(modifier, false, layout)).ToArray());
@@ -1196,6 +1203,14 @@ namespace Venom
             List<Input> release = held.ConvertAll(modifier => KeyStroke(modifier, true, layout));
             release.Reverse();
             Send(release.ToArray());
+        }
+
+        private static void Tap(Input[] press, IntPtr target)
+        {
+            Send(new Input[] { press[0] });
+            Settle(target);
+            Thread.Sleep(KeyHold);
+            Send(new Input[] { press[1] });
         }
 
         private static void Send(Input[] inputs)

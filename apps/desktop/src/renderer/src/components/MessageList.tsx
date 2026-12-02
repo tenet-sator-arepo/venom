@@ -268,7 +268,7 @@ function pauseReason(task: Task, devices: readonly Device[]): PauseReason {
 }
 
 function pausedJob(plans: Plans, task: Task | undefined, job: boolean): Task | null {
-  if (!job || task === undefined || task.status !== "awaiting_confirmation" || !plans.loaded(task.id)) {
+  if (!job || task === undefined || task.status !== "awaiting_confirmation" || task.asking !== null || !plans.loaded(task.id)) {
     return null;
   }
   return plans.moves(task.id).at(-1)?.status === "asking" ? null : task;

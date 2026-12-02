@@ -9,6 +9,7 @@ import { channels, type AuthView, type Pointing, type SaveResult } from "../shar
 import { Api } from "./api.ts";
 import { Attention } from "./attention.ts";
 import { Awake, awakeLevel } from "./awake.ts";
+import { CompanionController } from "./companion.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
@@ -134,6 +135,50 @@ const zoomSteps: Readonly<Record<string, number>> = { "=": 0.5, "+": 0.5, "-": -
 
 const zoomRange = 3;
 
+let mainWindow: BrowserWindow | null = null;
+
+const securePreferences = {
+  preload: join(import.meta.dirname, "../preload/index.cjs"),
+  contextIsolation: true,
+  sandbox: true,
+  nodeIntegration: false,
+  webSecurity: true,
+  backgroundThrottling: false,
+} as const;
+
+function loadRenderer(window: BrowserWindow, hash: string): void {
+  const page = rendererDevUrl === undefined ? pathToFileURL(rendererFile).href : rendererDevUrl;
+  void window.loadURL(hash === "" ? page : `${page}#${hash}`);
+}
+
+function createCompanion(): BrowserWindow {
+  const window = new BrowserWindow({
+    title: "VENOM",
+    width: 424,
+    height: 200,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: true,
+    icon: appIcon,
+    webPreferences: securePreferences,
+  });
+  window.setAlwaysOnTop(true, "screen-saver");
+  window.setContentProtection(true);
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  loadRenderer(window, "companion");
+  return window;
+}
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     title: config.profile === null ? "VENOM" : `VENOM (${config.profile})`,
@@ -145,14 +190,16 @@ function createWindow(): BrowserWindow {
     backgroundColor: "#020503",
     icon: appIcon,
     autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      backgroundThrottling: false,
-    },
+    webPreferences: securePreferences,
+  });
+  mainWindow = window;
+  window.on("closed", () => {
+    if (mainWindow === window) {
+      mainWindow = null;
+    }
+    for (const other of BrowserWindow.getAllWindows()) {
+      other.destroy();
+    }
   });
 
   window.once("ready-to-show", () => window.show());
@@ -175,7 +222,7 @@ function createWindow(): BrowserWindow {
     }
   });
 
-  void (rendererDevUrl === undefined ? window.loadURL(pathToFileURL(rendererFile).href) : window.loadURL(rendererDevUrl));
+  loadRenderer(window, "");
   return window;
 }
 
@@ -216,6 +263,12 @@ function wire(): void {
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
   const awake = new Awake(powerSaveBlocker);
   const device = () => describeThisComputer(config.profile, screen);
+  const companion = new CompanionController({
+    create: createCompanion,
+    main: () => mainWindow,
+    deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
+    workArea: () => displays.getPrimaryDisplay().workArea,
+  });
   const onboarding = new Onboarding({ api, device, complete: (session) => sessions.signIn(session) });
   let reported: string | null = null;
 
@@ -254,7 +307,10 @@ function wire(): void {
   };
 
   sessions.onChange(follow);
-  gateway.onEvent((event) => broadcast(channels.event, event));
+  gateway.onEvent((event) => {
+    broadcast(channels.event, event);
+    companion.follow(event);
+  });
   gateway.onCommand((frame) => hands.receive(frame));
   halt.onChange((view) => broadcast(channels.haltChanged, view));
   gateway.onState((state) => {
@@ -354,6 +410,8 @@ function wire(): void {
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));
   handle(channels.pointer, () => pointerSpot(hands.caret));
+  handle(channels.companionFit, (width, height, focus) => companion.fit(width, height, focus));
+  handle(channels.companionOpen, () => companion.open());
 
   if (!globalShortcut.register(haltShortcut, () => {
     if (sessions.view.kind === "signed_in") {
@@ -365,6 +423,7 @@ function wire(): void {
   handle(channels.connection, () => gateway.state);
 
   app.on("before-quit", () => {
+    companion.close();
     awake.set("none");
     attention.stop();
     halt.close();
@@ -373,14 +432,15 @@ function wire(): void {
   });
   app.on("will-quit", () => globalShortcut.unregisterAll());
   void sessions.start();
+  companion.start();
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    const [window] = BrowserWindow.getAllWindows();
-    if (window !== undefined) {
+    const window = mainWindow;
+    if (window !== null) {
       if (window.isMinimized()) {
         window.restore();
       }
@@ -399,7 +459,7 @@ if (!app.requestSingleInstanceLock()) {
     wire();
     createWindow();
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
+      if (mainWindow === null) {
         createWindow();
       }
     });

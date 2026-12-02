@@ -164,6 +164,8 @@ export interface VenomBridge {
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
   pointer(): Promise<Pointing | null>;
+  companionFit(width: number, height: number, focus: boolean): Promise<void>;
+  companionOpen(): Promise<void>;
   connection(): Promise<ConnectionState>;
   onEvent(listener: (event: GatewayEvent) => void): () => void;
   onConnection(listener: (state: ConnectionState) => void): () => void;
@@ -223,6 +225,8 @@ export const channels = {
   remoteSession: "venom:remote-session",
   remote: "venom:remote",
   pointer: "venom:pointer",
+  companionFit: "venom:companion-fit",
+  companionOpen: "venom:companion-open",
   connection: "venom:connection",
   event: "venom:event",
   connectionChanged: "venom:connection-changed",
