@@ -2,7 +2,7 @@ import { LaterList, Observation, Task, TaskMove, TaskMoves, type DeviceSession, 
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { handToLoop, movesWith, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { handToLoop, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -74,6 +74,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   gateway.brain.mover = movesWith([finished]);
+  gateway.brain.script = handToLoop;
   for (const device of opened.splice(0)) {
     device.close();
   }
@@ -421,6 +422,46 @@ describe("step by step: a short follow-up hears what was asked just before", () 
     expect(gateway.brain.moves.slice(before)[0]?.unfinished).toEqual([
       { goal: "find the trending AI models on OpenRouter", result: "The rankings page would not load.", title: "Trending AI model" },
     ]);
+  });
+});
+
+describe("resuming: a loose continue picks the unfinished job up where it stopped", () => {
+  it("carries the old goal, title, checklist, moves, notes and her answers into the resumed job, and asks nothing again", async () => {
+    gateway.brain.mover = movesWith([
+      { seen: "The desktop is showing.", steps: ["Open ChatGPT", "Ask about trending models", "Read the answer"], on: 1, title: "Trending AI models", next: { kind: "move", intent: "Open ChatGPT in Chrome", effects: [], move: { name: "open", app: "Chrome", open: "chatgpt.com", profile: null, window: null } } },
+      { seen: "Chrome shows its profile picker.", on: 1, next: { kind: "ask", question: "Which Chrome account should I use?", choices: ["Cedrick", "Muncox"] } },
+      { seen: "ChatGPT lists: 1. Amazon Ergo, 2. Google Gemini 4.", on: 3, next: { kind: "cannot", reason: "The free answers ran out." } },
+    ]);
+    const { here, near } = await account();
+    await say(here, "ask ChatGPT which AI models are trending, then tell me the full list");
+    await near.until(venom("report", "Which Chrome account should I use"));
+    await say(here, "Cedrick");
+    await near.until(goal("failed"));
+
+    gateway.brain.script = (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, resume: request.jobs.length > 0 ? 1 : null, model: null, usage: understood }];
+    gateway.brain.mover = movesWith([finished]);
+    const before = gateway.brain.moves.length;
+    const continued = await say(here, "can you continue");
+    const started = (await near.until(answered(continued))) as MessageEvent;
+    expect(started.message.text).toMatch(/^Picking up "Trending AI models" where I left off, buddy, on /);
+    expect(gateway.brain.requests.at(-1)?.jobs).toEqual([{ number: 1, title: "Trending AI models", goal: "ask ChatGPT which AI models are trending, then tell me the full list" }]);
+
+    const resumed = (await near.until((event) => event.type === "task" && event.task.request_text === "can you continue" && event.task.title === "Trending AI models")) as TaskEvent;
+    expect(resumed.task.checklist.map((step) => step.words)).toEqual(["Open ChatGPT", "Ask about trending models", "Read the answer"]);
+    await near.until((event) => event.type === "task" && event.task.request_text === "can you continue" && event.task.status === "completed");
+    const asked = gateway.brain.moves.slice(before)[0];
+    expect(asked?.goal).toBe("ask ChatGPT which AI models are trending, then tell me the full list");
+    expect(asked?.guidance).toEqual(["Cedrick", "can you continue"]);
+    expect(asked?.moves.map((made) => [made.intent, made.seen])).toEqual([["Open ChatGPT in Chrome", "The desktop is showing."]]);
+    expect(asked?.unfinished).toEqual([]);
+  });
+
+  it("starts a new job as before when the message is not a continue", async () => {
+    gateway.brain.mover = movesWith([finished]);
+    const { here, near } = await account();
+    const said = await say(here, "write my shopping list");
+    expect(((await near.until(answered(said))) as MessageEvent).message.text).toMatch(/^On it, buddy\./);
+    expect(gateway.brain.requests.at(-1)?.jobs).toEqual([]);
   });
 });
 

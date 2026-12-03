@@ -79,6 +79,10 @@ export function goalStartWords(task: Task, target: string, elsewhere: boolean): 
   return `On it, buddy. ${where} I look at the screen, make one move, look again, and tell you each move here. Type to guide me while I work, or say stop at any moment.`;
 }
 
+export function resumeStartWords(job: string, target: string): string {
+  return `Picking up ${quoted(job)} where I left off, buddy, on ${target}. I check what is still open and carry on from there.`;
+}
+
 export function howToStartWords(name: string, target: string, stepByStep: boolean): string {
   const asking = stepByStep
     ? "I will ask you before each step, so you stay in charge."

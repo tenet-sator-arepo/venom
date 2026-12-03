@@ -21,6 +21,16 @@ export const TaskMode = z
   .enum(["plan", "loop"])
   .register(contracts, { id: "TaskMode" });
 
+export const unfinishedLimit = 3;
+
+export const ResumableJob = z
+  .strictObject({
+    number: z.int().min(1).max(unfinishedLimit),
+    title: z.string().min(1).max(goalLimits.title).nullable().default(null),
+    goal: MessageText,
+  })
+  .register(contracts, { id: "ResumableJob" });
+
 export const TurnRequest = z
   .strictObject({
     request_id: Id,
@@ -33,6 +43,7 @@ export const TurnRequest = z
     connectors: z.array(ConnectorService).max(2),
     task_mode: TaskMode,
     howtos: z.array(HowToChoice).max(howToLimits.offered).default([]),
+    jobs: z.array(ResumableJob).max(unfinishedLimit).default([]),
     text: MessageText,
   })
   .register(contracts, { id: "TurnRequest" });
@@ -46,6 +57,7 @@ export const Intent = z
     kind: IntentKind,
     howto: z.int().min(1).max(howToLimits.offered).nullable().default(null),
     step_by_step: z.boolean().default(false),
+    resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
   })
   .register(contracts, { id: "Intent" });
 
@@ -151,6 +163,7 @@ export const TurnDone = z
     document: ChatDocument.nullable(),
     plan: PlanDraft.nullable(),
     howto: HowToPick.nullable().default(null),
+    resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     model: ModelName.nullable(),
     usage: TokenUsage,
   })
@@ -171,8 +184,6 @@ export const EarlierGoal = z
     title: z.string().min(1).max(goalLimits.title).nullable().default(null),
   })
   .register(contracts, { id: "EarlierGoal" });
-
-export const unfinishedLimit = 3;
 
 export const MoveRequest = z
   .strictObject({
@@ -249,6 +260,7 @@ export type TaskMode = z.infer<typeof TaskMode>;
 export type TurnRequest = z.infer<typeof TurnRequest>;
 export type IntentKind = z.infer<typeof IntentKind>;
 export type Intent = z.infer<typeof Intent>;
+export type ResumableJob = z.infer<typeof ResumableJob>;
 export type TextOutput = z.infer<typeof TextOutput>;
 export type StructuredOutput = z.infer<typeof StructuredOutput>;
 export type ReasoningOutput = z.infer<typeof ReasoningOutput>;

@@ -33,7 +33,7 @@ import type { Identity } from "@venom/identity";
 import { addUsage, nothingUsed, type Memory } from "@venom/memory";
 import { PowerError, type Availability, type Power } from "@venom/power";
 import { handsOff, judgeMove, type CommandSigner } from "@venom/safety";
-import type { Goals, Tasks } from "@venom/tasks";
+import type { Carried, Goals, Resumable, Tasks } from "@venom/tasks";
 import type { FastifyBaseLogger } from "fastify";
 import { v7 as uuidv7 } from "uuid";
 import { BrainError, type Brain } from "./brain.ts";
@@ -124,7 +124,8 @@ interface Driving {
   readonly accountId: string;
   readonly taskId: string;
   readonly targetId: string;
-  readonly goal: string;
+  readonly resumes: string | null;
+  goal: string;
   readonly abort: AbortController;
   readonly guidance: string[];
   listening: boolean;
@@ -138,6 +139,7 @@ interface Turn {
   task: Task;
   readonly earlier: EarlierGoal | null;
   readonly unfinished: readonly EarlierGoal[];
+  readonly prior: readonly PastMove[];
   readonly target: Device;
   readonly memories: readonly MemoryContext[];
   readonly howto: FollowHowTo | null;
@@ -221,6 +223,7 @@ export class GoalLoop {
   readonly #limits: LoopLimits;
   readonly #awaiting = new Map<string, Awaiting>();
   readonly #driving = new Map<string, Driving>();
+  readonly #resuming = new Map<string, string>();
   readonly #locked = new Set<string>();
 
   constructor(options: LoopOptions) {
@@ -240,15 +243,25 @@ export class GoalLoop {
     return able.find((candidate) => candidate.id === device.id) ?? able.sort(recent)[0] ?? null;
   }
 
-  begin(device: DeviceRef, goal: string, target: Device, requestId: string): Promise<Task> {
-    return this.#options.goals.begin(device, target.id, goal, requestId);
+  async begin(device: DeviceRef, goal: string, target: Device, requestId: string, resumes: string | null = null): Promise<Task> {
+    const task = await this.#options.goals.begin(device, target.id, goal, requestId);
+    if (resumes !== null) {
+      this.#resuming.set(task.id, resumes);
+    }
+    return task;
+  }
+
+  resumable(accountId: string): Promise<Resumable[]> {
+    return this.#options.goals.resumable(accountId);
   }
 
   run(task: Task, target: Device, requestId: string): void {
     if (this.#driving.has(task.id)) {
       return;
     }
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, goal: task.request_text, abort: new AbortController(), guidance: [], listening: false, interrupted: false, heard: null, wake: null, woken: false };
+    const resumes = this.#resuming.get(task.id) ?? null;
+    this.#resuming.delete(task.id);
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, abort: new AbortController(), guidance: [], listening: false, interrupted: false, heard: null, wake: null, woken: false };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -336,19 +349,22 @@ export class GoalLoop {
     }
   }
 
-  async #drive(driving: Driving, task: Task, target: Device, requestId: string): Promise<void> {
-    const { memory } = this.#options;
+  async #drive(driving: Driving, started: Task, target: Device, requestId: string): Promise<void> {
+    const { memory, goals } = this.#options;
+    const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
+    const task = carried === null ? started : await this.#carryOver(driving, started, carried);
     const [recalled, earlier, unfinished, howto, replay] = await Promise.all([
       memory.recall(task.account_id, task.request_text, requestId).catch(() => ({ memories: [], usage: nothingUsed })),
       this.#options.goals.earlier(task.account_id, task.id).catch(() => null),
       this.#options.goals.unfinished(task.account_id, task.id).catch(() => []),
       this.#options.followed(task.account_id, task.id).catch(() => null),
-      task.moves === 0 ? this.#options.replay(task.account_id, task.id).catch(() => []) : Promise.resolve([]),
+      task.moves === 0 && carried === null ? this.#options.replay(task.account_id, task.id).catch(() => []) : Promise.resolve([]),
     ]);
     const turn: Turn = {
       task,
       earlier,
-      unfinished,
+      unfinished: unfinished.filter((left) => left.goal !== driving.goal),
+      prior: carried?.moves ?? [],
       target,
       memories: recalled.memories.slice(0, 40),
       howto,
@@ -378,6 +394,18 @@ export class GoalLoop {
         return;
       }
     }
+  }
+
+  async #carryOver(driving: Driving, task: Task, carried: Carried): Promise<Task> {
+    driving.goal = carried.goal;
+    driving.guidance.push(...carried.said, task.request_text);
+    driving.guidance.splice(0, Math.max(0, driving.guidance.length - screenLimits.guidance));
+    const tracked = await this.#options.goals.track(task.account_id, task.id, carried.checklist, carried.title).catch(() => null);
+    if (tracked === null) {
+      return task;
+    }
+    this.#options.publishTask(task.account_id, uuidv7(), tracked);
+    return tracked;
   }
 
   async #step(driving: Driving, turn: Turn): Promise<boolean> {
@@ -417,10 +445,10 @@ export class GoalLoop {
           request_id: turnId,
           account_id: driving.accountId,
           engine,
-          goal: turn.task.request_text,
+          goal: driving.goal,
           earlier: turn.earlier,
           unfinished: turn.unfinished,
-          moves: await goals.history(driving.accountId, driving.taskId),
+          moves: [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves),
           guidance: driving.guidance,
           memories: turn.memories,
           howto: turn.howto,

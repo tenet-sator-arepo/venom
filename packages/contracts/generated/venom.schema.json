@@ -367,6 +367,9 @@
       "$ref": "#/$defs/RestoreStep"
     },
     {
+      "$ref": "#/$defs/ResumableJob"
+    },
+    {
       "$ref": "#/$defs/ResumeTask"
     },
     {
@@ -2707,6 +2710,19 @@
         "step_by_step": {
           "default": false,
           "type": "boolean"
+        },
+        "resume": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -4791,6 +4807,37 @@
       "required": [
         "kind",
         "step_id"
+      ],
+      "additionalProperties": false
+    },
+    "ResumableJob": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "title": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "goal": {
+          "$ref": "#/$defs/MessageText"
+        }
+      },
+      "required": [
+        "number",
+        "goal"
       ],
       "additionalProperties": false
     },
@@ -7130,6 +7177,19 @@
             }
           ]
         },
+        "resume": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "model": {
           "anyOf": [
             {
@@ -7251,6 +7311,14 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/HowToChoice"
+          }
+        },
+        "jobs": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResumableJob"
           }
         },
         "text": {

@@ -3,14 +3,14 @@ import type { DeviceRef, Kept, Store } from "@venom/db";
 import type { Identity } from "@venom/identity";
 import { addUsage, detect, MemoryError, nothingUsed, type Memory } from "@venom/memory";
 import { refusePower, spec, type Power } from "@venom/power";
-import { route, TaskError, type RoutedPlan, type Tasks } from "@venom/tasks";
+import { route, TaskError, type Resumable, type RoutedPlan, type Tasks } from "@venom/tasks";
 import type { FastifyBaseLogger } from "fastify";
 import { v7 as uuidv7 } from "uuid";
 import { BrainError, type Brain } from "./brain.ts";
 import type { RequestTrace } from "./live-hub.ts";
 import type { GoalLoop } from "./loop.ts";
 import { asksForLater, isKeptWords, keptWords, laterTitle, withoutKeptWords, withoutLaterAsk } from "./later.ts";
-import { goalStartWords, howToStartWords, planWaiting } from "./words.ts";
+import { goalStartWords, howToStartWords, planWaiting, resumeStartWords } from "./words.ts";
 
 export const historyLimit = 20;
 
@@ -96,13 +96,15 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
   const { store, brain, memory, loop, engine, trace, device, signal } = exchange;
   const asked = question.message;
   const remembered = await remember(exchange, question);
-  const [history, recall, target, howtos] = await Promise.all([
+  const [history, recall, target, howtos, resumable] = await Promise.all([
     store.conversationBefore(device.account_id, asked.id, historyLimit),
     memory.recall(device.account_id, asked.text, trace.requestId),
     loop.target(device),
     store.howtos(device.account_id),
+    loop.resumable(device.account_id).catch(() => []),
   ]);
   const offered = target === null ? [] : howtos.slice(0, howToLimits.offered);
+  const jobs = target === null ? [] : resumable;
   const request = TurnRequest.parse({
     request_id: trace.requestId,
     account_id: device.account_id,
@@ -114,6 +116,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
     connectors: [],
     task_mode: target === null ? "plan" : "loop",
     howtos: howToChoices(offered),
+    jobs: jobs.map((job, index) => ({ number: index + 1, title: job.title, goal: job.goal })),
     text: withoutLaterAsk(asked.text),
   });
   const spentBeforeAnswer = addUsage(recall.usage, remembered?.usage ?? nothingUsed);
@@ -127,7 +130,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
         const { text, document, taskId, kind, started }: Reply = event.plan !== null
           ? await planned(exchange, asked, event.plan)
           : event.intent === "task" && target !== null
-            ? await goal(exchange, asked, target, chosen(offered, event.howto))
+            ? await goal(exchange, asked, target, chosen(offered, event.howto), event.resume === null ? null : (jobs[event.resume - 1] ?? null))
             : { text: withoutKeptWords(event.text), taskId: null, kind: "text", ...(event.document === null ? {} : { document: event.document }) };
         const reply = await store.recordMessage({
           device,
@@ -213,15 +216,18 @@ function chosen(offered: readonly HowTo[], pick: HowToPick | null): Chosen | nul
   return howto === undefined || pick === null ? null : { howto, stepByStep: pick.step_by_step };
 }
 
-async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null): Promise<Reply> {
+async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null, resuming: Resumable | null): Promise<Reply> {
   const left = await power.status(device.account_id);
   if (left.answers_left <= 1) {
     const refused = left.engine_class === "free" ? refusePower.freeUsedUp(spec(left.engine), left.free_daily_answers) : refusePower.noPower(spec(left.engine));
     return { text: refused.message, taskId: null, kind: "text" };
   }
   try {
-    const task = await loop.begin(device, asked.text, target, trace.requestId);
+    const task = await loop.begin(device, asked.text, target, trace.requestId, resuming?.id ?? null);
     onTask(task, uuidv7());
+    if (resuming !== null) {
+      return { text: resumeStartWords(resuming.title ?? resuming.goal, target.name), taskId: task.id, kind: "report", started: { task, target } };
+    }
     if (using !== null) {
       const applied = await store.startHowTo({ device, requestId: trace.requestId, howtoId: using.howto.id, taskId: task.id, stepByStep: using.stepByStep });
       if (applied !== null) {

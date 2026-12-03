@@ -29,6 +29,20 @@ export interface OpenGoal {
 
 export type GoalEnd = "completed" | "failed" | "cancelled";
 
+export interface Resumable {
+  readonly id: string;
+  readonly goal: string;
+  readonly title: string | null;
+}
+
+export interface Carried {
+  readonly goal: string;
+  readonly title: string | null;
+  readonly checklist: ChecklistStep[];
+  readonly moves: PastMove[];
+  readonly said: string[];
+}
+
 export interface Goals {
   begin(device: DeviceRef, targetId: string, goal: string, requestId: string): Promise<Task>;
   open(accountId: string): Promise<OpenGoal | null>;
@@ -38,6 +52,8 @@ export interface Goals {
   history(accountId: string, taskId: string): Promise<PastMove[]>;
   earlier(accountId: string, taskId: string): Promise<EarlierGoal | null>;
   unfinished(accountId: string, taskId: string): Promise<EarlierGoal[]>;
+  resumable(accountId: string): Promise<Resumable[]>;
+  carried(accountId: string, taskId: string): Promise<Carried | null>;
   propose(accountId: string, taskId: string, proposal: Proposal, requestId: string): Promise<MoveChange | null>;
   answer(device: DeviceRef, taskId: string, moveId: string, decision: ConfirmDecision, requestId: string): Promise<MoveChange>;
   finish(accountId: string, moveId: string, outcome: MoveOutcome, detail: string, requestId: string): Promise<MoveChange | null>;
@@ -234,6 +250,39 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
         limit ${unfinishedLimit}
       `;
       return rows.map(endedGoal);
+    },
+
+    async resumable(accountId) {
+      const rows = await sql<{ id: string; request_text: string; title: string | null }[]>`
+        select id, request_text, title from tasks
+        where account_id = ${accountId} and kind = 'goal'
+          and status in ('failed', 'cancelled', 'stopped')
+          and updated_at > clock_timestamp() - make_interval(hours => ${unfinishedHours})
+        order by updated_at desc, id desc
+        limit ${unfinishedLimit}
+      `;
+      return rows.map((row) => ({ id: row.id, goal: row.request_text, title: row.title }));
+    },
+
+    async carried(accountId, taskId) {
+      const [task] = await sql<{ request_text: string; title: string | null; checklist: unknown; created_at: Date; updated_at: Date }[]>`
+        select request_text, title, checklist, created_at, updated_at from tasks
+        where id = ${taskId} and account_id = ${accountId} and kind = 'goal'
+      `;
+      if (task === undefined) {
+        return null;
+      }
+      const [moves, said] = await Promise.all([
+        this.history(accountId, taskId),
+        sql<{ text: string }[]>`
+          select text from (
+            select text, created_at, id from messages
+            where account_id = ${accountId} and speaker = 'user' and created_at > ${task.created_at} and created_at <= ${task.updated_at}
+            order by created_at desc, id desc limit ${screenLimits.guidance}
+          ) recent order by created_at, id
+        `,
+      ]);
+      return { goal: task.request_text, title: task.title, checklist: ChecklistStep.array().parse(task.checklist ?? []), moves, said: said.map((row) => row.text) };
     },
 
     async propose(accountId, taskId, { intent, seen, move, effects, verdict, detail, target = null }, requestId) {
