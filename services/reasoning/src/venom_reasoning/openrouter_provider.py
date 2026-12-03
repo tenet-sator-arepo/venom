@@ -1,4 +1,5 @@
 import re
+import ssl
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
 from typing import cast
@@ -39,6 +40,7 @@ def create_client(api_key: str, base_url: str = OPENROUTER_URL) -> openai.AsyncO
         default_headers=ATTRIBUTION,
         max_retries=1,
         timeout=openai.Timeout(120.0, connect=10.0),
+        http_client=openai.DefaultAsyncHttpxClient(verify=ssl.create_default_context()),
     )
 
 
