@@ -150,6 +150,8 @@ export function goalCannotWords(task: Task, reason: string): string {
   return `I could not finish ${quoted(task.request_text)}: ${lowered(sentence(reason))} I stopped after ${moves(task.moves)}.`;
 }
 
+export const rereadWords = "I already read this part and kept notes on it, so I did not scroll back again.";
+
 export function goalFailedWords(task: Task, detail: string): string {
   return `That did not work. ${sentence(detail)} I stopped working on ${quoted(task.request_text)} after ${moves(task.moves)}.`;
 }

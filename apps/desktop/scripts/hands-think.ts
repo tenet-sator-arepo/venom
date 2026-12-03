@@ -91,7 +91,7 @@ function report(chosen: NextMove, seen: Observation, spot: Spot | null): string[
       if (chosen.next.move.name === "click" && chosen.next.move.point !== null) {
         lines.push(`  at that spot: ${spot === null ? "VENOM could not read anything there" : `${spot.kind} "${spot.name}"`}`);
       }
-      lines.push(...judged(judgeMove(chosen.next, seen, "standard", [], spot)));
+      lines.push(...judged(judgeMove(chosen.next, seen, "standard", spot)));
       break;
     case "ask":
       lines.push(`  VENOM would ask you: ${chosen.next.question}`);

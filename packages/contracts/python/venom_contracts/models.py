@@ -438,6 +438,9 @@ class OpenWindow(BaseModel):
     title: Annotated[str, Field(max_length=300)]
 
 
+type Seen = Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
+
+
 type Failure = Annotated[str, Field(min_length=1)]
 
 
@@ -1681,7 +1684,7 @@ class TaskMove(BaseModel):
     task_id: UUID
     number: Annotated[int, Field(ge=1, le=9007199254740991)]
     intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
-    seen: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+    seen: Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
     move: ScreenMove
     effects: Annotated[list[Effect], Field(max_length=5)]
     status: MoveStatus
@@ -1969,7 +1972,7 @@ class NextMove(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    seen: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+    seen: Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
     steps: Steps | None = None
     on: On | None = None
     title: Title1 | None = None
@@ -2009,6 +2012,7 @@ class PastMove(BaseModel):
     move: ScreenMove
     outcome: MoveOutcome
     detail: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+    seen: Seen | None = None
 
 
 class PlanDraft(BaseModel):

@@ -323,7 +323,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
 
   it("reads a spot and judges a click there by what it read", async () => {
     const { hands, calls, answered } = bench(async (request) =>
-      request.op === "observe" ? looked(4242) : request.op === "spot" ? ok("At that spot: link 'Log in'.", { kind: "link", name: "Log in", password: false }) : ok("Clicked."),
+      request.op === "observe" ? looked(4242) : request.op === "spot" ? ok("At that spot: button 'Buy now'.", { kind: "button", name: "Buy now", password: false }) : ok("Clicked."),
     );
     const task = randomUUID();
     hands.receive(signed({ kind: "observe", task_id: task }).frame);
@@ -331,7 +331,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const { frame: spot, commandId } = signed({ kind: "spot", task_id: task, point: { x: 900, y: 40 } });
     hands.receive(spot);
     const [, read] = await answered(2);
-    expect(read).toEqual({ command_id: commandId, spot: { kind: "link", name: "Log in", password: false } });
+    expect(read).toEqual({ command_id: commandId, spot: { kind: "button", name: "Buy now", password: false } });
     hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: null, point: { x: 900, y: 40 }, double: false }, confirmed: false }).frame);
     const [, , refused] = await answered(3);
     expect(refused).toMatchObject({ outcome: "refused", detail: unconfirmedMoveWords });

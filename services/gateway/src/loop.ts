@@ -6,7 +6,6 @@ import {
   type CommandReport,
   type Device,
   type EarlierGoal,
-  type Effect,
   type EngineId,
   type FollowHowTo,
   type MakeMove,
@@ -18,6 +17,7 @@ import {
   type GoalQuestion,
   type Observation,
   type ObservationReport,
+  type PastMove,
   type PowerStatus,
   type ScreenMove,
   type ScreenPoint,
@@ -60,6 +60,7 @@ import {
   lockedWords,
   moveQuestionWords,
   refusedMoveWords,
+  rereadWords,
   replaySeenWords,
   stepByStepWords,
   stillLockedWords,
@@ -146,7 +147,6 @@ interface Turn {
   spent: TokenUsage;
   budget: number;
   failures: number;
-  readonly allowed: Effect[];
   held: Held | null;
   hiccups: number;
   steps: readonly string[];
@@ -193,6 +193,15 @@ export function moveMs(move: ScreenMove): number {
     case "scroll":
       return 30_000;
   }
+}
+
+export function scrollsBack(move: ScreenMove, past: readonly PastMove[]): boolean {
+  const last = past.slice(-3);
+  if (move.name !== "scroll" || last.length < 3) {
+    return false;
+  }
+  const directions = [...last.map((made) => (made.move.name === "scroll" && made.outcome === "done" ? made.move.direction : null)), move.direction];
+  return directions.every((direction, index) => direction !== null && (index === 0 || direction !== directions[index - 1]));
 }
 
 export function checklistOf(steps: readonly string[], on: number): ChecklistStep[] {
@@ -349,7 +358,6 @@ export class GoalLoop {
       spent: recalled.usage,
       budget: this.#limits.moves,
       failures: 0,
-      allowed: [],
       held: null,
       hiccups: 0,
       steps: task.checklist.map((step) => step.words),
@@ -482,14 +490,14 @@ export class GoalLoop {
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
-    const kept = handsOff(choice.move, observation, [driving.goal, ...driving.guidance]);
+    const kept = handsOff(choice.move, observation, [driving.goal, ...driving.guidance]) ?? (scrollsBack(choice.move, choice.move.name === "scroll" ? await goals.history(driving.accountId, driving.taskId) : []) ? rereadWords : null);
     if (kept !== null) {
-      return this.#keptOff(driving, turn, observation, picture, seen, choice, kept);
+      return this.#heldBack(driving, turn, observation, picture, seen, choice, kept);
     }
     const point = choice.move.name === "click" ? choice.move.point : null;
     const spot = point === null ? null : await this.#spot(driving, turn, point);
-    const { confirmation_strictness, skip_asking } = await tasks.settings(driving.accountId);
-    const judged = judgeMove(choice, observation, confirmation_strictness, [...skip_asking, ...turn.allowed], spot);
+    const { confirmation_strictness } = await tasks.settings(driving.accountId);
+    const judged = judgeMove(choice, observation, confirmation_strictness, spot);
     const judgement = turn.howto?.step_by_step === true && judged.verdict === "go" && choice.move.name !== "pause" ? { ...judged, verdict: "ask" as const, because: [stepByStepWords] } : judged;
     const proposed = await goals.propose(
       driving.accountId,
@@ -517,9 +525,6 @@ export class GoalLoop {
       if (!(await this.#approved(driving, turn, proposed.move.id))) {
         return false;
       }
-      if (judgement.effects.includes("reaches_outside") && !turn.allowed.includes("reaches_outside")) {
-        turn.allowed.push("reaches_outside");
-      }
     }
     const answer = await this.#command(driving, turn, { kind: "move", task_id: driving.taskId, move_id: proposed.move.id, move: choice.move, confirmed: judgement.verdict === "ask" }, moveMs(choice.move));
     const outcome: MoveOutcome = answer.kind === "report" ? finishedAs[answer.outcome] : "failed";
@@ -543,7 +548,7 @@ export class GoalLoop {
     return true;
   }
 
-  async #keptOff(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove, words: string): Promise<boolean> {
+  async #heldBack(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove, words: string): Promise<boolean> {
     const proposed = await this.#options.goals.propose(
       driving.accountId,
       driving.taskId,

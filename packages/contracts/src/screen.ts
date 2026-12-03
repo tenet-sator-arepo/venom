@@ -15,7 +15,7 @@ export const screenLimits = {
   scrollSteps: 10,
   pauseSeconds: 10,
   intent: 200,
-  seen: 300,
+  seen: 1500,
   question: 500,
   answer: 4000,
   reason: 300,
@@ -187,6 +187,7 @@ export const PastMove = z
     move: ScreenMove,
     outcome: MoveOutcome,
     detail: said(screenLimits.detail),
+    seen: said(screenLimits.seen).nullable().default(null),
   })
   .register(contracts, { id: "PastMove" });
 

@@ -1,5 +1,5 @@
-import { SkippableEffect, type ConfirmationStrictness, type Effect, type MakeMove, type Observation, type Risk, type ScreenMark, type ScreenMove, type ScreenPoint, type ScreenSpot } from "@venom/contracts";
-import { alwaysAsks, effectOrder, effectWords, highRisk, opensOutside } from "./rules.ts";
+import type { ConfirmationStrictness, Effect, MakeMove, Observation, Risk, ScreenMark, ScreenMove, ScreenPoint, ScreenSpot } from "@venom/contracts";
+import { effectOrder, effectWords, highRisk, opensOutside } from "./rules.ts";
 
 export type MoveVerdict = "go" | "ask" | "refuse";
 
@@ -39,6 +39,8 @@ const pressedMeanings: readonly Meaning[] = [
     words: /\b(?:send|post|publish|share|tweet|reply|comment|submit|upload|invite|forward|repost|retweet|envoyer|publier|partager|r[ée]pondre|soumettre|commenter|transf[ée]rer)\b/,
   },
 ];
+
+const asksFirst: ReadonlySet<Effect> = new Set(["pays"]);
 
 const sendingBox = /\b(?:message|reply|comment|chat|post|tweet|write (?:a|an|your)|compose|r[ée]ponse|commentaire)\b/;
 
@@ -92,7 +94,6 @@ function refused(because: string): MoveJudgement {
 
 export const passwordWords = "VENOM never types into a password box. Please type it yourself, then tell VENOM to go on.";
 export const cardWords = "VENOM never types a card number. Please type it yourself, then tell VENOM to go on.";
-export const unreadWords = "VENOM cannot read what is at the spot it would click, so it asks first.";
 export const unconfirmedMoveWords = "This computer refused a move you had not said yes to.";
 
 function clicked(point: ScreenPoint, seen: Seen, spot: Spot | null): Named[] {
@@ -105,13 +106,11 @@ export function judgeMove(
   choice: MakeMove,
   seen: Seen,
   strictness: ConfirmationStrictness,
-  skipAsking: readonly Effect[] = [],
   spot: Spot | null = null,
 ): MoveJudgement {
   const move = choice.move;
   const focused = marked(seen, seen.focused);
   const found: { effects: Effect[]; because: string[] } = { effects: [], because: [] };
-  let unread = false;
   const add = (more: { effects: readonly Effect[]; because: readonly string[] }) => {
     found.effects.push(...more.effects);
     found.because.push(...more.because);
@@ -120,7 +119,6 @@ export function judgeMove(
   switch (move.name) {
     case "click": {
       const marks = move.mark !== null ? [marked(seen, move.mark)].filter((mark) => mark !== null) : move.point !== null ? clicked(move.point, seen, spot) : [];
-      unread = marks.length === 0;
       marks.forEach((target) => add(pressed(target)));
       break;
     }
@@ -154,19 +152,13 @@ export function judgeMove(
 
   const effects = effectOrder.filter((effect) => choice.effects.includes(effect) || found.effects.includes(effect));
   const claimed = effects.filter((effect) => !found.effects.includes(effect)).map((effect) => `VENOM's brain said: ${effectWords[effect]}`);
-  const asking = effects.filter((effect) => alwaysAsks.has(effect) || !skipAsking.includes(effect));
-  const strictAsks = strictness === "strict" && effects.length > 0;
-  const risk: Risk = effects.some((effect) => highRisk.has(effect)) ? "high" : effects.length > 0 || unread ? "medium" : "low";
-  return {
-    verdict: asking.length > 0 || strictAsks || unread ? "ask" : "go",
-    effects,
-    risk,
-    because: [...new Set([...found.because, ...claimed, ...(unread ? [unreadWords] : [])])],
-  };
+  const asking = effects.some((effect) => asksFirst.has(effect)) || (strictness === "strict" && effects.length > 0);
+  const risk: Risk = effects.some((effect) => highRisk.has(effect)) ? "high" : effects.length > 0 ? "medium" : "low";
+  return { verdict: asking ? "ask" : "go", effects, risk, because: [...new Set([...found.because, ...claimed])] };
 }
 
 export function refusesMove(move: ScreenMove, seen: Seen, spot: Spot | null, confirmed: boolean): string | null {
-  const judgement = judgeMove({ kind: "move", intent: "Checked again on this computer", effects: [], move }, seen, "standard", SkippableEffect.options, spot);
+  const judgement = judgeMove({ kind: "move", intent: "Checked again on this computer", effects: [], move }, seen, "standard", spot);
   if (judgement.verdict === "refuse") {
     return judgement.because[0] ?? unconfirmedMoveWords;
   }

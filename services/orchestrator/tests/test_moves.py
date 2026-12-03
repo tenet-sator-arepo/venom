@@ -14,6 +14,7 @@ from venom_contracts.models import (
     Observation,
     OpenWindow,
     PastMove,
+    ScreenScroll,
     ScreenBox,
     ScreenClick,
     ScreenKeyPress,
@@ -174,6 +175,24 @@ def test_briefs_the_model_with_the_goal_moves_guidance_and_marks() -> None:
     assert "1. box \"Text editor\" [can type here, has the keyboard] at 0,80,1280,600" in texts[4]
     assert "2. button \"Save 'now'\" at 10,40,60,24" in texts[4]
     assert all(entry.speaker == "user" for entry in entries)
+
+
+def test_gives_the_model_back_the_notes_it_wrote_on_every_earlier_look() -> None:
+    read = PastMove(
+        intent="Scroll down to read the rest of the answer",
+        move=ScreenScroll(name="scroll", direction="down", steps=3, mark=None),
+        outcome="done",
+        detail="Scrolled down 3.",
+        seen='ChatGPT lists the trending models: 1. Claude Fable 5.2, 2. "Gemini 3 Ultra", 3. DeepSeek V4.1.',
+    )
+    unread = PastMove(intent="Open Notepad", move=ScreenOpen(name="open", app="Notepad", open=None), outcome="done", detail="Opened Notepad.")
+    lines = [entry.text for entry in briefing(asked(moves=[read, unread]))][1].splitlines()
+
+    assert lines[1:] == [
+        "1. Scroll down to read the rest of the answer (scroll down 3): done. Scrolled down 3.",
+        "   Your notes from the look before it: ChatGPT lists the trending models: 1. Claude Fable 5.2, 2. 'Gemini 3 Ultra', 3. DeepSeek V4.1.",
+        "2. Open Notepad (open): done. Opened Notepad.",
+    ]
 
 
 def test_keeps_an_exact_record_of_what_was_already_clicked_typed_and_pressed() -> None:

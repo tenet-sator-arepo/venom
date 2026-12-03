@@ -28,6 +28,7 @@ const marks: ScreenMark[] = [
   { id: 1, kind: "text", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
   { id: 2, kind: "link", name: "Log in", editable: false, password: false, box: { x: 1100, y: 10, width: 60, height: 20 } },
   { id: 3, kind: "box", name: "Password", editable: true, password: true, box: { x: 400, y: 300, width: 300, height: 30 } },
+  { id: 4, kind: "button", name: "Place your order", editable: false, password: false, box: { x: 1000, y: 700, width: 120, height: 30 } },
 ];
 
 const notepad: Screen = {
@@ -47,6 +48,11 @@ const opening: NextMove = {
 const signingIn: NextMove = {
   seen: "Wikipedia is open.",
   next: { kind: "move", intent: "Click Log in", effects: [], move: { name: "click", mark: 2, point: null, double: false } },
+};
+
+const paying: NextMove = {
+  seen: "The shop shows the basket.",
+  next: { kind: "move", intent: "Click Place your order", effects: [], move: { name: "click", mark: 4, point: null, double: false } },
 };
 
 const password: NextMove = {
@@ -419,15 +425,15 @@ describe("step by step: a short follow-up hears what was asked just before", () 
 });
 
 describe("Definition of done 5 and 6: sensitive moves ask, password boxes are refused", () => {
-  it("asks in the chat before a sign in, and a typed yes sends the move as confirmed", async () => {
-    gateway.brain.mover = movesWith([signingIn, finished]);
+  it("asks in the chat before it spends money, and a typed yes sends the move as confirmed", async () => {
+    gateway.brain.mover = movesWith([paying, finished]);
     const { here, near } = await account();
-    await say(here, "Log in to Wikipedia");
+    await say(here, "Buy the book in my basket");
 
     const question = (await near.until(venom("question", "Quick check, buddy."))) as MessageEvent;
     expect(question.message.move_id).not.toBeNull();
-    expect(question.message.text).toContain('It presses the link named "Log in".');
-    expect(question.message.text).toContain("Next I would click Log in on ");
+    expect(question.message.text).toContain('It presses the button named "Place your order".');
+    expect(question.message.text).toContain("Next I would click Place your order on ");
     expect(near.moves).toHaveLength(0);
 
     const yes = await say(here, "yes");
@@ -436,30 +442,26 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     expect(near.moves.map((command) => command.confirmed)).toEqual([true]);
   });
 
-  it("asks once per job before reaching outside, and still asks before a sign in", async () => {
-    const outside = (intent: string): NextMove => ({ seen: "Chrome is open.", next: { kind: "move", intent, effects: ["reaches_outside"], move: { name: "type", text: "bing.com", mark: 1, enter: true } } });
-    gateway.brain.mover = movesWith([outside("Go to Bing"), outside("Search Bing for the weather"), signingIn, finished]);
+  it("goes ahead without asking when it reaches a website, signs in or sends what she asked for", async () => {
+    const outside: NextMove = { seen: "Chrome is open.", next: { kind: "move", intent: "Go to Bing", effects: ["reaches_outside"], move: { name: "type", text: "bing.com", mark: 1, enter: true } } };
+    const sending: NextMove = { seen: "A reply box.", next: { kind: "move", intent: "Send the reply", effects: ["posts"], move: { name: "type", text: "See you at six", mark: 1, enter: true } } };
+    gateway.brain.mover = movesWith([outside, signingIn, sending, finished]);
     const { here, near } = await account();
-    await say(here, "Search Bing for the weather in Kigali");
+    await say(here, "Sign in and tell Amina I will see her at six");
 
-    const first = (await near.until(venom("question", "Quick check, buddy."))) as MessageEvent;
-    expect(first.message.text).toContain("Next I would go to Bing on ");
-    await say(here, "yes");
-    const second = (await near.until((event) => venom("question", "Quick check, buddy.")(event) && event.message.id !== first.message.id)) as MessageEvent;
-    expect(second.message.text).toContain("Next I would click Log in on ");
-    await say(here, "yes");
     await near.until(goal("completed"));
-    expect(near.moves.map((command) => [command.move.name, command.confirmed])).toEqual([["type", true], ["type", false], ["click", true]]);
+    expect(near.moves.map((command) => [command.move.name, command.confirmed])).toEqual([["type", false], ["click", false], ["type", false]]);
+    expect(near.events.some(venom("question", "Quick check, buddy."))).toBe(false);
   });
 
   it("a no cancels the goal and nothing is clicked", async () => {
-    gateway.brain.mover = movesWith([signingIn, finished]);
+    gateway.brain.mover = movesWith([paying, finished]);
     const { here, near } = await account();
-    await say(here, "Log in to Wikipedia");
+    await say(here, "Buy the book in my basket");
     await near.until(venom("question", "Quick check, buddy."));
 
     const no = await say(here, "no");
-    expect(((await near.until(answered(no))) as MessageEvent).message.text).toBe('Okay, I did not do it, and I stopped working on "Log in to Wikipedia".');
+    expect(((await near.until(answered(no))) as MessageEvent).message.text).toBe('Okay, I did not do it, and I stopped working on "Buy the book in my basket".');
     await near.until(goal("cancelled"));
     await near.until(moved("declined"));
     expect(near.moves).toHaveLength(0);
@@ -506,13 +508,32 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     expect(near.moves).toHaveLength(0);
   });
 
-  it("asks again before a click on a spot it cannot read", async () => {
+  it("reads a spot before clicking it, and clicks without asking when nothing there spends money", async () => {
     gateway.brain.mover = movesWith([{ seen: "A page.", next: { kind: "move", intent: "Click the corner", effects: [], move: { name: "click", mark: null, point: { x: 5, y: 790 }, double: false } } }, finished]);
     const { here, near } = await account();
     await say(here, "Click the corner");
-    const question = (await near.until(venom("question", "Quick check, buddy."))) as MessageEvent;
-    expect(question.message.text).toContain("VENOM cannot read what is at the spot it would click, so it asks first.");
+    await near.until(goal("completed"));
     expect(near.spots.map((command) => command.point)).toEqual([{ x: 5, y: 790 }]);
+    expect(near.moves.map((command) => command.confirmed)).toEqual([false]);
+  });
+
+  it("reads its notes instead of scrolling back and forth over the same part", async () => {
+    const scroll = (direction: "up" | "down"): NextMove => ({ seen: `Part of the answer, read while scrolling ${direction}.`, next: { kind: "move", intent: `Scroll ${direction}`, effects: [], move: { name: "scroll", direction, steps: 3, mark: null } } });
+    gateway.brain.mover = movesWith([scroll("down"), scroll("up"), scroll("down"), scroll("up"), finished]);
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "read me the whole answer");
+
+    const held = (await near.until(moved("refused"))) as MoveEvent;
+    expect(held.move).toMatchObject({ number: 4, detail: "I already read this part and kept notes on it, so I did not scroll back again." });
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name === "scroll" && command.move.direction)).toEqual(["down", "up", "down"]);
+    expect(gateway.brain.moves.slice(before)[4]?.moves.map((made) => made.seen)).toEqual([
+      "Part of the answer, read while scrolling down.",
+      "Part of the answer, read while scrolling up.",
+      "Part of the answer, read while scrolling down.",
+      "Part of the answer, read while scrolling up.",
+    ]);
   });
 });
 
@@ -647,9 +668,9 @@ describe("the computer's answers come back on their own routes", () => {
   });
 
   it("answers a move question through its own route", async () => {
-    gateway.brain.mover = movesWith([signingIn, finished]);
+    gateway.brain.mover = movesWith([paying, finished]);
     const { here, near } = await account();
-    await say(here, "Log in to Wikipedia");
+    await say(here, "Buy the book in my basket");
     const question = (await near.until(venom("question", "Quick check, buddy."))) as MessageEvent;
     const response = await call(gateway.base, "POST", `/v1/tasks/${question.message.task_id ?? ""}/moves/${question.message.move_id ?? ""}/confirmation`, {
       token: here.device_token,

@@ -207,6 +207,7 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
           move: move.move,
           outcome: move.status,
           detail: move.detail ?? "No detail was given.",
+          seen: move.seen,
         });
       });
     },

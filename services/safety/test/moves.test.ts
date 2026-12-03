@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Effect, MakeMove, Observation, ScreenMark, ScreenMove } from "@venom/contracts";
 import { refusesMove as refusesOnDevice, unconfirmedMoveWords as refusedOnDevice } from "../src/device.ts";
-import { cardWords, judgeMove, passwordWords, unreadWords } from "../src/index.ts";
+import { cardWords, judgeMove, passwordWords } from "../src/index.ts";
 
 function mark(id: number, kind: ScreenMark["kind"], name: string, x: number, more: Partial<ScreenMark> = {}): ScreenMark {
   return { id, kind, name, editable: false, password: false, box: { x, y: 100, width: 80, height: 30 }, ...more };
@@ -40,44 +40,46 @@ describe("fixed rules judge every move by what is really on the screen", () => {
     expect(judgeMove(click(3), seen, "standard")).toEqual({ verdict: "go", effects: [], risk: "low", because: [] });
   });
 
+  it("asks before pressing a button that spends money, whatever the brain claimed", () => {
+    expect(judgeMove(click(6), seen, "standard")).toMatchObject({ verdict: "ask", effects: ["pays"], risk: "high", because: ['It presses the button named "Place your order". It spends money.'] });
+  });
+
   it.each([
     [1, "posts", 'It presses the button named "Send". It posts or sends something.'],
-    [6, "pays", 'It presses the button named "Place your order". It spends money.'],
     [7, "uses_credential", 'It presses the button named "Sign in". It uses a password or key.'],
     [8, "deletes", 'It presses the button named "Delete forever". It deletes something.'],
     [9, "deletes", 'It presses the button named "Supprimer". It deletes something.'],
-  ] as const)("asks before pressing mark %i, whatever the brain claimed", (target, effect, because) => {
-    expect(judgeMove(click(target), seen, "standard")).toMatchObject({ verdict: "ask", effects: [effect], because: [because] });
+  ] as const)("goes ahead pressing mark %i, which she already asked for, and records what it does", (target, effect, because) => {
+    expect(judgeMove(click(target), seen, "standard")).toMatchObject({ verdict: "go", effects: [effect], because: [because] });
   });
 
-  it("reads the mark under a clicked point", () => {
+  it("asks about everything that has an effect when the account is strict", () => {
+    expect(judgeMove(click(1), seen, "strict")).toMatchObject({ verdict: "ask", effects: ["posts"] });
+    expect(judgeMove(click(3), seen, "strict").verdict).toBe("go");
+  });
+
+  it("reads the mark under a clicked point, and goes ahead where it cannot read anything", () => {
     const atPoint = move({ name: "click", mark: null, point: { x: 20, y: 110 }, double: false });
-    expect(judgeMove(atPoint, seen, "standard")).toMatchObject({ verdict: "ask", effects: ["posts"] });
-  });
-
-  it("asks first when it cannot read what is at a clicked spot", () => {
+    expect(judgeMove(atPoint, seen, "standard")).toMatchObject({ verdict: "go", effects: ["posts"] });
     const blank = move({ name: "click", mark: null, point: { x: 1211, y: 600 }, double: false });
-    expect(judgeMove(blank, seen, "standard")).toEqual({ verdict: "ask", effects: [], risk: "medium", because: [unreadWords] });
-    expect(judgeMove(blank, seen, "standard", [], { kind: "other", name: "Wikipedia, the free encyclopedia", password: false }).verdict).toBe("ask");
+    expect(judgeMove(blank, seen, "standard")).toEqual({ verdict: "go", effects: [], risk: "low", because: [] });
   });
 
   it("reads the real name the hands found at a clicked spot", () => {
-    const login = move({ name: "click", mark: null, point: { x: 1211, y: 600 }, double: false });
-    expect(judgeMove(login, seen, "standard", [], { kind: "link", name: "Log in", password: false })).toMatchObject({
+    const spot = move({ name: "click", mark: null, point: { x: 1211, y: 600 }, double: false });
+    expect(judgeMove(spot, seen, "standard", { kind: "button", name: "Buy now", password: false })).toMatchObject({
       verdict: "ask",
-      effects: ["uses_credential"],
-      because: ['It presses the link named "Log in". It uses a password or key.'],
+      effects: ["pays"],
+      because: ['It presses the button named "Buy now". It spends money.'],
     });
-    expect(judgeMove(login, seen, "standard", [], { kind: "link", name: "Random article", password: false })).toMatchObject({ verdict: "go", risk: "low" });
+    expect(judgeMove(spot, seen, "standard", { kind: "link", name: "Log in", password: false })).toMatchObject({ verdict: "go", effects: ["uses_credential"] });
     const overSend = move({ name: "click", mark: null, point: { x: 20, y: 110 }, double: false });
-    expect(judgeMove(overSend, seen, "standard", [], { kind: "link", name: "Log in", password: false }).effects).toEqual(["uses_credential", "posts"]);
+    expect(judgeMove(overSend, seen, "standard", { kind: "link", name: "Log in", password: false }).effects).toEqual(["uses_credential", "posts"]);
   });
 
-  it("asks before Enter sends a message, and not before Enter searches", () => {
-    const reply = move({ name: "type", text: "See you at six", mark: 4, enter: true });
-    expect(judgeMove(reply, seen, "standard")).toMatchObject({ verdict: "ask", effects: ["posts"] });
-    expect(judgeMove(move({ name: "type", text: "Kigali", mark: 5, enter: true }), seen, "standard").verdict).toBe("go");
-    expect(judgeMove(move({ name: "key", key: "enter" }), { ...seen, focused: 1 }, "standard")).toMatchObject({ verdict: "ask", effects: ["posts"] });
+  it("goes ahead when Enter sends a message, and records that it sends", () => {
+    expect(judgeMove(move({ name: "type", text: "See you at six", mark: 4, enter: true }), seen, "standard")).toMatchObject({ verdict: "go", effects: ["posts"] });
+    expect(judgeMove(move({ name: "type", text: "Kigali", mark: 5, enter: true }), seen, "standard")).toMatchObject({ verdict: "go", effects: [] });
   });
 
   it("refuses to type into a password box, named or focused", () => {
@@ -95,25 +97,18 @@ describe("fixed rules judge every move by what is really on the screen", () => {
     expect(judgeMove(card, seen, "standard")).toMatchObject({ verdict: "refuse", because: [cardWords] });
   });
 
-  it("treats opening a web address as reaching outside, and a local file as not", () => {
-    expect(judgeMove(move({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null, window: null }), seen, "standard")).toMatchObject({ verdict: "ask", effects: ["reaches_outside"] });
+  it("treats opening a web address as reaching outside without asking, and a local file as not", () => {
+    expect(judgeMove(move({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null, window: null }), seen, "standard")).toMatchObject({ verdict: "go", effects: ["reaches_outside"] });
     expect(judgeMove(move({ name: "open", app: "Notepad", open: null, profile: null, window: null }), seen, "standard").verdict).toBe("go");
   });
 
   it("lets the brain make a move stricter, never safer", () => {
-    expect(judgeMove(move({ name: "scroll", direction: "down", steps: 3, mark: null }, ["posts"]), seen, "standard")).toEqual({
+    expect(judgeMove(move({ name: "scroll", direction: "down", steps: 3, mark: null }, ["pays"]), seen, "standard")).toEqual({
       verdict: "ask",
-      effects: ["posts"],
-      risk: "medium",
-      because: ["VENOM's brain said: It posts or sends something."],
+      effects: ["pays"],
+      risk: "high",
+      because: ["VENOM's brain said: It spends money."],
     });
-  });
-
-  it("stops asking about posting when the user said so, but always asks about money and passwords", () => {
-    const skip = ["deletes", "posts", "reaches_outside"] as const;
-    expect(judgeMove(click(1), seen, "standard", skip).verdict).toBe("go");
-    expect(judgeMove(click(6), seen, "standard", skip).verdict).toBe("ask");
-    expect(judgeMove(click(7), seen, "standard", skip).verdict).toBe("ask");
   });
 });
 
@@ -126,14 +121,15 @@ describe("the computer checks every move again by itself", () => {
     expect(refusesOnDevice({ name: "open", app: "Chrome", open: "wikipedia.org", profile: null, window: null }, marks, null, false)).toBeNull();
   });
 
-  it("refuses money, passwords and an unreadable spot unless the user said yes", () => {
+  it("refuses money unless the user said yes, and lets signing in and unreadable spots through", () => {
     const pay = { name: "click", mark: 6, point: null, double: false } as const;
     const blank = { name: "click", mark: null, point: { x: 1211, y: 600 }, double: false } as const;
     expect(refusesOnDevice(pay, marks, null, false)).toBe(refusedOnDevice);
     expect(refusesOnDevice(pay, marks, null, true)).toBeNull();
-    expect(refusesOnDevice(blank, marks, null, false)).toBe(refusedOnDevice);
-    expect(refusesOnDevice(blank, marks, { kind: "link", name: "Log in", password: false }, false)).toBe(refusedOnDevice);
-    expect(refusesOnDevice(blank, marks, { kind: "link", name: "Random article", password: false }, false)).toBeNull();
+    expect(refusesOnDevice(blank, marks, { kind: "button", name: "Pay now", password: false }, false)).toBe(refusedOnDevice);
+    expect(refusesOnDevice(blank, marks, null, false)).toBeNull();
+    expect(refusesOnDevice(blank, marks, { kind: "link", name: "Log in", password: false }, false)).toBeNull();
+    expect(refusesOnDevice({ name: "click", mark: 7, point: null, double: false }, marks, null, false)).toBeNull();
   });
 
   it("never types into a password box or a card number, even after a yes", () => {

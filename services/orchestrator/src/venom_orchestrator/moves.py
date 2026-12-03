@@ -170,7 +170,8 @@ def said(text: str) -> ConversationEntry:
 
 
 def past(number: int, move: PastMove) -> str:
-    return f"{number}. {move.intent} ({described(move.move)}): {move.outcome}. {flat(move.detail)}"
+    done = f"{number}. {move.intent} ({described(move.move)}): {move.outcome}. {flat(move.detail)}"
+    return done if move.seen is None else f"{done}\n   Your notes from the look before it: {flat(move.seen)}"
 
 
 def described(move: ScreenMove) -> str:
