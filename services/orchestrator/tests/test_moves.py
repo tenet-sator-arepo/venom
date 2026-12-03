@@ -45,6 +45,7 @@ def asked(
     moves: list[PastMove] | None = None,
     guidance: list[str] | None = None,
     earlier: dict[str, str] | None = None,
+    unfinished: list[dict[str, str | None]] | None = None,
     howto: FollowHowTo | None = None,
     checklist: list[dict[str, str]] | None = None,
     calm: bool = True,
@@ -57,6 +58,7 @@ def asked(
             "engine": engine,
             "goal": "Write hello in Notepad",
             "earlier": earlier,
+            "unfinished": unfinished or [],
             "moves": moves or [],
             "guidance": guidance or [],
             "memories": [],
@@ -207,6 +209,24 @@ def test_tells_the_model_what_the_user_asked_just_before() -> None:
 
     assert texts[0] == "What the user asked just before this:\npress 7 on the calculator\nHow it ended: Done. The display shows 7."
     assert texts[1] == "The user's goal:\nWrite hello in Notepad"
+
+
+def test_tells_the_model_which_recent_jobs_did_not_finish() -> None:
+    earlier = {"goal": "okay now you can finish the task of the ai models", "result": "The user stopped it."}
+    unfinished: list[dict[str, str | None]] = [
+        {**earlier, "title": "Run the tests"},
+        {"goal": "find the trending AI models on OpenRouter", "result": "It did not work.", "title": "Trending AI model"},
+        {"goal": "check my credits", "result": "It was cancelled.", "title": None},
+    ]
+    texts = [entry.text for entry in briefing(asked(earlier=earlier, unfinished=unfinished))]
+
+    assert texts[0] == (
+        "The user's recent jobs that did not finish, newest first:\n"
+        '- "Trending AI model": find the trending AI models on OpenRouter (how it ended: It did not work.)\n'
+        "- check my credits (how it ended: It was cancelled.)"
+    )
+    assert texts[1].startswith("What the user asked just before this:\nokay now you can finish")
+    assert texts[2] == "The user's goal:\nWrite hello in Notepad"
 
 
 def test_says_when_it_is_the_first_look() -> None:

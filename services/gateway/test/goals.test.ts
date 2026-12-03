@@ -400,7 +400,21 @@ describe("step by step: a short follow-up hears what was asked just before", () 
     await say(here, "now press plus, 3 and equals");
     await near.until((event) => event.type === "task" && event.task.status === "completed" && event.task.request_text === "now press plus, 3 and equals");
     const asked = gateway.brain.moves.slice(before);
-    expect(asked[0]?.earlier).toEqual({ goal: "press 7 on the calculator", result: "Done. Your shopping list is in Notepad." });
+    expect(asked[0]?.earlier).toEqual({ goal: "press 7 on the calculator", result: "Done. Your shopping list is in Notepad.", title: null });
+  });
+
+  it("tells the brain the jobs of the last day that did not finish, so a loose follow-up can pick one up", async () => {
+    gateway.brain.mover = movesWith([{ seen: "No AI rankings anywhere.", title: "Trending AI model", next: { kind: "cannot", reason: "The rankings page would not load." } }]);
+    const { here, near } = await account();
+    await say(here, "find the trending AI models on OpenRouter");
+    await near.until(goal("failed"));
+    gateway.brain.mover = movesWith([finished]);
+    const before = gateway.brain.moves.length;
+    await say(here, "okay now you can finish the task of the ai models");
+    await near.until((event) => event.type === "task" && event.task.status === "completed" && event.task.request_text.startsWith("okay now"));
+    expect(gateway.brain.moves.slice(before)[0]?.unfinished).toEqual([
+      { goal: "find the trending AI models on OpenRouter", result: "The rankings page would not load.", title: "Trending AI model" },
+    ]);
   });
 });
 
@@ -462,6 +476,33 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     const no = await say(here, "no");
     expect(((await near.until(answered(no))) as MessageEvent).message.text).toBe('Okay, I stopped working on "Sign in to my bank" there.');
     await near.until(goal("cancelled"));
+    expect(near.moves).toHaveLength(0);
+  });
+
+  it("keeps its hands off VS Code without asking her, tells the brain why, and carries on in the right app", async () => {
+    const inCode: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "venom - Visual Studio Code", app: "code" }) };
+    const intoCode: NextMove = { seen: "VS Code is in front.", next: { kind: "move", intent: "Type into the Claude chat box", effects: [], move: { name: "type", text: "run the tests", mark: 1, enter: true } } };
+    gateway.brain.mover = movesWith([intoCode, opening, finished]);
+    const { here, near } = await account(inCode);
+    const before = gateway.brain.moves.length;
+    await say(here, "okay now you can finish the task of the ai models");
+
+    const kept = (await near.until(moved("refused"))) as MoveEvent;
+    expect(kept.move).toMatchObject({ number: 1, detail: "I keep my hands off VS Code unless you ask for it by name, so I did not touch it." });
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["open"]);
+    expect(near.events.some(venom("question", "Quick check, buddy."))).toBe(false);
+    expect(gateway.brain.moves.slice(before)[1]?.moves[0]).toMatchObject({ outcome: "refused", detail: "I keep my hands off VS Code unless you ask for it by name, so I did not touch it." });
+  });
+
+  it("stops kindly when the brain keeps reaching into a guarded app", async () => {
+    const inTerminal: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "Windows PowerShell", app: "WindowsTerminal" }) };
+    gateway.brain.mover = movesWith([typing, typing, typing, finished]);
+    const { here, near } = await account(inTerminal);
+    await say(here, "write my shopping list");
+
+    const ended = (await near.until(goal("failed"))) as TaskEvent;
+    expect(ended.task.result).toBe('That did not work. I keep my hands off the terminal unless you ask for it by name, so I did not touch it. I stopped working on "write my shopping list" after 0 moves.');
     expect(near.moves).toHaveLength(0);
   });
 

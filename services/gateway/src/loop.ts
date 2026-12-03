@@ -32,7 +32,7 @@ import type { DeviceRef, ReplayStep } from "@venom/db";
 import type { Identity } from "@venom/identity";
 import { addUsage, nothingUsed, type Memory } from "@venom/memory";
 import { PowerError, type Availability, type Power } from "@venom/power";
-import { judgeMove, type CommandSigner } from "@venom/safety";
+import { handsOff, judgeMove, type CommandSigner } from "@venom/safety";
 import type { Goals, Tasks } from "@venom/tasks";
 import type { FastifyBaseLogger } from "fastify";
 import { v7 as uuidv7 } from "uuid";
@@ -136,6 +136,7 @@ interface Driving {
 interface Turn {
   task: Task;
   readonly earlier: EarlierGoal | null;
+  readonly unfinished: readonly EarlierGoal[];
   readonly target: Device;
   readonly memories: readonly MemoryContext[];
   readonly howto: FollowHowTo | null;
@@ -328,15 +329,17 @@ export class GoalLoop {
 
   async #drive(driving: Driving, task: Task, target: Device, requestId: string): Promise<void> {
     const { memory } = this.#options;
-    const [recalled, earlier, howto, replay] = await Promise.all([
+    const [recalled, earlier, unfinished, howto, replay] = await Promise.all([
       memory.recall(task.account_id, task.request_text, requestId).catch(() => ({ memories: [], usage: nothingUsed })),
       this.#options.goals.earlier(task.account_id, task.id).catch(() => null),
+      this.#options.goals.unfinished(task.account_id, task.id).catch(() => []),
       this.#options.followed(task.account_id, task.id).catch(() => null),
       task.moves === 0 ? this.#options.replay(task.account_id, task.id).catch(() => []) : Promise.resolve([]),
     ]);
     const turn: Turn = {
       task,
       earlier,
+      unfinished,
       target,
       memories: recalled.memories.slice(0, 40),
       howto,
@@ -408,6 +411,7 @@ export class GoalLoop {
           engine,
           goal: turn.task.request_text,
           earlier: turn.earlier,
+          unfinished: turn.unfinished,
           moves: await goals.history(driving.accountId, driving.taskId),
           guidance: driving.guidance,
           memories: turn.memories,
@@ -478,6 +482,10 @@ export class GoalLoop {
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
+    const kept = handsOff(choice.move, observation, [driving.goal, ...driving.guidance]);
+    if (kept !== null) {
+      return this.#keptOff(driving, turn, observation, picture, seen, choice, kept);
+    }
     const point = choice.move.name === "click" ? choice.move.point : null;
     const spot = point === null ? null : await this.#spot(driving, turn, point);
     const { confirmation_strictness, skip_asking } = await tasks.settings(driving.accountId);
@@ -530,6 +538,26 @@ export class GoalLoop {
     turn.failures = outcome === "done" ? 0 : turn.failures + 1;
     if (turn.failures >= this.#limits.failuresInARow) {
       await this.#end(driving, turn, "failed", goalFailedWords(finished.task, `${this.#limits.failuresInARow} moves in a row did not work.`));
+      return false;
+    }
+    return true;
+  }
+
+  async #keptOff(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove, words: string): Promise<boolean> {
+    const proposed = await this.#options.goals.propose(
+      driving.accountId,
+      driving.taskId,
+      { intent: choice.intent, seen, move: choice.move, effects: [], verdict: "refuse", detail: words, target: targetOf(choice.move, observation) },
+      uuidv7(),
+    );
+    if (proposed === null) {
+      return false;
+    }
+    this.#publish(turn, proposed.task, proposed.move, picture);
+    turn.replay = [];
+    turn.failures += 1;
+    if (turn.failures >= this.#limits.failuresInARow) {
+      await this.#end(driving, turn, "failed", goalFailedWords(proposed.task, words));
       return false;
     }
     return true;

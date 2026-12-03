@@ -9,7 +9,7 @@ import pytest
 
 from venom_contracts.models import NextMove, PlanDraft
 from venom_reasoning.errors import ReasoningError
-from venom_reasoning.openrouter_provider import ATTRIBUTION, ListedModel, OpenRouterProvider, create_client, listed_models, portable
+from venom_reasoning.openrouter_provider import ATTRIBUTION, ListedModel, OpenRouterProvider, create_client, listed_models, portable, uncosted
 from venom_reasoning.provider import Completion, ModelCall, ProviderEvent, TextChunk, Thinking, Turn
 
 pytestmark = pytest.mark.anyio
@@ -221,11 +221,21 @@ async def test_an_error_in_the_middle_of_a_stream_is_not_hidden() -> None:
     assert raised.value.reason == "unavailable"
 
 
-async def test_an_answer_without_a_cost_is_refused() -> None:
+async def test_an_answer_without_a_cost_counts_as_free(caplog: pytest.LogCaptureFixture) -> None:
+    uncosted.discard(MODEL)
+    unpriced = {"prompt_tokens": 1840, "completion_tokens": 96, "total_tokens": 1936}
+    handler = streamed(chunk({"role": "assistant", "content": "Hi"}, finish="stop"), chunk(usage=unpriced))
+    first = await collect(provider(handler, []), call())
+    second = await collect(provider(handler, []), call())
+    assert first[-1] == second[-1] == Completion(text="Hi", model=MODEL, stop_reason="stop", input_tokens=1840, output_tokens=96, cost_micro_usd=0)
+    assert [record.getMessage() for record in caplog.records] == [f"{MODEL} does not say what its answers cost, so they count as free"]
+
+
+async def test_an_answer_without_any_usage_counts_as_free() -> None:
     handler = streamed(chunk({"role": "assistant", "content": "Hi"}, finish="stop"))
-    with pytest.raises(ReasoningError) as raised:
-        await collect(provider(handler, []), call())
-    assert raised.value.reason == "invalid_output"
+    final = (await collect(provider(handler, []), call()))[-1]
+    assert isinstance(final, Completion)
+    assert (final.input_tokens, final.output_tokens, final.cost_micro_usd) == (0, 0, 0)
 
 
 @pytest.mark.parametrize(

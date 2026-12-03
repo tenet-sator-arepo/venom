@@ -133,12 +133,42 @@ describe("a goal is reached one counted move at a time", () => {
     expect(await goals.earlier(here.account_id, first.id)).toBeNull();
     await goals.end(here.account_id, first.id, "completed", "Done. The display shows 7.", uuidv7());
     const second = await goals.begin(here, here.id, "now press plus, 3 and equals", uuidv7());
-    expect(await goals.earlier(here.account_id, second.id)).toEqual({ goal: "press 7 on the calculator", result: "Done. The display shows 7." });
+    expect(await goals.earlier(here.account_id, second.id)).toEqual({ goal: "press 7 on the calculator", result: "Done. The display shows 7.", title: null });
     const stranger = await device();
     expect(await goals.earlier(stranger.account_id, second.id)).toBeNull();
     await owner`update tasks set updated_at = clock_timestamp() - interval '16 minutes' where id = ${first.id}`;
     expect(await goals.earlier(here.account_id, second.id)).toBeNull();
     await goals.end(here.account_id, second.id, "cancelled", "Cleaned up after the test.", uuidv7());
+  });
+
+  it("lists the jobs of the last day that did not finish, newest first, with their titles", async () => {
+    const here = await device();
+    const ended: [string, "completed" | "failed" | "cancelled", string | null][] = [
+      ["find the trending AI models", "failed", "Trending AI model"],
+      ["open my inbox", "completed", "Gmail inbox"],
+      ["check my credits", "cancelled", null],
+      ["read the news", "failed", "News"],
+      ["play some music", "failed", "Music"],
+    ];
+    const started = [];
+    for (const [goal, status, title] of ended) {
+      const task = await goals.begin(here, here.id, goal, uuidv7());
+      if (title !== null) {
+        await goals.track(here.account_id, task.id, [], title);
+      }
+      await goals.end(here.account_id, task.id, status, `It ended as ${status}.`, uuidv7());
+      started.push(task);
+    }
+    const now = await goals.begin(here, here.id, "finish the task of the ai models", uuidv7());
+    expect(await goals.unfinished(here.account_id, now.id)).toEqual([
+      { goal: "play some music", result: "It ended as failed.", title: "Music" },
+      { goal: "read the news", result: "It ended as failed.", title: "News" },
+      { goal: "check my credits", result: "It ended as cancelled.", title: null },
+    ]);
+    await owner`update tasks set updated_at = clock_timestamp() - interval '25 hours' where id = any(${started.slice(2).map((task) => task.id)})`;
+    expect(await goals.unfinished(here.account_id, now.id)).toEqual([{ goal: "find the trending AI models", result: "It ended as failed.", title: "Trending AI model" }]);
+    expect(await goals.unfinished((await device()).account_id, now.id)).toEqual([]);
+    await goals.end(here.account_id, now.id, "cancelled", "Cleaned up after the test.", uuidv7());
   });
 
   it("fails open goals and their moves when VENOM restarts", async () => {

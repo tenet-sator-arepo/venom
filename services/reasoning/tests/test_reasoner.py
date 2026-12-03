@@ -108,6 +108,51 @@ async def test_falls_back_when_the_first_model_is_unavailable() -> None:
     assert final.text == "Still here."
 
 
+async def test_skips_a_model_that_failed_twice_for_ten_minutes() -> None:
+    now = [0.0]
+    down: list[Step] = [ReasoningError("unavailable", "down")]
+    provider = ScriptedProvider({"primary": [down, down, answer("Back.", "primary")], "fallback": [answer(f"Here {number}.", "fallback") for number in range(4)]})
+    reasoner = Reasoner(provider, FAST, clock=lambda: now[0])
+
+    async def ask() -> list[str]:
+        start = len(provider.calls)
+        events = [event async for event in reasoner.reason(request("Hello"), PLANNERS)]
+        assert isinstance(events[-1], ReasoningDone)
+        return [call.model for call in provider.calls[start:]]
+
+    assert await ask() == ["primary", "fallback"]
+    assert await ask() == ["primary", "fallback"]
+    assert await ask() == ["fallback"]
+    now[0] = 599.0
+    assert await ask() == ["fallback"]
+    now[0] = 600.0
+    assert await ask() == ["primary"]
+
+
+async def test_a_resting_model_is_still_asked_when_no_other_model_is_left() -> None:
+    down: list[Step] = [ReasoningError("unavailable", "down")]
+    provider = ScriptedProvider({"quick": [down, down, answer("Still here.", "quick")]})
+    reasoner = Reasoner(provider, FAST, clock=lambda: 0.0)
+    for _ in range(2):
+        assert isinstance([event async for event in reasoner.reason(request("Hello"), ["quick"])][-1], ReasoningFailed)
+    final = [event async for event in reasoner.reason(request("Hello"), ["quick"])][-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert final.text == "Still here."
+
+
+async def test_a_refused_request_does_not_count_against_the_model() -> None:
+    refused: list[Step] = [ReasoningError("refused", "out of credit")]
+    provider = ScriptedProvider({"primary": [refused, refused, answer("Paid again.", "primary")], "fallback": []})
+    reasoner = Reasoner(provider, FAST, clock=lambda: 0.0)
+    for _ in range(2):
+        [event async for event in reasoner.reason(request("Hello"), PLANNERS)]
+    final = [event async for event in reasoner.reason(request("Hello"), PLANNERS)][-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert [call.model for call in provider.calls] == ["primary", "primary", "primary"]
+
+
 async def test_never_falls_back_after_text_was_shown() -> None:
     stalls: list[Step] = [*answer("Half an answer", "primary")[:-1], Pause(5.0)]
     provider = ScriptedProvider({"primary": [stalls], "fallback": [answer("Other answer.", "fallback")]})

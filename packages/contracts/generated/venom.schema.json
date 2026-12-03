@@ -1814,6 +1814,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 600
+        },
+        "title": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3574,6 +3587,14 @@
               "type": "null"
             }
           ]
+        },
+        "unfinished": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EarlierGoal"
+          }
         },
         "moves": {
           "maxItems": 40,

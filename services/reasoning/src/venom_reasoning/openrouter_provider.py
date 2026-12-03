@@ -1,3 +1,4 @@
+import logging
 import re
 import ssl
 from collections.abc import AsyncGenerator, Mapping
@@ -19,12 +20,16 @@ from pydantic import BaseModel
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.provider import Completion, ModelCall, ProviderEvent, TextChunk, Thinking, Turn
 
+log = logging.getLogger("venom.reasoning")
+
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 RESPOND_TOOL = "respond"
 FENCED = re.compile(r"(?:```(?:json)?\s*)?(?P<body>\{.*\})(?:\s*```)?", re.DOTALL)
 ATTRIBUTION = {"HTTP-Referer": "https://github.com/opera-rota/venom", "X-Title": "VENOM"}
 DEFINITIONS = "#/$defs/"
 DROPPED = frozenset({"discriminator", "$defs"})
+
+uncosted: set[str] = set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +87,7 @@ class OpenRouterProvider:
                         yield TextChunk(text)
                     elif extra(choice.delta).get("reasoning"):
                         yield Thinking()
-        input_tokens, output_tokens, cost = measured(usage)
+        input_tokens, output_tokens, cost = measured(usage, model)
         yield Completion(
             text="".join(parts),
             model=model,
@@ -110,7 +115,7 @@ class OpenRouterProvider:
             tool_choice=choice,
             parallel_tool_calls=False,
         )
-        input_tokens, output_tokens, cost = measured(response.usage)
+        input_tokens, output_tokens, cost = measured(response.usage, response.model or call.model)
         for option in response.choices:
             if (text := answered(option.message)) is not None:
                 return Completion(
@@ -206,11 +211,19 @@ def refuse_stream_error(chunk: ChatCompletionChunk) -> None:
         raise ReasoningError("unavailable", "The model stopped with an error while answering.")
 
 
-def measured(usage: CompletionUsage | None) -> tuple[int, int, int]:
-    cost = None if usage is None else extra(usage).get("cost")
-    if usage is None or not isinstance(cost, int | float) or cost < 0:
-        raise ReasoningError("invalid_output", "The model service did not report what the answer cost.")
-    return usage.prompt_tokens, usage.completion_tokens, round(cost * 1_000_000)
+def measured(usage: CompletionUsage | None, model: str) -> tuple[int, int, int]:
+    if usage is None:
+        return 0, 0, priced(None, model)
+    return usage.prompt_tokens, usage.completion_tokens, priced(extra(usage).get("cost"), model)
+
+
+def priced(cost: object, model: str) -> int:
+    if isinstance(cost, int | float) and cost >= 0:
+        return round(cost * 1_000_000)
+    if model not in uncosted:
+        uncosted.add(model)
+        log.warning("%s does not say what its answers cost, so they count as free", model)
+    return 0
 
 
 def translate(error: openai.APIError) -> ReasoningError:

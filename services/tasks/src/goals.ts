@@ -1,4 +1,4 @@
-import { ChecklistStep, EarlierGoal, GoalQuestion, PastMove, ScreenMove, screenLimits, TaskMove, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
+import { ChecklistStep, EarlierGoal, GoalQuestion, PastMove, ScreenMove, screenLimits, TaskMove, unfinishedLimit, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { Sql } from "postgres";
 import { refuseTasks } from "./errors.ts";
@@ -37,6 +37,7 @@ export interface Goals {
   list(accountId: string, taskId: string): Promise<TaskMove[] | null>;
   history(accountId: string, taskId: string): Promise<PastMove[]>;
   earlier(accountId: string, taskId: string): Promise<EarlierGoal | null>;
+  unfinished(accountId: string, taskId: string): Promise<EarlierGoal[]>;
   propose(accountId: string, taskId: string, proposal: Proposal, requestId: string): Promise<MoveChange | null>;
   answer(device: DeviceRef, taskId: string, moveId: string, decision: ConfirmDecision, requestId: string): Promise<MoveChange>;
   finish(accountId: string, moveId: string, outcome: MoveOutcome, detail: string, requestId: string): Promise<MoveChange | null>;
@@ -68,12 +69,25 @@ const titleLimit = 60;
 
 const earlierMinutes = 15;
 
+const unfinishedHours = 24;
+
 const endedWords: Record<string, string> = {
   completed: "It finished.",
   failed: "It did not work.",
   cancelled: "It was cancelled.",
   stopped: "The user stopped it.",
 };
+
+interface EndedRow {
+  readonly request_text: string;
+  readonly status: string;
+  readonly result: string | null;
+  readonly title: string | null;
+}
+
+function endedGoal(row: EndedRow): EarlierGoal {
+  return EarlierGoal.parse({ goal: row.request_text, result: clip(row.result ?? endedWords[row.status] ?? "It ended.", resultLimit), title: row.title });
+}
 
 function toMove(row: MoveRow): TaskMove {
   return TaskMove.parse({
@@ -198,18 +212,27 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
     },
 
     async earlier(accountId, taskId) {
-      const [row] = await sql<{ request_text: string; status: string; result: string | null }[]>`
-        select request_text, status, result from tasks
+      const [row] = await sql<EndedRow[]>`
+        select request_text, status, result, title from tasks
         where account_id = ${accountId} and kind = 'goal' and id <> ${taskId}
           and status in ('completed', 'failed', 'cancelled', 'stopped')
           and updated_at > clock_timestamp() - make_interval(mins => ${earlierMinutes})
         order by updated_at desc, id desc
         limit 1
       `;
-      if (row === undefined) {
-        return null;
-      }
-      return EarlierGoal.parse({ goal: row.request_text, result: clip(row.result ?? endedWords[row.status] ?? "It ended.", resultLimit) });
+      return row === undefined ? null : endedGoal(row);
+    },
+
+    async unfinished(accountId, taskId) {
+      const rows = await sql<EndedRow[]>`
+        select request_text, status, result, title from tasks
+        where account_id = ${accountId} and kind = 'goal' and id <> ${taskId}
+          and status in ('failed', 'cancelled', 'stopped')
+          and updated_at > clock_timestamp() - make_interval(hours => ${unfinishedHours})
+        order by updated_at desc, id desc
+        limit ${unfinishedLimit}
+      `;
+      return rows.map(endedGoal);
     },
 
     async propose(accountId, taskId, { intent, seen, move, effects, verdict, detail, target = null }, requestId) {

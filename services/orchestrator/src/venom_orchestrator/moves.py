@@ -8,6 +8,7 @@ from venom_contracts.engines import get_engine
 from venom_contracts.models import (
     ChecklistStep,
     ConversationEntry,
+    EarlierGoal,
     EngineId,
     FollowHowTo,
     MakeMove,
@@ -110,6 +111,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
     entries = [said(f"The user's goal:\n{asked.goal}")]
     if asked.earlier is not None:
         entries.insert(0, said(f"What the user asked just before this:\n{asked.earlier.goal}\nHow it ended: {flat(asked.earlier.result)}"))
+    if unfinished := [goal for goal in asked.unfinished if asked.earlier is None or goal.goal != asked.earlier.goal]:
+        entries.insert(0, said("\n".join(["The user's recent jobs that did not finish, newest first:", *(left(goal) for goal in unfinished)])))
     if asked.moves:
         for start, group in enumerate(batched(asked.moves, MOVES_PER_ENTRY)):
             heading = "Moves you made so far, oldest first:" if start == 0 else "More moves, continued:"
@@ -128,6 +131,11 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said("\n".join(["What the user said while you worked, oldest first. It stays true for the whole job; where it differs from the goal, the newest words win:", *lines])))
     entries.append(said(screen(asked.observation)))
     return entries
+
+
+def left(goal: EarlierGoal) -> str:
+    named = f"\"{goal.title}\": " if goal.title is not None else ""
+    return f"- {named}{goal.goal} (how it ended: {flat(goal.result)})"
 
 
 def checklist(steps: list[ChecklistStep]) -> str:

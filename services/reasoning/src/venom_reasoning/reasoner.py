@@ -1,7 +1,8 @@
 import asyncio
 import logging
 import re
-from collections.abc import AsyncGenerator, Mapping, Sequence
+import time
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ValidationError
@@ -35,6 +36,10 @@ STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": Plan
 
 SHAPE_TRIES = 2
 
+STRIKES = 2
+
+REST_SECONDS = 600.0
+
 INTENT_WORDS = re.compile(r"\b(question|task)s?\b", re.IGNORECASE)
 
 SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Calendar"}
@@ -48,9 +53,12 @@ class Limits:
 
 
 class Reasoner:
-    def __init__(self, provider: Provider, limits: Limits | None = None) -> None:
+    def __init__(self, provider: Provider, limits: Limits | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self._provider = provider
         self._limits = limits or Limits()
+        self._clock = clock
+        self._strikes: dict[str, int] = {}
+        self._resting: dict[str, float] = {}
 
     async def reason(self, request: ReasoningRequest, models: Sequence[str]) -> AsyncGenerator[ReasoningEvent]:
         prompt = get_prompt(request.role)
@@ -66,7 +74,7 @@ class Reasoner:
         last = ReasoningError("internal", "The model could not answer.")
 
         tries = SHAPE_TRIES if shape is not None else 1
-        for model in models:
+        for model in self._awake(models):
             call = ModelCall(
                 model=model,
                 system=instructions(prompt.text, request.memories, request.remembered, request.connectors),
@@ -86,12 +94,15 @@ class Reasoner:
                                 continue
                             case Completion():
                                 yield done(event, shape)
+                    self._strikes.pop(model, None)
                     return
                 except ReasoningError as error:
                     last = error
                 except Exception:
                     log.exception("reasoning failed unexpectedly", extra={"request_id": str(request.request_id), "model": model})
                     last = ReasoningError("internal", "Something unexpected went wrong while thinking.")
+                if last.retryable:
+                    self._strike(model)
                 again = last.reason == "invalid_output" and attempt < tries and not emitted
                 log.warning(
                     "%s failed: %s (%s)%s",
@@ -108,6 +119,20 @@ class Reasoner:
                     break
 
         yield failed(last)
+
+    def _awake(self, models: Sequence[str]) -> Sequence[str]:
+        now = self._clock()
+        awake = [model for model in models if self._resting.get(model, now) <= now]
+        return awake or models
+
+    def _strike(self, model: str) -> None:
+        strikes = self._strikes.get(model, 0) + 1
+        if strikes < STRIKES:
+            self._strikes[model] = strikes
+            return
+        self._strikes.pop(model, None)
+        self._resting[model] = self._clock() + REST_SECONDS
+        log.warning("%s failed %d times in a row, so VENOM skips it for %d minutes", model, STRIKES, int(REST_SECONDS // 60))
 
     async def _attempt(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
         stream = self._provider.stream(call)

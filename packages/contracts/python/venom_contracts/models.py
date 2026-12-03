@@ -191,6 +191,9 @@ class DiscardPlan(BaseModel):
 type DrillKind = Literal["wait", "sensitive", "progress"]
 
 
+type Title = Annotated[str, Field(max_length=60, min_length=1)]
+
+
 type Effect = Literal["deletes", "pays", "posts", "uses_credential", "reaches_outside"]
 
 
@@ -396,7 +399,7 @@ type Steps = Annotated[list[Step1], Field(max_length=6, min_length=1)]
 type On = Annotated[int, Field(ge=1, le=6)]
 
 
-type Title = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
+type Title1 = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
 
 
 type Focused = Annotated[int, Field(ge=1, le=60)]
@@ -1229,6 +1232,7 @@ class EarlierGoal(BaseModel):
     )
     goal: MessageText
     result: Annotated[str, Field(max_length=600, min_length=1)]
+    title: Title | None = None
 
 
 class EmbeddingFailure(BaseModel):
@@ -1968,7 +1972,7 @@ class NextMove(BaseModel):
     seen: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
     steps: Steps | None = None
     on: On | None = None
-    title: Title | None = None
+    title: Title1 | None = None
     next: MoveChoice
 
 
@@ -2124,7 +2128,7 @@ class Task(BaseModel):
         list[ChecklistStep], Field(max_length=6, validate_default=True)
     ] = []
     asking: GoalQuestion | None = None
-    title: Title | None = None
+    title: Title1 | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -2228,6 +2232,9 @@ class MoveRequest(BaseModel):
     engine: EngineId
     goal: MessageText
     earlier: EarlierGoal | None
+    unfinished: Annotated[
+        list[EarlierGoal], Field(max_length=3, validate_default=True)
+    ] = []
     moves: Annotated[list[PastMove], Field(max_length=40)]
     guidance: Annotated[list[MessageText], Field(max_length=10)]
     memories: Annotated[list[MemoryContext], Field(max_length=40)]

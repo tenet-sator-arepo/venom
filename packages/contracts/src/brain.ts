@@ -168,8 +168,11 @@ export const EarlierGoal = z
   .strictObject({
     goal: MessageText,
     result: z.string().min(1).max(600),
+    title: z.string().min(1).max(goalLimits.title).nullable().default(null),
   })
   .register(contracts, { id: "EarlierGoal" });
+
+export const unfinishedLimit = 3;
 
 export const MoveRequest = z
   .strictObject({
@@ -178,6 +181,7 @@ export const MoveRequest = z
     engine: EngineId,
     goal: MessageText,
     earlier: EarlierGoal.nullable(),
+    unfinished: z.array(EarlierGoal).max(unfinishedLimit).default([]),
     moves: z.array(PastMove).max(screenLimits.moves),
     guidance: z.array(MessageText).max(screenLimits.guidance),
     memories: z.array(MemoryContext).max(40),
