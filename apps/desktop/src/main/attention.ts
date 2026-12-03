@@ -7,6 +7,7 @@ export interface AttentionOptions {
   readonly graceMs?: number;
   readonly activeMs?: number;
   readonly handoffMs?: number;
+  readonly againMs?: number;
 }
 
 export class Attention {
@@ -18,15 +19,17 @@ export class Attention {
   readonly #graceMs: number;
   readonly #activeMs: number;
   readonly #handoffMs: number;
+  readonly #againMs: number;
   #ownAt = Number.NEGATIVE_INFINITY;
   #task: string | null = null;
   #lastCommand = 0;
   #quietUntil = 0;
   #moving = 0;
   #told = false;
+  #toldAt = Number.NEGATIVE_INFINITY;
   #timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor({ idleSeconds, ownFocused, interrupted, now = Date.now, everyMs = 400, graceMs = 1500, activeMs = 90_000, handoffMs = 5000 }: AttentionOptions) {
+  constructor({ idleSeconds, ownFocused, interrupted, now = Date.now, everyMs = 400, graceMs = 1500, activeMs = 90_000, handoffMs = 5000, againMs = 4000 }: AttentionOptions) {
     this.#idleSeconds = idleSeconds;
     this.#ownFocused = ownFocused;
     this.#interrupted = interrupted;
@@ -35,6 +38,7 @@ export class Attention {
     this.#graceMs = graceMs;
     this.#activeMs = activeMs;
     this.#handoffMs = handoffMs;
+    this.#againMs = againMs;
   }
 
   started(taskId: string, moving: boolean): void {
@@ -78,7 +82,7 @@ export class Attention {
   #check(): void {
     const now = this.#now();
     const task = this.#task;
-    if (task === null || now - this.#lastCommand > this.#activeMs) {
+    if (task === null || now - Math.max(this.#lastCommand, this.#toldAt) > this.#activeMs) {
       this.stop();
       return;
     }
@@ -86,11 +90,12 @@ export class Attention {
       this.#ownAt = now;
       return;
     }
-    if (this.#told || this.#moving > 0 || now < this.#quietUntil || now - this.#ownAt < this.#handoffMs) {
+    if ((this.#told && now - this.#toldAt < this.#againMs) || this.#moving > 0 || now < this.#quietUntil || now - this.#ownAt < this.#handoffMs) {
       return;
     }
     if (this.#idleSeconds() === 0) {
       this.#told = true;
+      this.#toldAt = now;
       this.#interrupted(task);
     }
   }

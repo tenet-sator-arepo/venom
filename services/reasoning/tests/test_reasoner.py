@@ -175,6 +175,16 @@ async def test_does_not_retry_a_refused_request() -> None:
     assert len(provider.calls) == 1
 
 
+async def test_asks_the_next_model_when_one_model_turns_the_request_down() -> None:
+    turned: list[Step] = [ReasoningError("refused", "The model service could not accept this request.", other_model=True)]
+    provider = ScriptedProvider({"primary": [turned], "fallback": [answer("Here you go.", "fallback")]})
+    final = (await run(provider, request("Hello")))[-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert final.text == "Here you go."
+    assert [call.model for call in provider.calls] == ["primary", "fallback"]
+
+
 async def test_gives_up_cleanly_when_every_model_fails() -> None:
     down: list[Step] = [ReasoningError("unavailable", "The model service could not be reached.")]
     provider = ScriptedProvider({"primary": [down], "fallback": [down]})

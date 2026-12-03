@@ -932,6 +932,22 @@ class StructuredOutput(BaseModel):
     contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo"]
 
 
+type Text = Annotated[str, Field(max_length=2000, min_length=1)]
+
+
+class SureMove(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
+    effects: Annotated[list[Effect], Field(max_length=5)]
+    name: Literal["click", "type", "key"]
+    mark: Mark | None = None
+    text: Text | None = None
+    key: ScreenKey | None = None
+    enter: bool = False
+
+
 class TakeScreenshotAction(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1687,15 +1703,6 @@ class StopSignal(BaseModel):
     account_id: UUID
     scope: StopScope
     issued_at: AwareDatetime
-
-
-class SureMove(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
-    effects: Annotated[list[Effect], Field(max_length=5)]
-    move: ScreenMove
 
 
 type TaskControl = Annotated[

@@ -152,13 +152,13 @@ async def test_sends_the_picture_with_the_last_words_of_the_user() -> None:
     ]
 
 
-def written(content: str | None) -> Handler:
+def written(content: str | None, finish: str = "stop") -> Handler:
     response = {
         "id": "gen-3",
         "object": "chat.completion",
         "created": 1,
         "model": "cohere/north-mini-code:free",
-        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
+        "choices": [{"index": 0, "finish_reason": finish, "message": {"role": "assistant", "content": content}}],
         "usage": {"prompt_tokens": 240, "completion_tokens": 8, "total_tokens": 248, "cost": 0},
     }
     return lambda _request: httpx2.Response(200, json=response)
@@ -178,6 +178,14 @@ async def test_refuses_an_empty_answer(content: str | None) -> None:
     with pytest.raises(ReasoningError) as raised:
         await collect(provider(written(content), []), call({"type": "object"}))
     assert raised.value.reason == "invalid_output"
+    assert "empty answer" in raised.value.detail
+
+
+async def test_says_when_the_model_ran_out_of_room_before_answering() -> None:
+    with pytest.raises(ReasoningError) as raised:
+        await collect(provider(written(None, "length"), []), call({"type": "object"}))
+    assert raised.value.reason == "invalid_output"
+    assert raised.value.detail == "The model ran out of room after 8 tokens, before it gave its answer."
 
 
 @pytest.mark.parametrize(
@@ -201,6 +209,20 @@ def test_sends_a_schema_without_references_for_models_to_follow() -> None:
     assert set(cast(dict[str, object], sent["properties"])) == {"seen", "steps", "on", "title", "next"}
     assert sent["required"] == ["seen", "next"]
     assert '"enter"' in text and '"ctrl+l"' in text
+
+
+def nesting(value: object) -> int:
+    if isinstance(value, dict):
+        return 1 + max((nesting(item) for item in cast(dict[str, object], value).values()), default=0)
+    if isinstance(value, list):
+        return 1 + max((nesting(item) for item in cast(list[object], value)), default=0)
+    return 0
+
+
+def test_keeps_the_move_schema_as_flat_as_every_model_accepts() -> None:
+    sent = portable(NextMove.model_json_schema())
+    assert nesting(sent) <= 15
+    assert len(json.dumps(sent)) < 7000
 
 
 def test_sends_a_schema_every_provider_reads() -> None:
@@ -239,22 +261,31 @@ async def test_an_answer_without_any_usage_counts_as_free() -> None:
 
 
 @pytest.mark.parametrize(
-    ("status", "reason", "words"),
+    ("status", "reason", "words", "other_model"),
     [
-        (401, "refused", "OpenRouter key"),
-        (402, "refused", "run out of credit"),
-        (404, "unavailable", "not available"),
-        (429, "rate_limited", "busy"),
-        (503, "unavailable", "having a problem"),
-        (400, "refused", "could not accept"),
+        (401, "refused", "OpenRouter key", False),
+        (402, "refused", "run out of credit", False),
+        (404, "unavailable", "not available", False),
+        (429, "rate_limited", "busy", False),
+        (503, "unavailable", "having a problem", False),
+        (400, "refused", "could not accept", True),
+        (422, "refused", "could not accept", True),
     ],
 )
-async def test_translates_service_errors(status: int, reason: str, words: str) -> None:
+async def test_translates_service_errors(status: int, reason: str, words: str, other_model: bool) -> None:
     handler: Handler = lambda _request: httpx2.Response(status, json={"error": {"code": status, "message": "no"}})
     with pytest.raises(ReasoningError) as raised:
         await collect(provider(handler, []), call())
     assert raised.value.reason == reason
     assert words in raised.value.detail
+    assert raised.value.other_model is other_model
+
+
+async def test_logs_why_a_model_turned_the_request_down(caplog: pytest.LogCaptureFixture) -> None:
+    handler: Handler = lambda _request: httpx2.Response(400, json={"error": {"code": 400, "message": "Schema nesting is too deep for this model."}})
+    with pytest.raises(ReasoningError):
+        await collect(provider(handler, []), call())
+    assert any(record.getMessage().startswith(f"{MODEL} turned the request down (400): ") and "Schema nesting is too deep" in record.getMessage() for record in caplog.records)
 
 
 async def test_translates_a_connection_failure() -> None:

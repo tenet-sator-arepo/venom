@@ -197,9 +197,24 @@ export const SureMove = z
   .strictObject({
     intent: said(screenLimits.intent),
     effects: z.array(Effect).max(5),
-    move: ScreenMove,
+    name: z.enum(["click", "type", "key"]),
+    mark: markNumber.nullable().default(null),
+    text: z.string().min(1).max(screenLimits.typedText).nullable().default(null),
+    key: ScreenKey.nullable().default(null),
+    enter: z.boolean().default(false),
   })
   .register(contracts, { id: "SureMove" });
+
+export function sureScreenMove(sure: SureMove): ScreenMove | null {
+  switch (sure.name) {
+    case "click":
+      return sure.mark === null ? null : { name: "click", mark: sure.mark, point: null, double: false };
+    case "type":
+      return sure.text === null ? null : { name: "type", text: sure.text, mark: sure.mark, enter: sure.enter };
+    case "key":
+      return sure.key === null ? null : { name: "key", key: sure.key };
+  }
+}
 
 export const MakeMove = z
   .strictObject({

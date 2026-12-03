@@ -61,6 +61,8 @@ class OpenRouterProvider:
             else:
                 yield await self._structured(call, call.schema)
         except openai.APIError as error:
+            if isinstance(error, openai.APIStatusError) and error.status_code < 500:
+                log.warning("%s turned the request down (%d): %s", call.model, error.status_code, error.message)
             raise translate(error) from error
 
     async def _text(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
@@ -126,6 +128,8 @@ class OpenRouterProvider:
                     output_tokens=output_tokens,
                     cost_micro_usd=cost,
                 )
+        if any(option.finish_reason == "length" for option in response.choices):
+            raise ReasoningError("invalid_output", f"The model ran out of room after {output_tokens} tokens, before it gave its answer.")
         raise ReasoningError("invalid_output", "The model gave an empty answer instead of the required shape.")
 
 
@@ -243,6 +247,6 @@ def translate(error: openai.APIError) -> ReasoningError:
         case openai.APIStatusError(status_code=status) if status >= 500:
             return ReasoningError("unavailable", "The model service is having a problem right now.")
         case openai.APIStatusError():
-            return ReasoningError("refused", "The model service could not accept this request.")
+            return ReasoningError("refused", "The model service could not accept this request.", other_model=True)
         case _:
             return ReasoningError("unavailable", "The model stopped with an error while answering.")

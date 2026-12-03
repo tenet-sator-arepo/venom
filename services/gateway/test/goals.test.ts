@@ -339,7 +339,7 @@ describe("gentle when she takes the mouse or keyboard", () => {
     expect(await interrupt(here, started.task.id)).toBe(204);
 
     const asked = (await near.until(venom("report", "Ooh, you go first, buddy."))) as MessageEvent;
-    expect(asked.message.text).toBe("Ooh, you go first, buddy. I will wait. Press Continue when you are done, or Leave it if you want me to stop here.");
+    expect(asked.message.text).toBe("Ooh, you go first, buddy. I will wait, and once you leave the mouse and keyboard alone for a few seconds I will carry on by myself. Say leave it if you want me to stop here.");
     expect(asked.message.task_id).toBe(started.task.id);
     expect(asked.message.move_id).toBeNull();
     await near.until(goal("awaiting_confirmation"));
@@ -350,6 +350,40 @@ describe("gentle when she takes the mouse or keyboard", () => {
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
   });
+
+  it("carries on by itself once she leaves the mouse and keyboard alone, and keeps waiting while she still uses them", async () => {
+    const calm = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { retryMs: 10, quietMs: 600 } });
+    calm.brain.script = handToLoop;
+    calm.brain.mover = movesWith([waiting, typing, finished]);
+    accounts += 1;
+    const here = await signUpOverHttp(calm.base, environment.mailer, `goals-${accounts}@venom.test`, "goals secret word");
+    await call(calm.base, "PUT", "/v1/devices/current/capabilities", {
+      token: here.device_token,
+      body: { device_id: here.device.id, capabilities: { ...here.device.capabilities, screen_control: true } },
+    });
+    const near = await actingDevice(calm.base, here, { screen: notepad, speed: 20 });
+    const touch = async (taskId: string) => (await call(calm.base, "POST", `/v1/tasks/${taskId}/interrupted`, { token: here.device_token })).status;
+    try {
+      await call(calm.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Write a shopping list in Notepad" } });
+      const started = (await near.until(goal("running"))) as TaskEvent;
+      await near.until(() => near.moves.length === 1);
+      expect(await touch(started.task.id)).toBe(204);
+      await near.until(venom("report", "Ooh, you go first, buddy."));
+      const asked = Date.now();
+      for (let touches = 0; touches < 4; touches += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        expect(await touch(started.task.id)).toBe(204);
+      }
+      expect(near.moves).toHaveLength(1);
+      await near.until(venom("report", "You are done, so I am carrying on."));
+      expect(Date.now() - asked).toBeGreaterThanOrEqual(1500);
+      await near.until(goal("completed"));
+      expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
+    } finally {
+      near.close();
+      await calm.stop();
+    }
+  }, drillMs);
 
   it("stops kindly after Leave it, and nothing more is done", async () => {
     gateway.brain.mover = movesWith([waiting, typing, finished]);
@@ -435,8 +469,8 @@ describe("sure moves: one thought, several moves, each checked on the screen", (
       effects: [],
       move: { name: "click", mark: 1, point: null, double: false },
       then: [
-        { intent: "Type the shopping list", effects: [], move: { name: "type", text: "Milk, bread, eggs", mark: 1, enter: false } },
-        { intent: "Select the whole list", effects: [], move: { name: "key", key: "ctrl+a" } },
+        { intent: "Type the shopping list", effects: [], name: "type", text: "Milk, bread, eggs", mark: 1 },
+        { intent: "Select the whole list", effects: [], name: "key", key: "ctrl+a" },
       ],
     },
   };

@@ -46,6 +46,22 @@ describe("noticing her hand on the mouse or keyboard while VENOM works", () => {
     state.attention.stop();
   });
 
+  it("keeps telling the cloud now and then while she is still using the computer, and stays awake for it", () => {
+    const state = desk();
+    state.attention.started("job", false);
+    vi.advanceTimersByTime(2000);
+    state.idle = 0;
+    vi.advanceTimersByTime(200);
+    expect(state.told).toEqual(["job"]);
+    vi.advanceTimersByTime(4000);
+    expect(state.told).toEqual(["job", "job"]);
+    vi.advanceTimersByTime(12_000);
+    expect(state.told.length).toBeGreaterThanOrEqual(5);
+    state.idle = 30;
+    vi.advanceTimersByTime(20_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("does not mistake VENOM's own clicks and typing for her hand", () => {
     const state = desk();
     state.attention.started("job", false);

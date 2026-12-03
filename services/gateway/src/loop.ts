@@ -1,6 +1,7 @@
 import {
   MoveRequest,
   screenLimits,
+  sureScreenMove,
   type CommandBody,
   type CommandOutcome,
   type CommandReport,
@@ -20,6 +21,7 @@ import {
   type PastMove,
   type PowerStatus,
   type ScreenMove,
+  type SureMove,
   type ScreenPoint,
   type ScreenSpot,
   type SpotReport,
@@ -69,6 +71,7 @@ import {
   timeUpWords,
   unlockedWords,
   youFirstWords,
+  youDoneWords,
 } from "./words.ts";
 
 export interface LoopLimits {
@@ -78,6 +81,7 @@ export interface LoopLimits {
   readonly retryMs: number;
   readonly graceMs: number;
   readonly recheckMs: number;
+  readonly quietMs: number;
 }
 
 export interface LoopOptions {
@@ -130,6 +134,7 @@ interface Driving {
   readonly abort: AbortController;
   readonly guidance: string[];
   listening: boolean;
+  quiet: boolean;
   interrupted: boolean;
   heard: Heard | null;
   wake: (() => void) | null;
@@ -169,6 +174,7 @@ const defaults: LoopLimits = {
   retryMs: 3000,
   graceMs: 15_000,
   recheckMs: 5000,
+  quietMs: 8000,
 };
 
 const thinkingHiccups: ReadonlySet<string> = new Set(["unavailable", "timeout", "rate_limited"]);
@@ -198,6 +204,18 @@ export function moveMs(move: ScreenMove): number {
     case "scroll":
       return 30_000;
   }
+}
+
+export function sureSteps(then: readonly SureMove[], observation: Observation): ReplayStep[] {
+  const steps: ReplayStep[] = [];
+  for (const sure of then) {
+    const move = sureScreenMove(sure);
+    if (move === null) {
+      break;
+    }
+    steps.push({ number: steps.length + 1, said: sure.intent, note: null, move, effects: sure.effects, target: targetOf(move, observation) });
+  }
+  return steps;
 }
 
 export function scrollsBack(move: ScreenMove, past: readonly PastMove[]): boolean {
@@ -264,7 +282,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, abort: new AbortController(), guidance: [], listening: false, interrupted: false, heard: null, wake: null, woken: false };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, abort: new AbortController(), guidance: [], listening: false, quiet: false, interrupted: false, heard: null, wake: null, woken: false };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -291,7 +309,7 @@ export class GoalLoop {
     if (driving === undefined || driving.targetId !== deviceId) {
       return false;
     }
-    if (!driving.listening) {
+    if (!driving.listening || driving.quiet) {
       driving.interrupted = true;
     }
     return true;
@@ -511,7 +529,7 @@ export class GoalLoop {
         return this.#listen(driving, turn, next.question, next.choices ?? []);
       case "move": {
         const carried = await this.#move(driving, turn, observation, picture, seen, next);
-        turn.sure = carried && turn.failures === 0 ? next.then.map((then, index) => ({ number: index + 1, said: then.intent, note: null, move: then.move, effects: then.effects, target: targetOf(then.move, observation) })) : [];
+        turn.sure = carried && turn.failures === 0 ? sureSteps(next.then, observation) : [];
         turn.sureOf = turn.sure.length;
         return carried;
       }
@@ -639,9 +657,15 @@ export class GoalLoop {
     }
   }
 
-  #youFirst(driving: Driving, turn: Turn): Promise<boolean> {
+  async #youFirst(driving: Driving, turn: Turn): Promise<boolean> {
     driving.interrupted = false;
-    return this.#listen(driving, turn, youFirstWords);
+    driving.quiet = true;
+    try {
+      return await this.#listen(driving, turn, youFirstWords);
+    } finally {
+      driving.quiet = false;
+      driving.interrupted = false;
+    }
   }
 
   async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
@@ -678,18 +702,29 @@ export class GoalLoop {
     driving.heard = null;
     driving.listening = true;
     await this.#tell(held, "report", question.question, null);
+    let alone = false;
     try {
-      while (driving.heard === null) {
+      while (driving.heard === null && !alone) {
         if (!(await this.#open(driving, turn))) {
           return false;
         }
-        if (!(await this.#pause(driving, turn.deadline - Date.now()))) {
+        const left = turn.deadline - Date.now();
+        driving.interrupted = false;
+        const woken = await this.#pause(driving, driving.quiet ? Math.min(left, this.#limits.quietMs) : left);
+        if (woken) {
+          continue;
+        }
+        if (Date.now() >= turn.deadline) {
           await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)));
           return false;
         }
+        alone = driving.quiet && !driving.interrupted;
       }
     } finally {
       driving.listening = false;
+    }
+    if (driving.heard === null) {
+      return this.#carryOn(driving, turn, youDoneWords);
     }
     const { word, text } = driving.heard;
     driving.heard = null;
@@ -698,12 +733,22 @@ export class GoalLoop {
       return false;
     }
     this.#guide(driving, text);
+    return this.#carryOn(driving, turn, null);
+  }
+
+  async #carryOn(driving: Driving, turn: Turn, words: string | null): Promise<boolean> {
+    const { goals } = this.#options;
     await goals.ask(driving.accountId, driving.taskId, null);
     const resumed = await goals.carryOn(driving.accountId, driving.taskId, uuidv7());
-    if (resumed !== null) {
-      this.#options.publishTask(driving.accountId, uuidv7(), resumed);
+    if (resumed === null) {
+      return false;
     }
-    return resumed !== null;
+    turn.task = resumed;
+    this.#options.publishTask(driving.accountId, uuidv7(), resumed);
+    if (words !== null) {
+      await this.#tell(resumed, "report", words, null);
+    }
+    return true;
   }
 
   async #reconnect(driving: Driving, turn: Turn): Promise<boolean> {

@@ -151,7 +151,9 @@ export function stillLockedWords(task: Task, device: string): string {
   return `${device} stayed locked, so I stopped ${quoted(task.request_text)} after ${moves(task.moves)}. Unlock it and say carry on, and I will pick it up from the screen.`;
 }
 
-export const youFirstWords = "Ooh, you go first, buddy. I will wait. Press Continue when you are done, or Leave it if you want me to stop here.";
+export const youFirstWords = "Ooh, you go first, buddy. I will wait, and once you leave the mouse and keyboard alone for a few seconds I will carry on by myself. Say leave it if you want me to stop here.";
+
+export const youDoneWords = "You are done, so I am carrying on.";
 
 export const lostThinkingWords = "Ooh, I cannot reach my thinking right now, buddy; the network may have dropped. I am holding the job and will keep trying by myself.";
 

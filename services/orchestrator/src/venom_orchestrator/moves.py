@@ -39,7 +39,7 @@ from venom_reasoning.reasoner import Reasoner
 
 log = logging.getLogger("venom.moves")
 
-MOVE_TOKENS = 1200
+MOVE_TOKENS = 4000
 MOVES_PER_ENTRY = 20
 TRAIL_TEXT = 40
 CLICKED_NAME = re.compile(r"mark \d+ '([^']*)'")

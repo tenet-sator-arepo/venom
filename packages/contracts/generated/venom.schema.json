@@ -6466,14 +6466,60 @@
             "$ref": "#/$defs/Effect"
           }
         },
-        "move": {
-          "$ref": "#/$defs/ScreenMove"
+        "name": {
+          "type": "string",
+          "enum": [
+            "click",
+            "type",
+            "key"
+          ]
+        },
+        "mark": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enter": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
         "intent",
         "effects",
-        "move"
+        "name"
       ],
       "additionalProperties": false
     },
