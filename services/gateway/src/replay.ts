@@ -73,5 +73,5 @@ export function knownMove(step: ReplayStep, seen: Observation): MakeMove | null 
     return null;
   }
   const move = replayed(step, seen);
-  return move === null ? null : { kind: "move", intent: step.said, effects: [...step.effects], move };
+  return move === null ? null : { kind: "move", intent: step.said, effects: [...step.effects], move, then: [] };
 }

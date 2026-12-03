@@ -532,6 +532,9 @@
       "$ref": "#/$defs/StructuredOutput"
     },
     {
+      "$ref": "#/$defs/SureMove"
+    },
+    {
       "$ref": "#/$defs/TakeScreenshotAction"
     },
     {
@@ -3048,6 +3051,14 @@
         },
         "move": {
           "$ref": "#/$defs/ScreenMove"
+        },
+        "then": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SureMove"
+          }
         }
       },
       "required": [
@@ -6436,6 +6447,33 @@
       "required": [
         "kind",
         "contract"
+      ],
+      "additionalProperties": false
+    },
+    "SureMove": {
+      "type": "object",
+      "properties": {
+        "intent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "effects": {
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Effect"
+          }
+        },
+        "move": {
+          "$ref": "#/$defs/ScreenMove"
+        }
+      },
+      "required": [
+        "intent",
+        "effects",
+        "move"
       ],
       "additionalProperties": false
     },

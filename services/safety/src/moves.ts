@@ -103,7 +103,7 @@ function clicked(point: ScreenPoint, seen: Seen, spot: Spot | null): Named[] {
 }
 
 export function judgeMove(
-  choice: MakeMove,
+  choice: Pick<MakeMove, "effects" | "move">,
   seen: Seen,
   strictness: ConfirmationStrictness,
   spot: Spot | null = null,
@@ -158,7 +158,7 @@ export function judgeMove(
 }
 
 export function refusesMove(move: ScreenMove, seen: Seen, spot: Spot | null, confirmed: boolean): string | null {
-  const judgement = judgeMove({ kind: "move", intent: "Checked again on this computer", effects: [], move }, seen, "standard", spot);
+  const judgement = judgeMove({ effects: [], move }, seen, "standard", spot);
   if (judgement.verdict === "refuse") {
     return judgement.because[0] ?? unconfirmedMoveWords;
   }

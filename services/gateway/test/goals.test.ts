@@ -425,6 +425,49 @@ describe("step by step: a short follow-up hears what was asked just before", () 
   });
 });
 
+describe("sure moves: one thought, several moves, each checked on the screen", () => {
+  const clickThenType: NextMove = {
+    seen: "Notepad is open and empty.",
+    title: "Shopping list",
+    next: {
+      kind: "move",
+      intent: "Click the text editor",
+      effects: [],
+      move: { name: "click", mark: 1, point: null, double: false },
+      then: [
+        { intent: "Type the shopping list", effects: [], move: { name: "type", text: "Milk, bread, eggs", mark: 1, enter: false } },
+        { intent: "Select the whole list", effects: [], move: { name: "key", key: "ctrl+a" } },
+      ],
+    },
+  };
+
+  it("makes the sure moves without asking the model again, and says Done once with the job's name", async () => {
+    gateway.brain.mover = movesWith([clickThenType, { seen: "The list is typed.", next: { kind: "done", answer: "Done — Your shopping list is in Notepad." } }]);
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list");
+
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect(near.moves.map((command) => command.move.name)).toEqual(["click", "type", "key"]);
+    expect(gateway.brain.moves.length - before).toBe(2);
+    expect(ended.task.result).toBe("Done. Your shopping list is in Notepad.");
+    const done = (await near.until(venom("report", "Done."))) as MessageEvent;
+    expect(done.message.text).toBe('Done. Your shopping list is in Notepad. (3 moves on "Shopping list".)');
+  });
+
+  it("asks the model again as soon as the screen no longer shows what a sure move needs", async () => {
+    const changing: Screen = { look: (count) => (count <= 1 ? notepad.look(count) : Observation.parse({ ...notepad.look(count), marks: marks.filter((mark) => mark.id !== 1).map((mark, index) => ({ ...mark, id: index + 1 })), focused: null })) };
+    gateway.brain.mover = movesWith([clickThenType, finished]);
+    const { here, near } = await account(changing);
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["click"]);
+    expect(gateway.brain.moves.length - before).toBe(2);
+  });
+});
+
 describe("resuming: a loose continue picks the unfinished job up where it stopped", () => {
   it("carries the old goal, title, checklist, moves, notes and her answers into the resumed job, and asks nothing again", async () => {
     gateway.brain.mover = movesWith([

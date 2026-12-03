@@ -62,6 +62,7 @@ import {
   refusedMoveWords,
   rereadWords,
   replaySeenWords,
+  sureSeenWords,
   stepByStepWords,
   stillLockedWords,
   stopHereWords,
@@ -145,6 +146,8 @@ interface Turn {
   readonly howto: FollowHowTo | null;
   replay: readonly ReplayStep[];
   replayed: number;
+  sure: ReplayStep[];
+  sureOf: number;
   readonly deadline: number;
   spent: TokenUsage;
   budget: number;
@@ -370,6 +373,8 @@ export class GoalLoop {
       howto,
       replay,
       replayed: 0,
+      sure: [],
+      sureOf: 0,
       deadline: Date.now() + this.#limits.totalMs,
       spent: recalled.usage,
       budget: this.#limits.moves,
@@ -430,6 +435,14 @@ export class GoalLoop {
       const carried = await this.#move(driving, turn, observation, picture, replaySeenWords(turn.replayed, turn.replay.length), known);
       if (turn.failures > 0) {
         turn.replay = [];
+      }
+      return carried;
+    }
+    const sure = this.#sure(turn, observation);
+    if (sure !== null) {
+      const carried = await this.#move(driving, turn, observation, picture, sureSeenWords(turn.sureOf - turn.sure.length, turn.sureOf), sure);
+      if (turn.failures > 0) {
+        turn.sure = [];
       }
       return carried;
     }
@@ -496,9 +509,22 @@ export class GoalLoop {
         return false;
       case "ask":
         return this.#listen(driving, turn, next.question, next.choices ?? []);
-      case "move":
-        return this.#move(driving, turn, observation, picture, seen, next);
+      case "move": {
+        const carried = await this.#move(driving, turn, observation, picture, seen, next);
+        turn.sure = carried && turn.failures === 0 ? next.then.map((then, index) => ({ number: index + 1, said: then.intent, note: null, move: then.move, effects: then.effects, target: targetOf(then.move, observation) })) : [];
+        turn.sureOf = turn.sure.length;
+        return carried;
+      }
     }
+  }
+
+  #sure(turn: Turn, observation: Observation): MakeMove | null {
+    const step = turn.sure.shift();
+    const known = step === undefined ? null : knownMove(step, observation);
+    if (known === null) {
+      turn.sure = [];
+    }
+    return known;
   }
 
   #known(driving: Driving, turn: Turn, observation: Observation): MakeMove | null {

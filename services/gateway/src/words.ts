@@ -104,12 +104,23 @@ export function refusedMoveWords(detail: string): string {
   return `${sentence(detail)} Say no if you want me to stop here.`;
 }
 
+const saidDone = /^\s*(?:done\b[\s.,:;!–—-]*)+/i;
+
+function jobName(task: Task): string {
+  return task.title ?? task.request_text;
+}
+
 export function doneAnswer(task: Task, answer: string): string {
-  return clause(answer).split(" ").filter((word) => word.length > 0).length >= 3 ? sentence(answer) : `I finished ${quoted(task.request_text)}.`;
+  const told = answer.replace(saidDone, "");
+  return clause(told).split(" ").filter((word) => word.length > 0).length >= 3 ? sentence(told) : `I finished ${quoted(jobName(task))}.`;
 }
 
 export function goalDoneWords(task: Task, answer: string): string {
-  return `Done. ${doneAnswer(task, answer)} (${moves(task.moves)} on ${quoted(task.request_text)}.)`;
+  return `Done. ${doneAnswer(task, answer)} (${moves(task.moves)} on ${quoted(jobName(task))}.)`;
+}
+
+export function sureSeenWords(number: number, of: number): string {
+  return `Sure move ${number} of ${of}, checked on the screen first.`;
 }
 
 export function goalPowerWords(task: Task, detail: string): string {

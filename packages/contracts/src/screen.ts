@@ -191,12 +191,23 @@ export const PastMove = z
   })
   .register(contracts, { id: "PastMove" });
 
+export const sureLimit = 3;
+
+export const SureMove = z
+  .strictObject({
+    intent: said(screenLimits.intent),
+    effects: z.array(Effect).max(5),
+    move: ScreenMove,
+  })
+  .register(contracts, { id: "SureMove" });
+
 export const MakeMove = z
   .strictObject({
     kind: z.literal("move"),
     intent: said(screenLimits.intent),
     effects: z.array(Effect).max(5),
     move: ScreenMove,
+    then: z.array(SureMove).max(sureLimit).default([]),
   })
   .register(contracts, { id: "MakeMove" });
 
@@ -279,6 +290,7 @@ export type TaskMove = z.infer<typeof TaskMove>;
 export type TaskMoves = z.infer<typeof TaskMoves>;
 export type Thumbnail = z.infer<typeof Thumbnail>;
 export type PastMove = z.infer<typeof PastMove>;
+export type SureMove = z.infer<typeof SureMove>;
 export type MakeMove = z.infer<typeof MakeMove>;
 export type AskUser = z.infer<typeof AskUser>;
 export type GoalDone = z.infer<typeof GoalDone>;
