@@ -10,6 +10,9 @@
       "$ref": "#/$defs/AccountSettings"
     },
     {
+      "$ref": "#/$defs/AddPower"
+    },
+    {
       "$ref": "#/$defs/AnswerEvent"
     },
     {
@@ -302,6 +305,12 @@
     },
     {
       "$ref": "#/$defs/PowerEvent"
+    },
+    {
+      "$ref": "#/$defs/PowerHistory"
+    },
+    {
+      "$ref": "#/$defs/PowerSpend"
     },
     {
       "$ref": "#/$defs/PowerStatus"
@@ -681,6 +690,20 @@
       "discriminator": {
         "propertyName": "name"
       }
+    },
+    "AddPower": {
+      "type": "object",
+      "properties": {
+        "units": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "units"
+      ],
+      "additionalProperties": false
     },
     "AnswerEvent": {
       "type": "object",
@@ -1940,6 +1963,9 @@
         "class": {
           "$ref": "#/$defs/EngineClass"
         },
+        "level": {
+          "$ref": "#/$defs/EngineLevel"
+        },
         "tagline": {
           "type": "string",
           "minLength": 1,
@@ -1958,6 +1984,7 @@
         "id",
         "name",
         "class",
+        "level",
         "tagline",
         "proficiency",
         "typical_power"
@@ -1990,6 +2017,14 @@
         "nova",
         "titan",
         "oracle"
+      ]
+    },
+    "EngineLevel": {
+      "type": "string",
+      "enum": [
+        "simple",
+        "everyday",
+        "advanced"
       ]
     },
     "EngineList": {
@@ -2025,6 +2060,9 @@
         "class": {
           "$ref": "#/$defs/EngineClass"
         },
+        "level": {
+          "$ref": "#/$defs/EngineLevel"
+        },
         "tagline": {
           "type": "string",
           "minLength": 1,
@@ -2051,6 +2089,7 @@
         "id",
         "name",
         "class",
+        "level",
         "tagline",
         "proficiency",
         "typical_power",
@@ -4147,6 +4186,88 @@
       ],
       "additionalProperties": false
     },
+    "PowerHistory": {
+      "type": "object",
+      "properties": {
+        "spent_today": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "spent_week": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "items": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PowerSpend"
+          }
+        }
+      },
+      "required": [
+        "spent_today",
+        "spent_week",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "PowerSpend": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PowerSpendKind"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "engine": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "units": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "engine",
+        "answers",
+        "units",
+        "at"
+      ],
+      "additionalProperties": false
+    },
+    "PowerSpendKind": {
+      "type": "string",
+      "enum": [
+        "job",
+        "chat",
+        "grant"
+      ]
+    },
     "PowerStatus": {
       "type": "object",
       "properties": {
@@ -4182,6 +4303,24 @@
         },
         "answers_left_exact": {
           "type": "boolean"
+        },
+        "per_job": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "jobs_left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "spent_today": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "owner": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -4192,7 +4331,11 @@
         "free_used_today",
         "free_resets_at",
         "answers_left",
-        "answers_left_exact"
+        "answers_left_exact",
+        "per_job",
+        "jobs_left",
+        "spent_today",
+        "owner"
       ],
       "additionalProperties": false
     },

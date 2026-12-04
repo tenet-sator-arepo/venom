@@ -1,4 +1,4 @@
-import { LaterList, Observation, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { LaterList, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
@@ -178,6 +178,16 @@ describe("Done always ends in a real sentence", () => {
 });
 
 describe("thinking power is checked kindly before VENOM says On it", () => {
+  it("records what each move of a job used under that job, so What I spent can show it", async () => {
+    gateway.brain.mover = movesWith([finished]);
+    const { here, near } = await account();
+    await say(here, "Write hello in Notepad");
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+
+    const history = PowerHistory.parse(await (await call(gateway.base, "GET", "/v1/power/history", { token: here.device_token })).json());
+    expect(history.items.find((item) => item.kind === "job")).toMatchObject({ title: ended.task.title ?? ended.task.request_text, engine: "dove", units: 0 });
+    expect(history.items.find((item) => item.kind === "job")?.answers).toBeGreaterThan(0);
+  });
   it("explains the used up free answers and starts nothing", async () => {
     const tight = await startGateway(environment, { commandGraceMs: 2000, freeDailyAnswers: 1, loopLimits: { retryMs: 10 } });
     tight.brain.script = handToLoop;

@@ -34,6 +34,18 @@ beforeEach(async () => {
   email = account.email;
 });
 
+async function job(title: string): Promise<string> {
+  const [task] = await owner<{ id: string }[]>`
+    insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status, title)
+    values (${device.account_id}, ${device.id}, ${device.id}, ${title}, 'goal', 'completed', ${title})
+    returning id
+  `;
+  if (task === undefined) {
+    throw new Error("The test job was not saved.");
+  }
+  return task.id;
+}
+
 async function refusal(work: Promise<unknown>): Promise<PowerError> {
   const error = await work.then(
     () => null,
@@ -130,6 +142,48 @@ describe("power", () => {
   it("refuses grants that are not positive or for an unknown email", async () => {
     await expect(power.grant({ email, units: 0, note: "Nothing" })).rejects.toThrow(RangeError);
     expect((await refusal(power.grant({ email: "nobody@venom.test", units: 10, note: "Lost" }))).code).toBe("not_found");
+  });
+
+  it("estimates jobs left from what recent jobs really cost, and counts what was spent today", async () => {
+    await power.grant({ email, units: 10_000, note: "Test grant" });
+    await power.choose(device, uuidv7(), "turbo", everyEngine);
+    expect(await power.status(device.account_id)).toMatchObject({ per_job: 56, jobs_left: 178, spent_today: 0, owner: false });
+
+    const taskId = await job("PostgreSQL download");
+    for (let answer = 0; answer < 4; answer += 1) {
+      await power.charge({ device, requestId: uuidv7(), engine: "turbo", model: "anthropic/claude-haiku-5.5", usage: usage(2_500), taskId });
+    }
+    expect(await power.status(device.account_id)).toMatchObject({ balance: 9_900, per_job: 100, jobs_left: 99, spent_today: 100 });
+  });
+
+  it("lists jobs, chat and added power newest first, with what each spent", async () => {
+    await power.grant({ email, units: 5_000, note: "Welcome" });
+    await power.choose(device, uuidv7(), "turbo", everyEngine);
+    const taskId = await job("OpenRouter credits");
+    await power.charge({ device, requestId: uuidv7(), engine: "turbo", model: "anthropic/claude-haiku-5.5", usage: usage(700), taskId });
+    await power.charge({ device, requestId: uuidv7(), engine: "turbo", model: "anthropic/claude-haiku-5.5", usage: usage(700), taskId });
+    await power.charge({ device, requestId: uuidv7(), engine: "turbo", model: "anthropic/claude-haiku-5.5", usage: usage(300) });
+
+    const history = await power.history(device.account_id);
+    expect(history).toMatchObject({ spent_today: 17, spent_week: 17 });
+    expect(history.items.map(({ kind, title, engine, answers, units }) => ({ kind, title, engine, answers, units }))).toEqual([
+      { kind: "chat", title: "Chat", engine: "turbo", answers: 1, units: -3 },
+      { kind: "job", title: "OpenRouter credits", engine: "turbo", answers: 2, units: -14 },
+      { kind: "grant", title: "Welcome", engine: null, answers: 0, units: 5_000 },
+    ]);
+  });
+
+  it("lets only the owner add power, for free, and records it", async () => {
+    const refused = await refusal(power.add(device, uuidv7(), 50_000));
+    expect(refused.code).toBe("forbidden");
+    expect((await power.status(device.account_id)).balance).toBe(0);
+
+    await power.name(email);
+    const status = await power.add(device, uuidv7(), 50_000);
+    expect(status).toMatchObject({ balance: 50_000, owner: true });
+    expect((await power.history(device.account_id)).items[0]).toMatchObject({ kind: "grant", title: "Added by the owner", units: 50_000 });
+    const rows = await owner<{ action: string }[]>`select action from audit_log where account_id = ${device.account_id} order by id`;
+    expect(rows.map((row) => row.action)).toEqual(["power.added"]);
   });
 
   it("keeps the ledger append-only, even for the database owner", async () => {

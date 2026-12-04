@@ -1,4 +1,4 @@
-import { ChooseEngine } from "@venom/contracts";
+import { AddPower, ChooseEngine } from "@venom/contracts";
 import type { FastifyInstance } from "fastify";
 import { requireSignedIn } from "../auth.ts";
 import type { GatewayContext } from "../context.ts";
@@ -6,6 +6,18 @@ import type { GatewayContext } from "../context.ts";
 export function powerRoutes(app: FastifyInstance, { power, availableEngines, broadcastPower }: GatewayContext): void {
   app.get("/v1/power", async (request) => {
     return power.status(requireSignedIn(request).account_id);
+  });
+
+  app.get("/v1/power/history", async (request) => {
+    return power.history(requireSignedIn(request).account_id);
+  });
+
+  app.post("/v1/power/add", async (request) => {
+    const device = requireSignedIn(request);
+    const { units } = AddPower.parse(request.body);
+    const status = await power.add(device, request.id, units);
+    broadcastPower(device.account_id, request.id, status);
+    return status;
   });
 
   app.get("/v1/engines", async (request) => {

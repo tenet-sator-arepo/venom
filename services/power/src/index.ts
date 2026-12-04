@@ -2,6 +2,7 @@ export { PowerError, refusePower } from "./errors.ts";
 export {
   createPower,
   defaultFreeDailyAnswers,
+  ownerNote,
   spec,
   unitsFor,
   type Availability,

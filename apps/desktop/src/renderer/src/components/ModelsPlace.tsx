@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
-import type { Engine, EngineClass, PowerStatus, Proficiency } from "@venom/contracts";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { typicalAnswersPerJob, type Engine, type EngineClass, type EngineLevel, type PowerHistory, type PowerSpend, type PowerStatus, type Proficiency } from "@venom/contracts";
 import type { PowerState } from "../use-power.ts";
 import { button, text } from "../ui.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -21,6 +22,20 @@ const classView: Record<EngineClass, ClassView> = {
 
 const classOrder: readonly EngineClass[] = ["free", "swift", "titan"];
 
+export const levelView: Record<EngineLevel, { readonly word: string; readonly bars: number; readonly good: string }> = {
+  simple: { word: "Simple", bars: 1, good: "Open an app, type a note, a quick look-up." },
+  everyday: { word: "Everyday", bars: 2, good: "Browse, read, fill forms, switch accounts, download." },
+  advanced: { word: "Advanced", bars: 3, good: "Long jobs, installs, coding, many apps at once." },
+};
+
+const lowJobs = 10;
+
+const fullJobs = 50;
+
+const meterSegments = 20;
+
+const ownerPacks: readonly number[] = [10_000, 50_000, 100_000];
+
 const skills: readonly { readonly key: keyof Proficiency; readonly label: string }[] = [
   { key: "thinking", label: "Thinking" },
   { key: "coding", label: "Coding" },
@@ -31,7 +46,9 @@ const skills: readonly { readonly key: keyof Proficiency; readonly label: string
 
 const count = new Intl.NumberFormat();
 
-const resetTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+
+const day = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
 
 export function engineName(engines: readonly Engine[], power: PowerStatus): string {
   return engines.find((engine) => engine.id === power.engine)?.name ?? power.engine.charAt(0).toUpperCase() + power.engine.slice(1);
@@ -52,7 +69,7 @@ function Radar({ proficiency, live }: { readonly proficiency: Proficiency; reado
   const summary = skills.map(({ key, label }) => `${label} ${proficiency[key]} of 5`).join(", ");
 
   return (
-    <figure className="relative mx-auto w-full max-w-[190px]" role="img" aria-label={summary}>
+    <figure className="relative mx-auto w-full max-w-[170px]" role="img" aria-label={summary}>
       <svg viewBox="-14 -6 148 132" className="w-full overflow-visible">
         <defs>
           <radialGradient id={fill} cx="50%" cy="50%" r="55%">
@@ -92,20 +109,35 @@ function Radar({ proficiency, live }: { readonly proficiency: Proficiency; reado
   );
 }
 
-function Reactor({ share, value, unit }: { readonly share: number; readonly value: string; readonly unit: string }) {
+export function LevelBadge({ level }: { readonly level: EngineLevel }) {
+  const view = levelView[level];
+  return (
+    <span className="hud inline-flex shrink-0 items-center gap-2 rounded-full border border-green-400/30 bg-green-400/[0.07] px-2.5 py-1 text-[9px] text-green-200" title={view.good}>
+      <span className="flex items-end gap-[3px]" aria-hidden="true">
+        {[1, 2, 3].map((bar) => (
+          <span key={bar} className={`w-[3px] rounded-full ${bar <= view.bars ? "bg-green-300 shadow-[0_0_6px_rgba(77,255,124,0.9)]" : "bg-white/15"}`} style={{ height: `${4 + bar * 3}px` }} />
+        ))}
+      </span>
+      {view.word}
+    </span>
+  );
+}
+
+function Reactor({ share, value, unit, low }: { readonly share: number; readonly value: string; readonly unit: string; readonly low: boolean }) {
   const id = useId();
   const arc = `${id}-arc`;
   const length = 2 * Math.PI * 84;
+  const tone = low ? ["#ffe2a8", "#f2c46d", "#c98a1e"] : ["#c2ffdb", "#4dff7c", "#0fc443"];
 
   return (
     <div className="relative grid h-[200px] w-[200px] shrink-0 place-items-center">
-      <span className="absolute inset-6 animate-breathe rounded-full bg-green-500/15 blur-2xl" aria-hidden="true" />
+      <span className={`absolute inset-6 animate-breathe rounded-full blur-2xl ${low ? "bg-amber-400/15" : "bg-green-500/15"}`} aria-hidden="true" />
       <svg viewBox="0 0 200 200" className="absolute inset-0" aria-hidden="true">
         <defs>
           <linearGradient id={arc} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#c2ffdb" />
-            <stop offset="60%" stopColor="#4dff7c" />
-            <stop offset="100%" stopColor="#0fc443" />
+            <stop offset="0%" stopColor={tone[0]} />
+            <stop offset="60%" stopColor={tone[1]} />
+            <stop offset="100%" stopColor={tone[2]} />
           </linearGradient>
         </defs>
         <circle cx={100} cy={100} r={96} fill="none" stroke="rgba(120,255,160,0.18)" strokeWidth={1} strokeDasharray="1 5" />
@@ -121,15 +153,16 @@ function Reactor({ share, value, unit }: { readonly share: number; readonly valu
           strokeDasharray={`${length * share} ${length}`}
           transform="rotate(-90 100 100)"
           className="transition-[stroke-dasharray] duration-700 ease-ui"
-          style={{ filter: "drop-shadow(0 0 8px rgba(31,242,92,0.8))" }}
+          style={{ filter: `drop-shadow(0 0 8px ${low ? "rgba(242,196,109,0.8)" : "rgba(31,242,92,0.8)"})` }}
         />
         <g className="origin-center animate-spin-slow">
           <circle cx={100} cy={100} r={68} fill="none" stroke="rgba(120,255,160,0.25)" strokeWidth={1} strokeDasharray="30 12 4 12" />
         </g>
       </svg>
       <div className="relative flex flex-col items-center gap-0.5">
-        <span className="tabular neon-text text-[34px] leading-none font-semibold">{value}</span>
-        <span className="hud text-[9.5px] text-ink-muted">{unit}</span>
+        <span className="hud text-[9px] text-ink-faint">about</span>
+        <span className={`tabular text-[40px] leading-none font-semibold ${low ? "text-status-wait" : "neon-text"}`}>{value}</span>
+        <span className="hud max-w-[150px] text-center text-[9.5px] text-ink-muted">{unit}</span>
       </div>
     </div>
   );
@@ -145,47 +178,90 @@ function Readout({ label, value, tone = "ink" }: { readonly label: string; reado
   );
 }
 
-function Core({ power, name }: { readonly power: PowerStatus; readonly name: string }) {
+function LowPower({ jobs }: { readonly jobs: number }) {
+  const lit = Math.max(1, Math.round((jobs / lowJobs) * meterSegments));
+  return (
+    <div role="status" className="relative flex items-center gap-4 overflow-hidden rounded-control border border-amber-300/25 bg-linear-to-r from-amber-400/[0.10] via-amber-400/[0.03] to-transparent px-4 py-3 shadow-[inset_0_1px_0_rgba(255,226,168,0.08),0_0_34px_-16px_rgba(242,196,109,0.9)]">
+      <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 animate-shimmer bg-linear-to-r from-transparent via-amber-200/[0.07] to-transparent" aria-hidden="true" />
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center" aria-hidden="true">
+        <span className="absolute inset-0 animate-ping rounded-full border border-amber-300/30" />
+        <span className="absolute inset-0 rounded-full border border-amber-300/50 bg-amber-400/10 shadow-[0_0_18px_-4px_rgba(242,196,109,0.9)]" />
+        <Icon name="bolt" className="relative h-4 w-4 text-amber-200" />
+      </span>
+      <div className="relative flex min-w-0 flex-1 flex-col gap-2">
+        <span className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+          <span className="hud text-[9.5px] text-amber-200/90">Low power</span>
+          <span className="tabular text-[13px] font-semibold text-amber-100">{jobs === 1 ? "1 job left" : `${count.format(jobs)} jobs left`}</span>
+        </span>
+        <span className="flex gap-[3px]" aria-hidden="true">
+          {Array.from({ length: meterSegments }, (_, index) => (
+            <span key={index} className={`h-[5px] flex-1 rounded-[2px] ${index < lit ? "bg-amber-300 shadow-[0_0_8px_rgba(242,196,109,0.9)]" : "bg-white/[0.06]"}`} />
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Core({ power, engine, name, onSpent, onAdd }: { readonly power: PowerStatus; readonly engine: Engine | null; readonly name: string; readonly onSpent: () => void; readonly onAdd: () => void }) {
   const free = power.engine_class === "free";
   const freeLeft = Math.max(0, power.free_daily_answers - power.free_used_today);
-  const share = power.free_daily_answers === 0 ? 0 : freeLeft / power.free_daily_answers;
-  const empty = !free && power.balance <= 0;
+  const low = !free && power.jobs_left < lowJobs;
+  const share = free ? (power.free_daily_answers === 0 ? 0 : freeLeft / power.free_daily_answers) : Math.min(1, power.jobs_left / fullJobs);
 
   return (
-    <section aria-label="Power core" className="glass-glow relative overflow-hidden rounded-panel p-5 sm:p-6">
-      <span className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-green-500/10 blur-3xl" aria-hidden="true" />
+    <section
+      aria-label="Power core"
+      className={`relative overflow-hidden rounded-panel p-5 sm:p-6 ${low ? "glass shadow-[0_0_0_1px_rgba(242,196,109,0.35),0_0_40px_-14px_rgba(242,196,109,0.6)]" : "glass-glow"}`}
+    >
+      <span className={`pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full blur-3xl ${low ? "bg-amber-400/10" : "bg-green-500/10"}`} aria-hidden="true" />
       <div className="relative flex flex-col items-center gap-6 md:flex-row md:items-center">
         <Reactor
-          share={free ? share : empty ? 0 : 1}
-          value={free ? `${freeLeft}` : count.format(power.answers_left)}
-          unit={free ? "free answers today" : "answers left"}
+          share={share}
+          value={count.format(free ? freeLeft : power.jobs_left)}
+          unit={free ? "free answers today" : `${name} jobs left`}
+          low={low}
         />
         <div className="flex w-full min-w-0 flex-col gap-4">
-          <div className="flex flex-col gap-1">
-            <span className="hud text-[10px] text-green-300/80">Engine in use</span>
-            <span className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink">
-              <span className="grid h-8 w-8 place-items-center rounded-full border border-green-400/40 bg-green-400/10 shadow-mark">
-                <Icon name={classView[power.engine_class].icon} className="h-4 w-4 text-green-300" />
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <span className="hud text-[10px] text-green-300/80">Engine in use</span>
+              <span className="flex flex-wrap items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink">
+                <span className="grid h-8 w-8 place-items-center rounded-full border border-green-400/40 bg-green-400/10 shadow-mark">
+                  <Icon name={classView[power.engine_class].icon} className="h-4 w-4 text-green-300" />
+                </span>
+                {name}
+                {engine !== null && <LevelBadge level={engine.level} />}
               </span>
-              {name}
-              <span className="hud rounded-full border border-green-400/30 px-2 py-0.5 text-[9px] text-green-300">{classView[power.engine_class].short}</span>
-            </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 max-sm:order-last">
+              <button type="button" onClick={onSpent} className={button.icon} aria-label="What I spent" title="What I spent">
+                <Icon name="eye" className="h-4 w-4" />
+              </button>
+              {power.owner && (
+                <button type="button" onClick={onAdd} className={`${button.primary} max-sm:flex-1`}>
+                  <Icon name="plus" className="h-3.5 w-3.5" />
+                  Add power
+                </button>
+              )}
+            </div>
           </div>
           <dl className="grid grid-cols-3 gap-2 sm:gap-2.5">
-            <Readout label="Power" value={count.format(power.balance)} tone={empty ? "wait" : "ink"} />
-            <Readout label="Free" value={`${freeLeft} / ${power.free_daily_answers}`} tone="green" />
-            <Readout label="Refill" value={resetTime.format(new Date(power.free_resets_at))} />
+            {free ? (
+              <>
+                <Readout label="Free" value={`${freeLeft} / ${power.free_daily_answers}`} tone="green" />
+                <Readout label="Refill" value={clock.format(new Date(power.free_resets_at))} />
+                <Readout label="Power" value={count.format(power.balance)} />
+              </>
+            ) : (
+              <>
+                <Readout label="Power" value={count.format(power.balance)} tone={low ? "wait" : "ink"} />
+                <Readout label="Per job" value={`~${count.format(power.per_job)}`} />
+                <Readout label="Today" value={count.format(power.spent_today)} tone="green" />
+              </>
+            )}
           </dl>
-          {empty ? (
-            <p className="flex items-start gap-2 text-[13px] text-status-wait">
-              <Icon name="warning" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>Out of power. Choose a free engine to keep talking.</span>
-            </p>
-          ) : (
-            <p className={`${text.detail} text-ink-faint`}>
-              {free ? "Free engines need no power. Your answers come back every day." : "Counted from what your answers really cost."}
-            </p>
-          )}
+          {low ? <LowPower jobs={power.jobs_left} /> : <p className={`${text.detail} text-ink-faint`}>{free ? "Free engines need no power. Your answers come back every day." : "Counted from what your jobs really cost."}</p>}
         </div>
       </div>
     </section>
@@ -217,38 +293,33 @@ function ClassSwitch({ chosen, available, onChoose }: { readonly chosen: EngineC
   );
 }
 
-function EngineTile({
-  engine,
-  current,
-  busy,
-  onChoose,
-}: {
-  readonly engine: Engine;
-  readonly current: boolean;
-  readonly busy: boolean;
-  readonly onChoose: () => void;
-}) {
+function EngineTile({ engine, current, busy, onChoose }: { readonly engine: Engine; readonly current: boolean; readonly busy: boolean; readonly onChoose: () => void }) {
   return (
     <li className={`group relative flex animate-rise flex-col gap-3 overflow-hidden rounded-panel p-5 transition-transform duration-300 ease-ui hover:-translate-y-0.5 ${current ? "glass-glow ring-live" : "glass"}`}>
       <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-green-300/50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" aria-hidden="true" />
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="hud text-[9px] text-ink-faint">{classView[engine.class].short} class</span>
           <span className={`text-lg font-semibold tracking-tight ${current ? "neon-text" : "text-ink"}`}>{engine.name}</span>
           <span className={text.support}>{engine.tagline}</span>
         </div>
-        {current && (
+        {current ? (
           <span className="hud flex shrink-0 items-center gap-1.5 rounded-full border border-green-400/40 bg-green-400/10 px-2.5 py-1 text-[9px] text-green-300">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-400" />
             Live
           </span>
+        ) : (
+          <LevelBadge level={engine.level} />
         )}
+      </div>
+      <div className="flex items-start gap-2.5 rounded-control border border-line-subtle bg-black/25 px-3 py-2.5">
+        {current && <LevelBadge level={engine.level} />}
+        <span className="text-[12.5px] leading-snug text-ink-muted">{levelView[engine.level].good}</span>
       </div>
       <Radar proficiency={engine.proficiency} live={current} />
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-subtle pt-3">
         <span className="flex items-center gap-1.5 text-[12px] text-ink-muted">
           <Icon name="bolt" className="h-3 w-3 text-green-400" />
-          {engine.class === "free" ? "No power needed" : `About ${count.format(engine.typical_power)} per answer`}
+          {engine.class === "free" ? "No power needed" : `About ${count.format(engine.typical_power * typicalAnswersPerJob)} per job`}
         </span>
         {current ? (
           <span className="text-[12px] font-medium text-green-300">Thinking with this</span>
@@ -263,17 +334,155 @@ function EngineTile({
   );
 }
 
+function Sheet({ title, icon, onClose, children }: { readonly title: string; readonly icon: IconName; readonly onClose: () => void; readonly children: ReactNode }) {
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-40 grid animate-rise place-items-center bg-black/70 p-4 backdrop-blur-sm" onClick={onClose}>
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(event) => event.stopPropagation()}
+        className="glass-strong relative flex max-h-full w-full max-w-[520px] flex-col gap-5 overflow-y-auto rounded-overlay p-6 shadow-[0_0_80px_-20px_rgba(31,242,92,0.6)]"
+      >
+        <span className="pointer-events-none absolute -top-24 -right-20 h-56 w-56 rounded-full bg-green-500/15 blur-3xl" aria-hidden="true" />
+        <header className="relative flex items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-green-400/35 bg-linear-to-br from-green-400/20 to-green-700/5 shadow-mark">
+            <Icon name={icon} className="h-5 w-5 text-green-300" />
+          </span>
+          <div className="flex flex-1 flex-col gap-0.5">
+            <span className="hud text-[9.5px] text-green-300/70">Power core</span>
+            <h2 className="text-xl font-semibold tracking-tight text-ink">{title}</h2>
+          </div>
+          <button type="button" onClick={onClose} className={button.icon} aria-label="Close">
+            <Icon name="cross" className="h-4 w-4" />
+          </button>
+        </header>
+        {children}
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
+function AddPower({ power, name, adding, onAdd, onClose }: { readonly power: PowerStatus; readonly name: string; readonly adding: boolean; readonly onAdd: (units: number) => void; readonly onClose: () => void }) {
+  const [picked, setPicked] = useState(ownerPacks[1]!);
+  const perJob = Math.max(1, power.per_job);
+
+  return (
+    <Sheet title="Add power" icon="bolt" onClose={onClose}>
+      <p className={`${text.support} relative`}>Free for you, the owner. Jobs counted for {name}.</p>
+      <ul className="relative flex flex-col gap-2.5">
+        {ownerPacks.map((units) => {
+          const active = units === picked;
+          return (
+            <li key={units}>
+              <button
+                type="button"
+                onClick={() => setPicked(units)}
+                aria-pressed={active}
+                className={`flex w-full items-center gap-4 rounded-panel border p-4 text-left transition-colors duration-200 ease-ui ${active ? "border-green-400/50 bg-green-400/[0.07] shadow-glow" : "border-line bg-white/[0.02] hover:border-green-400/30"}`}
+              >
+                <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full border ${active ? "border-green-300/60 bg-green-400/15" : "border-green-400/25 bg-green-400/[0.06]"}`}>
+                  <Icon name="bolt" className="h-5 w-5 text-green-300" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="tabular text-[15px] font-semibold text-ink">{count.format(units)} power</span>
+                  <span className="tabular text-[12.5px] text-ink-muted">about {count.format(Math.floor(units / perJob))} jobs</span>
+                </span>
+                {active && (
+                  <span className="grid h-6 w-6 place-items-center rounded-full bg-green-400 text-black">
+                    <Icon name="check" className="h-3 w-3" />
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" onClick={() => onAdd(picked)} disabled={adding} className={`${button.primary} relative w-full`}>
+        <Icon name="plus" className="h-3.5 w-3.5" />
+        {adding ? "Adding" : `Add ${count.format(picked)}`}
+      </button>
+    </Sheet>
+  );
+}
+
+function when(at: string): string {
+  const moment = new Date(at);
+  const today = new Date();
+  return moment.toDateString() === today.toDateString() ? clock.format(moment) : day.format(moment);
+}
+
+function SpendRow({ item, engines }: { readonly item: PowerSpend; readonly engines: readonly Engine[] }) {
+  const added = item.kind === "grant";
+  const engine = engines.find((known) => known.id === item.engine)?.name ?? null;
+  const detail = added ? when(item.at) : [engine, `${item.answers} ${item.answers === 1 ? "answer" : "answers"}`, when(item.at)].filter((part) => part !== null).join(" · ");
+  return (
+    <li className="flex items-center gap-3 px-4 py-3">
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${added ? "bg-green-400/15 text-green-300" : "bg-white/[0.05] text-ink-muted"}`}>
+        <Icon name={added ? "plus" : item.kind === "chat" ? "chat" : "check"} className="h-3.5 w-3.5" />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[14px] font-medium text-ink">{added ? "Added power" : item.title}</span>
+        <span className="truncate text-[12px] text-ink-faint">{detail}</span>
+      </div>
+      <span className={`tabular shrink-0 text-[14px] font-semibold ${added ? "text-green-300" : "text-ink"}`}>{added ? `+${count.format(item.units)}` : count.format(item.units)}</span>
+    </li>
+  );
+}
+
+function Spent({ history, balance, engines, onClose }: { readonly history: PowerHistory | null; readonly balance: number; readonly engines: readonly Engine[]; readonly onClose: () => void }) {
+  return (
+    <Sheet title="What I spent" icon="eye" onClose={onClose}>
+      <dl className="relative grid grid-cols-3 gap-2">
+        <Readout label="Today" value={history === null ? "..." : count.format(history.spent_today)} tone="green" />
+        <Readout label="This week" value={history === null ? "..." : count.format(history.spent_week)} />
+        <Readout label="Left" value={count.format(balance)} />
+      </dl>
+      {history !== null && history.items.length === 0 ? (
+        <p className={`${text.support} relative`}>Nothing spent yet.</p>
+      ) : (
+        <ul className="relative flex flex-col divide-y divide-line-subtle rounded-panel border border-line-subtle bg-black/25">
+          {(history?.items ?? []).map((item) => (
+            <SpendRow key={`${item.kind}-${item.at}-${item.title}`} item={item} engines={engines} />
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
 export function ModelsPlace({ state }: { readonly state: PowerState }) {
-  const { power, engines, choosing, failure, choose } = state;
+  const { power, engines, choosing, failure, history, adding, choose, loadHistory, add } = state;
   const available = classOrder.filter((engineClass) => engines.some((engine) => engine.class === engineClass));
   const [picked, setPicked] = useState<EngineClass | null>(null);
+  const [open, setOpen] = useState<"spent" | "add" | null>(null);
   const chosen = picked ?? power?.engine_class ?? available[0] ?? "free";
   const group = engines.filter((engine) => engine.class === chosen);
+  const close = () => setOpen(null);
+  const name = power === null ? "" : engineName(engines, power);
 
   return (
     <Place title="Models" eyebrow="Brain core" icon="bolt" width="wide">
       <p className={text.support}>The engine VENOM thinks with, and the power you have left.</p>
-      {power !== null && <Core power={power} name={engineName(engines, power)} />}
+      {power !== null && (
+        <Core
+          power={power}
+          engine={engines.find((engine) => engine.id === power.engine) ?? null}
+          name={name}
+          onSpent={() => {
+            setOpen("spent");
+            void loadHistory();
+          }}
+          onAdd={() => setOpen("add")}
+        />
+      )}
       {failure !== null && <Trouble reason={failure} />}
       {available.length > 0 && (
         <section aria-label={classView[chosen].title} className="flex flex-col gap-4">
@@ -287,6 +496,18 @@ export function ModelsPlace({ state }: { readonly state: PowerState }) {
             ))}
           </ul>
         </section>
+      )}
+      {open === "spent" && power !== null && <Spent history={history} balance={power.balance} engines={engines} onClose={close} />}
+      {open === "add" && power !== null && power.owner && (
+        <AddPower
+          power={power}
+          name={name}
+          adding={adding}
+          onClose={close}
+          onAdd={(units) => {
+            void add(units).then((done) => done && setOpen(null));
+          }}
+        />
       )}
     </Place>
   );

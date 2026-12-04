@@ -1,4 +1,5 @@
 import {
+  AddPower,
   ApplyHowTo,
   ChangeHowTo,
   CommandFrame,
@@ -24,6 +25,7 @@ import {
   MemoryList,
   MessageHistory,
   MessageText,
+  PowerHistory,
   PowerStatus,
   RemoteSession,
   SafetySettings,
@@ -60,6 +62,7 @@ import type {
   MemoryResult,
   MoveAnswerResult,
   MovesResult,
+  PowerHistoryResult,
   PowerResult,
   SafetyResult,
   SendResult,
@@ -313,6 +316,28 @@ export class GatewayClient {
       body: { engine: parsed.data },
       token: this.#token,
     });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, power: result.value };
+  }
+
+  async powerHistory(): Promise<PowerHistoryResult> {
+    const result = await this.#api.request("GET", "/v1/power/history", { schema: PowerHistory, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, history: result.value };
+  }
+
+  async addPower(units: unknown): Promise<PowerResult> {
+    const parsed = AddPower.safeParse({ units });
+    if (!parsed.success) {
+      return { ok: false, code: "invalid_request", reason: "Choose how much power to add." };
+    }
+    const result = await this.#api.request("POST", "/v1/power/add", { schema: PowerStatus, body: parsed.data, token: this.#token });
     if (!result.ok) {
       this.#watch(result.code);
       return result;

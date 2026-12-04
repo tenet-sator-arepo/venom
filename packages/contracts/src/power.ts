@@ -48,11 +48,16 @@ export const Proficiency = z
   })
   .register(contracts, { id: "Proficiency" });
 
+export const EngineLevel = z
+  .enum(["simple", "everyday", "advanced"])
+  .register(contracts, { id: "EngineLevel" });
+
 export const Engine = z
   .strictObject({
     id: EngineId,
     name: z.string().min(1).max(24),
     class: EngineClass,
+    level: EngineLevel,
     tagline: z.string().min(1).max(60),
     proficiency: Proficiency,
     typical_power: z.int().nonnegative(),
@@ -95,12 +100,50 @@ export const PowerStatus = z
     free_resets_at: Timestamp,
     answers_left: z.int().nonnegative(),
     answers_left_exact: z.boolean(),
+    per_job: z.int().nonnegative(),
+    jobs_left: z.int().nonnegative(),
+    spent_today: z.int().nonnegative(),
+    owner: z.boolean(),
   })
   .register(contracts, { id: "PowerStatus" });
+
+export const PowerSpendKind = z
+  .enum(["job", "chat", "grant"])
+  .register(contracts, { id: "PowerSpendKind" });
+
+export const PowerSpend = z
+  .strictObject({
+    kind: PowerSpendKind,
+    title: z.string().min(1).max(200),
+    engine: EngineId.nullable(),
+    answers: z.int().nonnegative(),
+    units: z.int(),
+    at: Timestamp,
+  })
+  .register(contracts, { id: "PowerSpend" });
+
+export const powerHistoryLimit = 30;
+
+export const PowerHistory = z
+  .strictObject({
+    spent_today: z.int().nonnegative(),
+    spent_week: z.int().nonnegative(),
+    items: z.array(PowerSpend).max(powerHistoryLimit),
+  })
+  .register(contracts, { id: "PowerHistory" });
+
+export const ownerTopUpLimit = 1_000_000;
+
+export const AddPower = z
+  .strictObject({
+    units: z.int().min(1).max(ownerTopUpLimit),
+  })
+  .register(contracts, { id: "AddPower" });
 
 export type ModelName = z.infer<typeof ModelName>;
 export type EngineId = z.infer<typeof EngineId>;
 export type EngineClass = z.infer<typeof EngineClass>;
+export type EngineLevel = z.infer<typeof EngineLevel>;
 export type ProficiencyLevel = z.infer<typeof ProficiencyLevel>;
 export type Proficiency = z.infer<typeof Proficiency>;
 export type Engine = z.infer<typeof Engine>;
@@ -109,16 +152,23 @@ export type EngineList = z.infer<typeof EngineList>;
 export type ChooseEngine = z.infer<typeof ChooseEngine>;
 export type AvailableEngines = z.infer<typeof AvailableEngines>;
 export type PowerStatus = z.infer<typeof PowerStatus>;
+export type PowerSpendKind = z.infer<typeof PowerSpendKind>;
+export type PowerSpend = z.infer<typeof PowerSpend>;
+export type PowerHistory = z.infer<typeof PowerHistory>;
+export type AddPower = z.infer<typeof AddPower>;
 
 export const defaultEngine: EngineId = "dove";
 
 export const powerUnitMicroUsd = 100;
+
+export const typicalAnswersPerJob = 8;
 
 export const engines = {
   dove: {
     id: "dove",
     name: "Dove",
     class: "free",
+    level: "simple",
     tagline: "Gentle everyday helper",
     proficiency: { thinking: 2, coding: 2, writing: 3, speed: 5, long_memory: 5 },
     typical_power: 0,
@@ -128,6 +178,7 @@ export const engines = {
     id: "sparrow",
     name: "Sparrow",
     class: "free",
+    level: "simple",
     tagline: "Quick and light",
     proficiency: { thinking: 3, coding: 3, writing: 2, speed: 4, long_memory: 5 },
     typical_power: 0,
@@ -137,6 +188,7 @@ export const engines = {
     id: "breeze",
     name: "Breeze",
     class: "free",
+    level: "simple",
     tagline: "Short, clear answers",
     proficiency: { thinking: 2, coding: 2, writing: 2, speed: 5, long_memory: 4 },
     typical_power: 0,
@@ -146,6 +198,7 @@ export const engines = {
     id: "pebble",
     name: "Pebble",
     class: "free",
+    level: "simple",
     tagline: "Small and steady",
     proficiency: { thinking: 2, coding: 2, writing: 3, speed: 4, long_memory: 5 },
     typical_power: 0,
@@ -155,6 +208,7 @@ export const engines = {
     id: "ember",
     name: "Ember",
     class: "free",
+    level: "simple",
     tagline: "Warm thinker for small tasks",
     proficiency: { thinking: 3, coding: 3, writing: 2, speed: 4, long_memory: 5 },
     typical_power: 0,
@@ -164,6 +218,7 @@ export const engines = {
     id: "turbo",
     name: "Turbo",
     class: "swift",
+    level: "everyday",
     tagline: "Fast and sharp",
     proficiency: { thinking: 3, coding: 4, writing: 4, speed: 5, long_memory: 5 },
     typical_power: 7,
@@ -173,6 +228,7 @@ export const engines = {
     id: "comet",
     name: "Comet",
     class: "swift",
+    level: "everyday",
     tagline: "Quick all-rounder",
     proficiency: { thinking: 3, coding: 3, writing: 3, speed: 5, long_memory: 5 },
     typical_power: 7,
@@ -182,6 +238,7 @@ export const engines = {
     id: "stormi",
     name: "Stormi",
     class: "swift",
+    level: "everyday",
     tagline: "Bright and lively",
     proficiency: { thinking: 3, coding: 3, writing: 3, speed: 5, long_memory: 5 },
     typical_power: 25,
@@ -191,6 +248,7 @@ export const engines = {
     id: "falcon",
     name: "Falcon",
     class: "swift",
+    level: "everyday",
     tagline: "Sharp-eyed reasoner",
     proficiency: { thinking: 4, coding: 4, writing: 3, speed: 3, long_memory: 5 },
     typical_power: 14,
@@ -200,6 +258,7 @@ export const engines = {
     id: "viper",
     name: "Viper",
     class: "swift",
+    level: "everyday",
     tagline: "Precise writer",
     proficiency: { thinking: 3, coding: 3, writing: 4, speed: 4, long_memory: 4 },
     typical_power: 23,
@@ -209,6 +268,7 @@ export const engines = {
     id: "utopia",
     name: "Utopia",
     class: "titan",
+    level: "advanced",
     tagline: "The deepest thinker",
     proficiency: { thinking: 5, coding: 5, writing: 5, speed: 2, long_memory: 5 },
     typical_power: 221,
@@ -218,6 +278,7 @@ export const engines = {
     id: "phantom",
     name: "Phantom",
     class: "titan",
+    level: "advanced",
     tagline: "Silent problem solver",
     proficiency: { thinking: 5, coding: 5, writing: 4, speed: 3, long_memory: 5 },
     typical_power: 111,
@@ -227,6 +288,7 @@ export const engines = {
     id: "nova",
     name: "Nova",
     class: "titan",
+    level: "advanced",
     tagline: "Wide knowledge, long reading",
     proficiency: { thinking: 5, coding: 4, writing: 4, speed: 3, long_memory: 5 },
     typical_power: 111,
@@ -236,6 +298,7 @@ export const engines = {
     id: "titan",
     name: "Titan",
     class: "titan",
+    level: "advanced",
     tagline: "Strong and balanced",
     proficiency: { thinking: 4, coding: 5, writing: 5, speed: 4, long_memory: 5 },
     typical_power: 111,
@@ -245,6 +308,7 @@ export const engines = {
     id: "oracle",
     name: "Oracle",
     class: "titan",
+    level: "advanced",
     tagline: "Bold and current",
     proficiency: { thinking: 4, coding: 4, writing: 4, speed: 4, long_memory: 4 },
     typical_power: 83,

@@ -54,6 +54,8 @@ describe("upgrading moves made before targets were recorded", () => {
     const legacy = await createTestDatabase();
     const sql = connect(legacy.migratorUrl, { max: 1 });
     try {
+      await sql.unsafe("drop table power_owners");
+      await sql.unsafe("alter table power_ledger drop column task_id");
       await sql.unsafe("alter table moves drop column target");
       await sql.unsafe("alter table tasks drop column checklist, drop column asking, drop column title");
       await sql`delete from schema_migrations where version >= 15`;
@@ -81,7 +83,7 @@ describe("upgrading moves made before targets were recorded", () => {
           values (${task?.id ?? null}, ${accountId}, ${index + 1}, 'A move.', 'The screen.', ${sql.json(move)}, 'done', ${detail}, clock_timestamp(), clock_timestamp())
         `;
       }
-      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18]);
+      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19]);
       const targets = await sql<{ target: unknown }[]>`select target from moves where task_id = ${task?.id ?? null} order by number`;
       expect(targets.map((row) => row.target)).toEqual([
         { kind: null, name: "Plus", window: "Calculator" },
@@ -103,6 +105,8 @@ describe("upgrading a database that already holds Phase 2 data", () => {
     const legacy = await createTestDatabase();
     const sql = connect(legacy.migratorUrl, { max: 1 });
     try {
+      await sql.unsafe("drop table power_owners");
+      await sql.unsafe("alter table power_ledger drop column task_id");
       await sql.unsafe("drop table howto_runs, howtos");
       await sql.unsafe("alter table devices drop column in_use, drop column locked");
       await sql.unsafe("drop table later_items");

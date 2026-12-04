@@ -6,5 +6,9 @@
   "free_used_today": 4,
   "free_resets_at": "2026-11-01T00:00:00Z",
   "answers_left": 89,
-  "answers_left_exact": false
+  "answers_left_exact": false,
+  "per_job": 888,
+  "jobs_left": 11,
+  "spent_today": 312,
+  "owner": false
 }

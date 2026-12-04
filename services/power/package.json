@@ -8,6 +8,7 @@
   },
   "scripts": {
     "grant": "node src/cli.ts grant",
+    "owner": "node src/cli.ts owner",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },

@@ -1,4 +1,4 @@
-import type { Engine, EngineId, PowerStatus } from "@venom/contracts";
+import type { Engine, EngineId, PowerHistory, PowerStatus } from "@venom/contracts";
 import { useCallback, useEffect, useState } from "react";
 import type { ConnectionState, VenomBridge } from "../../shared/bridge.ts";
 
@@ -7,7 +7,11 @@ export interface PowerState {
   readonly engines: readonly Engine[];
   readonly choosing: EngineId | null;
   readonly failure: string | null;
+  readonly history: PowerHistory | null;
+  readonly adding: boolean;
   choose(engine: EngineId): Promise<void>;
+  loadHistory(): Promise<void>;
+  add(units: number): Promise<boolean>;
 }
 
 export function usePower(bridge: VenomBridge, connection: ConnectionState): PowerState {
@@ -15,6 +19,8 @@ export function usePower(bridge: VenomBridge, connection: ConnectionState): Powe
   const [engines, setEngines] = useState<readonly Engine[]>([]);
   const [choosing, setChoosing] = useState<EngineId | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [history, setHistory] = useState<PowerHistory | null>(null);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -58,5 +64,31 @@ export function usePower(bridge: VenomBridge, connection: ConnectionState): Powe
     [bridge],
   );
 
-  return { power, engines, choosing, failure, choose };
+  const loadHistory = useCallback(async () => {
+    const result = await bridge.powerHistory();
+    if (result.ok) {
+      setHistory(result.history);
+      setFailure(null);
+    } else {
+      setFailure(result.reason);
+    }
+  }, [bridge]);
+
+  const add = useCallback(
+    async (units: number) => {
+      setAdding(true);
+      const result = await bridge.addPower(units);
+      setAdding(false);
+      if (result.ok) {
+        setPower(result.power);
+        setFailure(null);
+      } else {
+        setFailure(result.reason);
+      }
+      return result.ok;
+    },
+    [bridge],
+  );
+
+  return { power, engines, choosing, failure, history, adding, choose, loadHistory, add };
 }

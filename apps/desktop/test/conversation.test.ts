@@ -193,6 +193,10 @@ describe("conversation state", () => {
         free_resets_at: "2026-10-26T00:00:00.000Z",
         answers_left: 29,
         answers_left_exact: true,
+        per_job: 0,
+        jobs_left: 3,
+        spent_today: 0,
+        owner: false,
       },
     } as const;
     expect(isConversationEvent(power)).toBe(false);

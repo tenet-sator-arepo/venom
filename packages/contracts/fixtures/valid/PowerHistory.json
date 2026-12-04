@@ -1,0 +1,30 @@
+{
+  "spent_today": 140,
+  "spent_week": 1240,
+  "items": [
+    {
+      "kind": "job",
+      "title": "PostgreSQL download",
+      "engine": "turbo",
+      "answers": 14,
+      "units": -98,
+      "at": "2026-12-04T12:12:00Z"
+    },
+    {
+      "kind": "chat",
+      "title": "Chat",
+      "engine": "turbo",
+      "answers": 3,
+      "units": -42,
+      "at": "2026-12-04T11:40:00Z"
+    },
+    {
+      "kind": "grant",
+      "title": "Added by the owner",
+      "engine": null,
+      "answers": 0,
+      "units": 50000,
+      "at": "2026-12-03T18:00:00Z"
+    }
+  ]
+}

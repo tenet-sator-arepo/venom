@@ -950,7 +950,7 @@ export class GoalLoop {
       return;
     }
     try {
-      const status = await power.charge({ device: { id: turn.task.origin_device_id, account_id: turn.task.account_id }, requestId, engine, model, usage: total });
+      const status = await power.charge({ device: { id: turn.task.origin_device_id, account_id: turn.task.account_id }, requestId, engine, model, usage: total, taskId: turn.task.id });
       publishPower(turn.task.account_id, uuidv7(), status);
     } catch (error) {
       log.error({ err: error, engine }, "could not record the power this move used");

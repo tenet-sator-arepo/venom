@@ -2,6 +2,7 @@
   "id": "dove",
   "name": "Dove",
   "class": "free",
+  "level": "simple",
   "tagline": "Gentle everyday helper",
   "proficiency": {
     "thinking": 6,

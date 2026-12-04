@@ -140,6 +140,14 @@ describe("gateway client in the main process", () => {
     await client.chooseEngine("dove");
   });
 
+  it("shows what was spent, and adds power only for the owner", async () => {
+    const client = startClient(session.device_token);
+    const history = await client.powerHistory();
+    expect(history.ok && history.history).toMatchObject({ spent_week: expect.any(Number) });
+    expect(await client.addPower(50_000)).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await client.addPower(0)).toMatchObject({ ok: false, reason: "Choose how much power to add." });
+  });
+
   it("adds, edits, lists and forgets memories", async () => {
     const client = startClient(session.device_token);
     const saved = await client.saveMemory({ type: "preference", content: "I prefer imperial units" });

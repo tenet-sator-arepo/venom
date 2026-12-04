@@ -3,6 +3,7 @@
     "id": "dove",
     "name": "Dove",
     "class": "free",
+    "level": "simple",
     "tagline": "Gentle everyday helper",
     "proficiency": {
       "thinking": 2,
@@ -21,6 +22,7 @@
     "id": "sparrow",
     "name": "Sparrow",
     "class": "free",
+    "level": "simple",
     "tagline": "Quick and light",
     "proficiency": {
       "thinking": 3,
@@ -39,6 +41,7 @@
     "id": "breeze",
     "name": "Breeze",
     "class": "free",
+    "level": "simple",
     "tagline": "Short, clear answers",
     "proficiency": {
       "thinking": 2,
@@ -57,6 +60,7 @@
     "id": "pebble",
     "name": "Pebble",
     "class": "free",
+    "level": "simple",
     "tagline": "Small and steady",
     "proficiency": {
       "thinking": 2,
@@ -75,6 +79,7 @@
     "id": "ember",
     "name": "Ember",
     "class": "free",
+    "level": "simple",
     "tagline": "Warm thinker for small tasks",
     "proficiency": {
       "thinking": 3,
@@ -93,6 +98,7 @@
     "id": "turbo",
     "name": "Turbo",
     "class": "swift",
+    "level": "everyday",
     "tagline": "Fast and sharp",
     "proficiency": {
       "thinking": 3,
@@ -111,6 +117,7 @@
     "id": "comet",
     "name": "Comet",
     "class": "swift",
+    "level": "everyday",
     "tagline": "Quick all-rounder",
     "proficiency": {
       "thinking": 3,
@@ -129,6 +136,7 @@
     "id": "stormi",
     "name": "Stormi",
     "class": "swift",
+    "level": "everyday",
     "tagline": "Bright and lively",
     "proficiency": {
       "thinking": 3,
@@ -147,6 +155,7 @@
     "id": "falcon",
     "name": "Falcon",
     "class": "swift",
+    "level": "everyday",
     "tagline": "Sharp-eyed reasoner",
     "proficiency": {
       "thinking": 4,
@@ -165,6 +174,7 @@
     "id": "viper",
     "name": "Viper",
     "class": "swift",
+    "level": "everyday",
     "tagline": "Precise writer",
     "proficiency": {
       "thinking": 3,
@@ -183,6 +193,7 @@
     "id": "utopia",
     "name": "Utopia",
     "class": "titan",
+    "level": "advanced",
     "tagline": "The deepest thinker",
     "proficiency": {
       "thinking": 5,
@@ -201,6 +212,7 @@
     "id": "phantom",
     "name": "Phantom",
     "class": "titan",
+    "level": "advanced",
     "tagline": "Silent problem solver",
     "proficiency": {
       "thinking": 5,
@@ -219,6 +231,7 @@
     "id": "nova",
     "name": "Nova",
     "class": "titan",
+    "level": "advanced",
     "tagline": "Wide knowledge, long reading",
     "proficiency": {
       "thinking": 5,
@@ -237,6 +250,7 @@
     "id": "titan",
     "name": "Titan",
     "class": "titan",
+    "level": "advanced",
     "tagline": "Strong and balanced",
     "proficiency": {
       "thinking": 4,
@@ -255,6 +269,7 @@
     "id": "oracle",
     "name": "Oracle",
     "class": "titan",
+    "level": "advanced",
     "tagline": "Bold and current",
     "proficiency": {
       "thinking": 4,

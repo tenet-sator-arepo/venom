@@ -29,6 +29,7 @@ import type {
   MemoryItem,
   MemoryList,
   MessageHistory,
+  PowerHistory,
   PowerStatus,
   RemoteAction,
   RemoteSpot,
@@ -54,6 +55,8 @@ export type DevicesResult = { readonly ok: true; readonly list: DeviceList } | F
 export type EnginesResult = { readonly ok: true; readonly list: EngineList } | Failure;
 
 export type PowerResult = { readonly ok: true; readonly power: PowerStatus } | Failure;
+
+export type PowerHistoryResult = { readonly ok: true; readonly history: PowerHistory } | Failure;
 
 export type MemoryResult = { readonly ok: true; readonly list: MemoryList } | Failure;
 
@@ -127,6 +130,8 @@ export interface VenomBridge {
   engines(): Promise<EnginesResult>;
   power(): Promise<PowerResult>;
   chooseEngine(engine: EngineId): Promise<PowerResult>;
+  powerHistory(): Promise<PowerHistoryResult>;
+  addPower(units: number): Promise<PowerResult>;
   memory(): Promise<MemoryResult>;
   saveMemory(draft: MemoryDraft): Promise<MemoryItemResult>;
   editMemory(memoryId: string, draft: MemoryDraft): Promise<MemoryItemResult>;
@@ -189,6 +194,8 @@ export const channels = {
   engines: "venom:engines",
   power: "venom:power",
   chooseEngine: "venom:choose-engine",
+  powerHistory: "venom:power-history",
+  addPower: "venom:add-power",
   memory: "venom:memory",
   saveMemory: "venom:save-memory",
   editMemory: "venom:edit-memory",

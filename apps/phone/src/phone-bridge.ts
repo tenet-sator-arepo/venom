@@ -99,6 +99,8 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     engines: () => gateway.engines(),
     power: () => gateway.power(),
     chooseEngine: (engine) => gateway.chooseEngine(engine),
+    powerHistory: () => gateway.powerHistory(),
+    addPower: (units) => gateway.addPower(units),
     memory: () => gateway.memory(),
     saveMemory: (draft) => gateway.saveMemory(draft),
     editMemory: (memoryId, draft) => gateway.editMemory(memoryId, draft),

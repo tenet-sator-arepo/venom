@@ -2,20 +2,27 @@ import { connect, databaseUrls } from "@venom/db";
 import { PowerError } from "./errors.ts";
 import { createPower } from "./power.ts";
 
-const usage = "Usage: pnpm power:grant <email> <units> [note]";
+const usage = "Usage: pnpm power:grant <email> <units> [note], or pnpm power:owner <email>";
 const [command, email, unitsText, ...noteWords] = process.argv.slice(2);
 const units = Number(unitsText);
+const granting = command === "grant" && Number.isSafeInteger(units) && units > 0;
 
-if (command !== "grant" || email === undefined || !Number.isSafeInteger(units) || units <= 0) {
+if (email === undefined || !(granting || command === "owner")) {
   console.error(usage);
   process.exit(2);
 }
 
 const sql = connect(databaseUrls.app, { max: 1 });
 try {
-  const note = noteWords.join(" ").trim() || "Granted by the operator";
-  const { status } = await createPower({ sql }).grant({ email, units, note });
-  console.log(`Granted ${units} power to ${email}. Balance is now ${status.balance}.`);
+  const power = createPower({ sql });
+  if (granting) {
+    const note = noteWords.join(" ").trim() || "Granted by the operator";
+    const { status } = await power.grant({ email, units, note });
+    console.log(`Granted ${units} power to ${email}. Balance is now ${status.balance}.`);
+  } else {
+    await power.name(email);
+    console.log(`${email} is now the owner. Add power on the Models screen adds it for free.`);
+  }
 } catch (error) {
   console.error(error instanceof PowerError ? error.message : error);
   process.exitCode = 1;

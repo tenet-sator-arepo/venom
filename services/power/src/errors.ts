@@ -28,4 +28,5 @@ export const refusePower = {
   engineResting: (engine: EngineSpec) =>
     new PowerError(409, "conflict", `Ooh, ${engine.name} is not available right now, buddy. Choose another engine in Models.`),
   unknownEmail: () => new PowerError(404, "not_found", "There is no VENOM account with that email."),
+  notOwner: () => new PowerError(403, "forbidden", "Power comes in packs, buddy. Choose one in Add power."),
 } as const;
