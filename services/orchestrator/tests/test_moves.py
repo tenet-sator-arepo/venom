@@ -51,13 +51,16 @@ def asked(
     checklist: list[dict[str, str]] | None = None,
     calm: bool = True,
     open_windows: list[dict[str, str]] | None = None,
+    goal: str = "Write hello in Notepad",
+    resumed: str | None = None,
 ) -> MoveRequest:
     return MoveRequest.model_validate(
         {
             "request_id": UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01"),
             "account_id": UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02"),
             "engine": engine,
-            "goal": "Write hello in Notepad",
+            "goal": goal,
+            "resumed": resumed,
             "earlier": earlier,
             "unfinished": unfinished or [],
             "moves": moves or [],
@@ -183,6 +186,18 @@ def test_briefs_the_model_with_the_goal_moves_guidance_and_marks() -> None:
     assert "1. box \"Text editor\" [can type here, has the keyboard] at 0,80,1280,600" in texts[4]
     assert "2. button \"Save 'now'\" at 10,40,60,24" in texts[4]
     assert all(entry.speaker == "user" for entry in entries)
+
+
+def test_a_resumed_job_leads_with_her_newest_words_and_keeps_the_old_goal_as_background() -> None:
+    first = briefing(asked(goal="forget everything use slasher to download", resumed="open chrome with user Ngabonziza cedrick and download postgresql"))[0].text
+
+    assert first.splitlines()[:4] == [
+        "The user's goal, in their newest words:",
+        "forget everything use slasher to download",
+        "These words pick up an earlier job that did not finish. Its goal, as background only:",
+        "open chrome with user Ngabonziza cedrick and download postgresql",
+    ]
+    assert "the newest words win" in first
 
 
 def test_gives_the_model_back_the_notes_it_wrote_on_every_earlier_look() -> None:

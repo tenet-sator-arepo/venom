@@ -1,13 +1,16 @@
 import asyncio
+import json
 import logging
 import re
 import time
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import cast
 
 from pydantic import BaseModel, ValidationError
 
 from venom_contracts.models import (
+    AskUser,
     ConnectorService,
     ConversationEntry,
     Intent,
@@ -41,6 +44,14 @@ STRIKES = 2
 REST_SECONDS = 600.0
 
 INTENT_WORDS = re.compile(r"\b(question|task)s?\b", re.IGNORECASE)
+
+WORD = re.compile(r"[^\W\d_]+")
+
+REAL_WORDS = 2
+
+REAL_LETTERS = 5
+
+LIFTED = ("seen", "steps", "on", "title")
 
 SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Calendar"}
 
@@ -171,9 +182,25 @@ def read_intent(text: str) -> Intent | None:
     return Intent(kind="task" if named == {"task"} else "question")
 
 
+def lifted(text: str) -> str:
+    try:
+        value: object = json.loads(text)
+    except ValueError:
+        return text
+    if not isinstance(value, dict) or "seen" in value:
+        return text
+    answer = cast(dict[str, object], value)
+    inner = answer.get("next")
+    if not isinstance(inner, dict) or "seen" not in inner:
+        return text
+    chosen = dict(cast(dict[str, object], inner))
+    moved = {key: chosen.pop(key) for key in LIFTED if key in chosen}
+    return json.dumps({**answer, **moved, "next": chosen})
+
+
 def validated(text: str, shape: type[BaseModel]) -> BaseModel:
     try:
-        return shape.model_validate_json(text)
+        return shape.model_validate_json(lifted(text) if shape is NextMove else text)
     except ValidationError:
         if shape is Intent and (intent := read_intent(text)) is not None:
             return intent
@@ -190,6 +217,9 @@ def done(completion: Completion, shape: type[BaseModel] | None) -> ReasoningDone
         value = validated(text, shape)
         if not coherent(value):
             raise ReasoningError("invalid_output", "The model's answer contradicted itself.")
+        if (junk := gibberish(value)) is not None:
+            log.warning("%s wrote %r where a real sentence belongs", completion.model, junk)
+            raise ReasoningError("invalid_output", "The model's answer was not made of real sentences.")
         text = value.model_dump_json(exclude_unset=True)
     return ReasoningDone(
         type="done",
@@ -214,6 +244,22 @@ def coherent(value: BaseModel) -> bool:
             return question is not None or (name is not None and bool(steps))
         case _:
             return True
+
+
+def gibberish(value: BaseModel) -> str | None:
+    match value:
+        case NextMove(next=MakeMove(intent=intent, then=then)):
+            said = [intent, *(sure.intent for sure in then)]
+        case NextMove(next=AskUser(question=question)):
+            said = [question]
+        case _:
+            said = []
+    return next((text for text in said if not sentence(text)), None)
+
+
+def sentence(text: str) -> bool:
+    words = WORD.findall(text)
+    return len(words) >= REAL_WORDS and sum(len(word) for word in words) >= REAL_LETTERS
 
 
 def failed(error: ReasoningError) -> ReasoningFailed:

@@ -191,6 +191,7 @@ export const MoveRequest = z
     account_id: Id,
     engine: EngineId,
     goal: MessageText,
+    resumed: MessageText.nullable().default(null),
     earlier: EarlierGoal.nullable(),
     unfinished: z.array(EarlierGoal).max(unfinishedLimit).default([]),
     moves: z.array(PastMove).max(screenLimits.moves),

@@ -46,6 +46,7 @@ import { thumbnailOf } from "./thumbnail.ts";
 import {
   answeredWords,
   carryOnWords,
+  circleWords,
   doneAnswer,
   goalCannotWords,
   goalDoneWords,
@@ -61,6 +62,7 @@ import {
   keepGoingWords,
   lockedWords,
   moveQuestionWords,
+  pairedWords,
   refusedMoveWords,
   rereadWords,
   replaySeenWords,
@@ -131,6 +133,7 @@ interface Driving {
   readonly targetId: string;
   readonly resumes: string | null;
   goal: string;
+  resumed: string | null;
   readonly abort: AbortController;
   readonly guidance: string[];
   listening: boolean;
@@ -227,6 +230,26 @@ export function scrollsBack(move: ScreenMove, past: readonly PastMove[]): boolea
   return directions.every((direction, index) => direction !== null && (index === 0 || direction !== directions[index - 1]));
 }
 
+const clickedName = /mark \d+ '([^']*)'/;
+
+function clickedAt(made: PastMove): string | null {
+  if (made.outcome !== "done" || made.move.name !== "click") {
+    return null;
+  }
+  const { point } = made.move;
+  return point !== null ? `${point.x},${point.y}` : (clickedName.exec(made.detail)?.[1] || null);
+}
+
+export function clicksAround(move: ScreenMove, observation: Observation, past: readonly PastMove[]): boolean {
+  const last = past.slice(-4);
+  if (move.name !== "click" || last.length < 4) {
+    return false;
+  }
+  const next = move.point !== null ? `${move.point.x},${move.point.y}` : move.mark === null ? null : observation.marks[move.mark - 1]?.name || null;
+  const [first, second, third, fourth] = last.map(clickedAt);
+  return next !== null && first === next && third === next && second !== null && fourth !== null && second !== next && fourth !== next;
+}
+
 export function checklistOf(steps: readonly string[], on: number): ChecklistStep[] {
   return steps.map((words, index) => ({ words, state: index + 1 < on ? "done" : index + 1 === on ? "now" : "next" }));
 }
@@ -282,7 +305,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, abort: new AbortController(), guidance: [], listening: false, quiet: false, interrupted: false, heard: null, wake: null, woken: false };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, quiet: false, interrupted: false, heard: null, wake: null, woken: false };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -298,7 +321,7 @@ export class GoalLoop {
     if (driving.listening) {
       driving.heard = { word, text };
       this.#wake(driving);
-      return word === "no" ? stopHereWords(driving.goal) : word === "yes" ? carryOnWords : answeredWords;
+      return word === "no" ? stopHereWords(driving.resumed ?? driving.goal) : word === "yes" ? carryOnWords : answeredWords;
     }
     this.#guide(driving, text);
     return guidedWords;
@@ -384,7 +407,7 @@ export class GoalLoop {
     const turn: Turn = {
       task,
       earlier,
-      unfinished: unfinished.filter((left) => left.goal !== driving.goal),
+      unfinished: unfinished.filter((left) => left.goal !== driving.goal && left.goal !== driving.resumed),
       prior: carried?.moves ?? [],
       target,
       memories: recalled.memories.slice(0, 40),
@@ -420,8 +443,8 @@ export class GoalLoop {
   }
 
   async #carryOver(driving: Driving, task: Task, carried: Carried): Promise<Task> {
-    driving.goal = carried.goal;
-    driving.guidance.push(...carried.said, task.request_text);
+    driving.resumed = carried.goal;
+    driving.guidance.push(...carried.said);
     driving.guidance.splice(0, Math.max(0, driving.guidance.length - screenLimits.guidance));
     const tracked = await this.#options.goals.track(task.account_id, task.id, carried.checklist, carried.title).catch(() => null);
     if (tracked === null) {
@@ -477,6 +500,7 @@ export class GoalLoop {
           account_id: driving.accountId,
           engine,
           goal: driving.goal,
+          resumed: driving.resumed,
           earlier: turn.earlier,
           unfinished: turn.unfinished,
           moves: [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves),
@@ -562,7 +586,7 @@ export class GoalLoop {
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
-    const kept = handsOff(choice.move, observation, [driving.goal, ...driving.guidance]) ?? (scrollsBack(choice.move, choice.move.name === "scroll" ? await goals.history(driving.accountId, driving.taskId) : []) ? rereadWords : null);
+    const kept = handsOff(choice.move, observation, this.#wishes(driving)) ?? (await this.#circling(driving, choice.move, observation));
     if (kept !== null) {
       return this.#heldBack(driving, turn, observation, picture, seen, choice, kept);
     }
@@ -618,6 +642,18 @@ export class GoalLoop {
       return false;
     }
     return true;
+  }
+
+  async #circling(driving: Driving, move: ScreenMove, observation: Observation): Promise<string | null> {
+    if (move.name !== "scroll" && move.name !== "click") {
+      return null;
+    }
+    const past = await this.#options.goals.history(driving.accountId, driving.taskId);
+    return scrollsBack(move, past) ? rereadWords : clicksAround(move, observation, past) ? circleWords : null;
+  }
+
+  #wishes(driving: Driving): string[] {
+    return driving.resumed === null ? [driving.goal, ...driving.guidance] : [driving.goal, driving.resumed, ...driving.guidance];
   }
 
   async #heldBack(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove, words: string): Promise<boolean> {
@@ -732,7 +768,7 @@ export class GoalLoop {
       await this.#end(driving, turn, "cancelled", null, "Cancelled because you said to stop.");
       return false;
     }
-    this.#guide(driving, text);
+    this.#guide(driving, pairedWords(question.question, text));
     return this.#carryOn(driving, turn, null);
   }
 

@@ -3605,6 +3605,17 @@
         "goal": {
           "$ref": "#/$defs/MessageText"
         },
+        "resumed": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "earlier": {
           "anyOf": [
             {

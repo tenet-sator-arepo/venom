@@ -8,7 +8,9 @@ from venom_contracts.models import (
     ConnectorService,
     ConversationEntry,
     DraftStep,
+    MakeMove,
     MemoryContext,
+    NextMove,
     OpenAppAction,
     PlanDraft,
     PromptRole,
@@ -370,3 +372,50 @@ async def test_logs_how_an_answer_in_the_wrong_shape_began(caplog: pytest.LogCap
 
     assert isinstance(events[-1], ReasoningFailed)
     assert 'the answer that did not fit the NextMove shape began: {"seen": "Notepad.", "next": {"kind": "wave"}}' in caplog.text
+
+
+MOVE_OUTPUT = StructuredOutput(kind="structured", contract="NextMove")
+CLICK = '{"kind": "move", "intent": "Click the Slasher profile", "effects": [], "move": {"name": "click", "mark": 4, "point": null, "double": false}}'
+
+
+def move_json(seen: str = '"Chrome shows its profiles."', choice: str = CLICK) -> str:
+    return f'{{"seen": {seen}, "next": {choice}}}'
+
+
+async def test_lifts_the_notes_a_model_put_inside_its_move() -> None:
+    nested = '{"next": {"seen": "Chrome shows its profiles.", "title": "Slasher download", "kind": "move", "intent": "Click the Slasher profile", "effects": [], "move": {"name": "click", "mark": 4, "point": null, "double": false}}}'
+    provider = ScriptedProvider({"primary": [structured(nested, "primary")]})
+    final = (await run(provider, request("Look", role="act", output=MOVE_OUTPUT), ("primary",)))[-1]
+
+    assert isinstance(final, ReasoningDone)
+    chosen = NextMove.model_validate_json(final.text)
+    assert (chosen.seen, chosen.title) == ("Chrome shows its profiles.", "Slasher download")
+    assert isinstance(chosen.next, MakeMove)
+    assert [call.model for call in provider.calls] == ["primary"]
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        CLICK.replace("Click the Slasher profile", "x"),
+        CLICK.replace("Click the Slasher profile", "I"),
+        '{"kind": "ask", "question": "I", "choices": null}',
+        '{"kind": "ask", "question": "? ?", "choices": null}',
+    ],
+)
+async def test_asks_again_when_a_move_or_question_is_not_a_real_sentence(choice: str) -> None:
+    provider = ScriptedProvider({"primary": [structured(move_json(choice=choice), "primary")] * 2, "fallback": [structured(move_json(), "fallback")]})
+    final = (await run(provider, request("Look", role="act", output=MOVE_OUTPUT), PLANNERS))[-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert final.model == "fallback"
+    assert [call.model for call in provider.calls] == ["primary", "primary", "fallback"]
+
+
+@pytest.mark.parametrize("question", ["Which profile?", "Slasher or Ngabonziza?", "Quelle adresse e-mail ?"])
+async def test_a_short_real_question_is_kept(question: str) -> None:
+    provider = ScriptedProvider({"primary": [structured(move_json(choice=f'{{"kind": "ask", "question": "{question}", "choices": null}}'), "primary")]})
+    final = (await run(provider, request("Look", role="act", output=MOVE_OUTPUT), ("primary",)))[-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert [call.model for call in provider.calls] == ["primary"]

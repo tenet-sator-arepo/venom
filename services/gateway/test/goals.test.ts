@@ -503,7 +503,7 @@ describe("sure moves: one thought, several moves, each checked on the screen", (
 });
 
 describe("resuming: a loose continue picks the unfinished job up where it stopped", () => {
-  it("carries the old goal, title, checklist, moves, notes and her answers into the resumed job, and asks nothing again", async () => {
+  it("carries the old goal, title, checklist, moves, notes and her answers into the resumed job, leads with her newest words, and asks nothing again", async () => {
     gateway.brain.mover = movesWith([
       { seen: "The desktop is showing.", steps: ["Open ChatGPT", "Ask about trending models", "Read the answer"], on: 1, title: "Trending AI models", next: { kind: "move", intent: "Open ChatGPT in Chrome", effects: [], move: { name: "open", app: "Chrome", open: "chatgpt.com", profile: null, window: null } } },
       { seen: "Chrome shows its profile picker.", on: 1, next: { kind: "ask", question: "Which Chrome account should I use?", choices: ["Cedrick", "Muncox"] } },
@@ -527,8 +527,9 @@ describe("resuming: a loose continue picks the unfinished job up where it stoppe
     expect(resumed.task.checklist.map((step) => step.words)).toEqual(["Open ChatGPT", "Ask about trending models", "Read the answer"]);
     await near.until((event) => event.type === "task" && event.task.request_text === "can you continue" && event.task.status === "completed");
     const asked = gateway.brain.moves.slice(before)[0];
-    expect(asked?.goal).toBe("ask ChatGPT which AI models are trending, then tell me the full list");
-    expect(asked?.guidance).toEqual(["Cedrick", "can you continue"]);
+    expect(asked?.goal).toBe("can you continue");
+    expect(asked?.resumed).toBe("ask ChatGPT which AI models are trending, then tell me the full list");
+    expect(asked?.guidance).toEqual(["Cedrick"]);
     expect(asked?.moves.map((made) => [made.intent, made.seen])).toEqual([["Open ChatGPT in Chrome", "The desktop is showing."]]);
     expect(asked?.unfinished).toEqual([]);
   });
@@ -653,6 +654,26 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
       "Part of the answer, read while scrolling up.",
     ]);
   });
+
+  it("does not keep clicking the same two places back and forth", async () => {
+    const menu: ScreenMark[] = [
+      { id: 1, kind: "button", name: "Profile menu", editable: false, password: false, box: { x: 1200, y: 10, width: 30, height: 30 } },
+      { id: 2, kind: "button", name: "Slasher", editable: false, password: false, box: { x: 1000, y: 200, width: 200, height: 30 } },
+    ];
+    const chrome: Screen = {
+      look: () => Observation.parse({ picture: screenPicture, width: 1280, height: 800, window: "New Tab - Google Chrome", app: "Chrome", marks: menu, focused: null }),
+      move: ({ move }) => ({ outcome: "done", detail: move.name === "click" && move.mark !== null ? `Clicked mark ${move.mark} '${menu[move.mark - 1]?.name ?? ""}' in 'New Tab'.` : "Done." }),
+    };
+    const click = (mark: 1 | 2): NextMove => ({ seen: "Chrome shows its profile menu.", next: { kind: "move", intent: `Click ${mark === 1 ? "the profile menu" : "the Slasher profile"}`, effects: [], move: { name: "click", mark, point: null, double: false } } });
+    gateway.brain.mover = movesWith([click(1), click(2), click(1), click(2), click(1), finished]);
+    const { here, near } = await account(chrome);
+    await say(here, "use slasher to download mysql");
+
+    const held = (await near.until(moved("refused"))) as MoveEvent;
+    expect(held.move).toMatchObject({ number: 5, detail: "I clicked these same two places back and forth and it did not get me further, so I did not click again. I will try another way." });
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name === "click" && command.move.mark)).toEqual([1, 2, 1, 2]);
+  });
 });
 
 describe("Definition of done 4: guidance while it works reaches every move after it", () => {
@@ -680,7 +701,7 @@ describe("Definition of done 4: guidance while it works reaches every move after
     const reply = await say(here, "the second one");
     expect(((await near.until(answered(reply))) as MessageEvent).message.text).toBe("Got it, carrying on with that.");
     await near.until(goal("completed"));
-    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["the second one"]);
+    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(['You asked: "Which account should I use, the first or the second?" The user answered: the second one']);
   });
 
   it("keeps a live checklist, the job's own title and the open question on the job, and a bare continue still reaches the brain", async () => {
@@ -703,12 +724,12 @@ describe("Definition of done 4: guidance while it works reaches every move after
     const first = await say(here, "continue");
     expect(((await near.until(answered(first))) as MessageEvent).message.text).toBe("Okay, carrying on.");
     await near.until((event) => event.type === "task" && event.task.asking?.question === "Which name should I click?");
-    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["continue"]);
+    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(['You asked: "Which one is you, buddy?" The user answered: continue']);
     await say(here, "the purple one, Novemba");
     const completed = (await near.until(goal("completed"))) as TaskEvent;
     expect(completed.task.asking).toBeNull();
     expect(completed.task.checklist.every((step) => step.state === "done")).toBe(true);
-    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(["continue", "the purple one, Novemba"]);
+    expect(gateway.brain.moves.at(-1)?.guidance).toEqual(['You asked: "Which one is you, buddy?" The user answered: continue', 'You asked: "Which name should I click?" The user answered: the purple one, Novemba']);
     expect(gateway.brain.moves.at(-1)?.checklist.map((step) => step.state)).toEqual(["done", "now", "next"]);
   });
 });

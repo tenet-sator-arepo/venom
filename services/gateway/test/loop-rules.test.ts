@@ -1,0 +1,66 @@
+import { Observation, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
+import { describe, expect, it } from "vitest";
+import { clicksAround } from "../src/loop.ts";
+import { pairedWords } from "../src/words.ts";
+
+const box = { x: 10, y: 10, width: 100, height: 30 };
+
+const marks: ScreenMark[] = [
+  { id: 1, kind: "button", name: "Profile menu", editable: false, password: false, box },
+  { id: 2, kind: "button", name: "Slasher", editable: false, password: false, box },
+  { id: 3, kind: "button", name: "Ngabonziza", editable: false, password: false, box },
+  { id: 4, kind: "button", name: "", editable: false, password: false, box },
+];
+
+const seen = Observation.parse({ picture: "QUJD", width: 1280, height: 800, window: "New Tab - Google Chrome", app: "Chrome", marks, focused: null });
+
+function onMark(mark: number): ScreenMove {
+  return { name: "click", mark, point: null, double: false };
+}
+
+function atPoint(x: number, y: number): ScreenMove {
+  return { name: "click", mark: null, point: { x, y }, double: false };
+}
+
+function clicked(mark: number, outcome: PastMove["outcome"] = "done"): PastMove {
+  return { intent: "Click it", move: onMark(mark), outcome, detail: `Clicked mark ${mark} '${marks[mark - 1]?.name ?? ""}' in 'New Tab'.`, seen: null };
+}
+
+function pointed(x: number, y: number): PastMove {
+  return { intent: "Click it", move: atPoint(x, y), outcome: "done", detail: `Clicked at ${x},${y}.`, seen: null };
+}
+
+describe("clicking back and forth", () => {
+  it("stops a fifth click that goes back to the same place again and again", () => {
+    expect(clicksAround(onMark(1), seen, [clicked(1), clicked(2), clicked(1), clicked(2)])).toBe(true);
+    expect(clicksAround(onMark(1), seen, [clicked(1), clicked(2), clicked(1), clicked(3)])).toBe(true);
+    expect(clicksAround(atPoint(5, 6), seen, [pointed(5, 6), pointed(90, 90), pointed(5, 6), pointed(90, 90)])).toBe(true);
+  });
+
+  it("lets the same click through when the pattern is not a circle", () => {
+    expect(clicksAround(onMark(3), seen, [clicked(1), clicked(2), clicked(1), clicked(2)])).toBe(false);
+    expect(clicksAround(onMark(1), seen, [clicked(1), clicked(1), clicked(1), clicked(1)])).toBe(false);
+    expect(clicksAround(onMark(1), seen, [clicked(2), clicked(1), clicked(2), clicked(1)])).toBe(false);
+    expect(clicksAround(onMark(1), seen, [clicked(1), clicked(2), clicked(1)])).toBe(false);
+  });
+
+  it("gives the model another chance once a click was refused or failed in between", () => {
+    expect(clicksAround(onMark(1), seen, [clicked(2), clicked(1), clicked(2), clicked(1, "refused")])).toBe(false);
+    expect(clicksAround(onMark(1), seen, [clicked(1), clicked(2, "failed"), clicked(1), clicked(2)])).toBe(false);
+  });
+
+  it("never judges a place it cannot name", () => {
+    expect(clicksAround(onMark(4), seen, [clicked(4), clicked(2), clicked(4), clicked(2)])).toBe(false);
+    expect(clicksAround({ name: "key", key: "enter" }, seen, [clicked(1), clicked(2), clicked(1), clicked(2)])).toBe(false);
+  });
+});
+
+describe("her answer to a question", () => {
+  it("keeps the question with the answer so the model knows what she answered", () => {
+    expect(pairedWords("What would you like me to download with Slasher?", " download mysql ")).toBe('You asked: "What would you like me to download with Slasher?" The user answered: download mysql');
+  });
+
+  it("stays within one message", () => {
+    expect(pairedWords("Which one?", "a".repeat(4000))).toHaveLength(4000);
+  });
+});

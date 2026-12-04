@@ -108,7 +108,7 @@ def blind(engine: EngineId, *, test_drive: bool) -> str:
 
 
 def briefing(asked: MoveRequest) -> list[ConversationEntry]:
-    entries = [said(f"The user's goal:\n{asked.goal}")]
+    entries = [said(f"The user's goal:\n{asked.goal}" if asked.resumed is None else picked_up(asked.goal, asked.resumed))]
     if asked.earlier is not None:
         entries.insert(0, said(f"What the user asked just before this:\n{asked.earlier.goal}\nHow it ended: {flat(asked.earlier.result)}"))
     if unfinished := [goal for goal in asked.unfinished if asked.earlier is None or goal.goal != asked.earlier.goal]:
@@ -131,6 +131,16 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said("\n".join(["What the user said while you worked, oldest first. It stays true for the whole job; where it differs from the goal, the newest words win:", *lines])))
     entries.append(said(screen(asked.observation)))
     return entries
+
+
+def picked_up(newest: str, resumed: str) -> str:
+    return "\n".join(
+        [
+            f"The user's goal, in their newest words:\n{newest}",
+            f"These words pick up an earlier job that did not finish. Its goal, as background only:\n{resumed}",
+            "Your moves, notes and checklist from that job are below. Do what the newest words ask; where they only say to carry on, finish the earlier goal. Where they differ from it, the newest words win, and when they make it a different job, write a new title.",
+        ]
+    )
 
 
 def left(goal: EarlierGoal) -> str:

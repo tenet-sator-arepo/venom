@@ -2273,6 +2273,7 @@ class MoveRequest(BaseModel):
     account_id: UUID
     engine: EngineId
     goal: MessageText
+    resumed: MessageText | None = None
     earlier: EarlierGoal | None
     unfinished: Annotated[
         list[EarlierGoal], Field(max_length=3, validate_default=True)

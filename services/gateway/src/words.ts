@@ -169,6 +169,13 @@ export function goalCannotWords(task: Task, reason: string): string {
 
 export const rereadWords = "I already read this part and kept notes on it, so I did not scroll back again.";
 
+export const circleWords = "I clicked these same two places back and forth and it did not get me further, so I did not click again. I will try another way.";
+
+export function pairedWords(question: string, answer: string): string {
+  const asked = `You asked: ${quoted(question)} The user answered: `;
+  return `${asked}${answer.trim().slice(0, 4000 - asked.length)}`;
+}
+
 export function goalFailedWords(task: Task, detail: string): string {
   return `That did not work. ${sentence(detail)} I stopped working on ${quoted(task.request_text)} after ${moves(task.moves)}.`;
 }

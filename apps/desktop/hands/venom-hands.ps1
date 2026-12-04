@@ -187,13 +187,26 @@ function Get-ProfileWords($Entry) {
 
 function Find-Profile($Profiles, [string]$Wanted) {
     $plain = ConvertTo-Plain $Wanted
-    $exact = @($Profiles | Where-Object { @((ConvertTo-Plain $_.Name), (ConvertTo-Plain $_.Person), (ConvertTo-Plain $_.Mail)) -contains $plain })
-    if ($exact.Length -gt 0) { return $exact }
+    if ($plain.Length -eq 0) { return @() }
+    $fields = @('Name', 'Person', 'Mail')
+    foreach ($field in $fields) {
+        $exact = @($Profiles | Where-Object { (ConvertTo-Plain $_.$field) -eq $plain })
+        if ($exact.Length -gt 0) { return $exact }
+    }
     $words = @($plain -split ' ' | Where-Object { $_ })
-    if ($words.Length -eq 0) { return @() }
+    $tied = @()
+    foreach ($field in @($fields + 'Plain')) {
+        $best = @(Get-BestProfiles $Profiles $words $field)
+        if ($best.Length -eq 1) { return $best }
+        if ($tied.Length -eq 0) { $tied = $best }
+    }
+    return $tied
+}
+
+function Get-BestProfiles($Profiles, [string[]]$Words, [string]$Field) {
     $scored = @(foreach ($candidate in $Profiles) {
-            $own = @($candidate.Plain -split ' ')
-            $hits = @($words | Where-Object { $own -contains $_ }).Length
+            $own = @((ConvertTo-Plain $candidate.$Field) -split ' ')
+            $hits = @($Words | Where-Object { $own -contains $_ }).Length
             if ($hits -gt 0) { [pscustomobject]@{ Profile = $candidate; Hits = $hits } }
         })
     if ($scored.Length -eq 0) { return @() }
