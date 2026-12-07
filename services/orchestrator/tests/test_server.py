@@ -4,7 +4,7 @@ import httpx2
 import pytest
 from pydantic import TypeAdapter
 
-from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
+from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
 from venom_orchestrator.embedding import EmbeddingCatalogue, EmbeddingService
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import MoveChooser
@@ -198,3 +198,13 @@ async def test_drafts_a_howto_from_the_words_the_user_typed() -> None:
     reply = taught_adapter.validate_json(response.text)
     assert isinstance(reply, TeachDone)
     assert reply.draft.name == "Sum in Calculator"
+
+
+async def test_judges_her_words_during_a_job_over_its_own_route() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "carry_on"}', "quick")]})
+    async with client(provider) as brain:
+        response = await brain.post("/v1/judge", json={"request_id": "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e09", "text": "you can continue", "question": None})
+
+    assert response.status_code == 200
+    reply = TypeAdapter(JudgeReply).validate_json(response.text)
+    assert isinstance(reply, JudgeDone) and reply.kind == "carry_on"

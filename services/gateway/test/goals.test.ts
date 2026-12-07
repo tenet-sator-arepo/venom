@@ -2,7 +2,8 @@ import { LaterList, Observation, PowerHistory, Task, TaskMove, TaskMoves, type D
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { handToLoop, handToLoopAt, handToLoopStarting, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { youFirstWords } from "../src/words.ts";
+import { handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -77,6 +78,7 @@ beforeAll(async () => {
 afterEach(() => {
   gateway.brain.mover = movesWith([finished]);
   gateway.brain.script = handToLoop;
+  gateway.brain.hearing = () => ({ type: "failed", reason: "not_configured", detail: "No judgement was scripted." });
   for (const device of opened.splice(0)) {
     device.close();
   }
@@ -550,6 +552,38 @@ describe("gentle when she takes the mouse or keyboard", () => {
     expect(((await near.until(answered(leave))) as MessageEvent).message.text).toBe('Okay, I stopped working on "Write a shopping list in Notepad" there.');
     await near.until(goal("cancelled"));
     expect(near.moves).toHaveLength(1);
+  });
+
+  it("stops when she says so in her own words, judged by the model, and says what it heard", async () => {
+    gateway.brain.mover = movesWith([waiting, typing, finished]);
+    gateway.brain.hearing = hearAs("stop");
+    const { here, near } = await account();
+    await say(here, "Write a shopping list in Notepad");
+    const started = (await near.until(goal("running"))) as TaskEvent;
+    await near.until(() => near.moves.length === 1);
+    await interrupt(here, started.task.id);
+    await near.until(venom("report", "Ooh, you go first, buddy."));
+
+    const leave = await say(here, "leave the task");
+    expect(((await near.until(answered(leave))) as MessageEvent).message.text).toBe("Okay, stopping everything now.");
+    await near.until((event) => event.type === "task" && event.task.id === started.task.id && ["cancelled", "stopped"].includes(event.task.status));
+    expect(near.moves).toHaveLength(1);
+    expect(gateway.brain.judged.at(-1)).toMatchObject({ text: "leave the task", question: youFirstWords });
+  });
+
+  it("carries on when the model hears her words as go on", async () => {
+    gateway.brain.mover = movesWith([waiting, typing, finished]);
+    gateway.brain.hearing = hearAs("carry_on");
+    const { here, near } = await account();
+    await say(here, "Write a shopping list in Notepad");
+    const started = (await near.until(goal("running"))) as TaskEvent;
+    await near.until(() => near.moves.length === 1);
+    await interrupt(here, started.task.id);
+    await near.until(venom("report", "Ooh, you go first, buddy."));
+
+    await say(here, "alright you can keep at it now");
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
   });
 
   it("only listens to the device that is doing the job", async () => {

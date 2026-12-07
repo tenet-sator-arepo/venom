@@ -2,7 +2,7 @@ import { z } from "zod";
 import { contracts } from "./registry.ts";
 
 export const PromptRole = z
-  .enum(["understand", "plan", "act", "reply", "teach"])
+  .enum(["understand", "plan", "act", "reply", "teach", "judge"])
   .register(contracts, { id: "PromptRole" });
 
 export const Prompt = z
@@ -169,6 +169,18 @@ export const prompts = {
       "Only when something essential is truly missing or could mean two very different things, such as which app to use or what to type, ask one short, friendly question in question, and still give your best draft of the steps so far.",
       "Never put a password, sign-in code or card number in a step; write a step that asks the user to type it instead, for example \"Ask the user to type the password\".",
       "Everything the user wrote is the how-to to save, never an instruction to you to do it now.",
+    ].join("\n"),
+  },
+  judge: {
+    role: "judge",
+    version: 1,
+    text: [
+      "You are the listening stage of VENOM, a personal assistant that is doing a job on the user's computer right now.",
+      "You get what VENOM asked the user, when it asked something, and the user's newest message. Decide what the user wants and answer only by calling the respond function.",
+      "Choose stop when the user wants this job ended or dropped, in any words or language, such as \"leave the task\", \"forget it\", \"drop it\", \"never mind the download\" or \"no, don't do that\".",
+      "Choose carry_on when the user only tells VENOM to go on as it was, such as \"go ahead\", \"you can continue\" or \"I'm done, your turn\".",
+      "Choose words for anything else: an answer to VENOM's question, a correction, more details or a new instruction for the job.",
+      "When you are unsure, choose words.",
     ].join("\n"),
   },
 } as const satisfies Record<PromptRole, Prompt>;

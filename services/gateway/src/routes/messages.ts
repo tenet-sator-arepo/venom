@@ -3,6 +3,7 @@ import type { DeviceRef, Kept } from "@venom/db";
 import { SafetyError } from "@venom/safety";
 import { TaskError } from "@venom/tasks";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
+import { v7 as uuidv7 } from "uuid";
 import { z } from "zod";
 import { requireSignedIn } from "../auth.ts";
 import type { GatewayContext } from "../context.ts";
@@ -57,12 +58,39 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     trace.accepted({ request_id: requestId, message_id: message.id });
     trace.message(message);
     try {
-      const text = await answerOf(device, requestId, command, log);
+      const text = await answerOf(device, requestId, await heard(device, requestId, command, log), log);
       trace.message(await store.recordMessage({ device, requestId, speaker: "venom", text }));
       trace.completed();
     } catch (error) {
       log.error({ err: error }, "could not record the reply to a chat command");
       trace.failed(notDone);
+    }
+  }
+
+  async function heard(device: DeviceRef, requestId: string, command: Command, log: FastifyBaseLogger): Promise<Command> {
+    if (command.kind !== "guide" || command.word !== null) {
+      return command;
+    }
+    const reply = await brain.judge({ request_id: requestId, text: command.text, question: command.question }, stopping).catch((error: unknown) => {
+      log.warn({ err: error }, "the brain could not judge her words, so they reach the job as they are");
+      return null;
+    });
+    if (reply === null || reply.type === "failed") {
+      return command;
+    }
+    try {
+      const { engine } = await power.status(device.account_id);
+      broadcastPower(device.account_id, uuidv7(), await power.charge({ device, requestId, engine, model: reply.model, usage: reply.usage }));
+    } catch (error) {
+      log.error({ err: error }, "could not record the power judging her words used");
+    }
+    switch (reply.kind) {
+      case "stop":
+        return { kind: "stop" };
+      case "carry_on":
+        return { ...command, word: "yes" };
+      case "words":
+        return command;
     }
   }
 

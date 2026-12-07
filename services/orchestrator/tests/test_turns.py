@@ -11,6 +11,9 @@ from venom_contracts.models import (
     EngineId,
     HowToChoice,
     HowToPick,
+    JudgeDone,
+    JudgeFailed,
+    JudgeRequest,
     MemoryContext,
     OpenAppAction,
     PlanDraft,
@@ -381,3 +384,29 @@ async def test_confirms_a_saved_memory_without_treating_it_as_a_task() -> None:
     assert (final.intent, final.text) == ("question", "I will remember your dentist appointment.")
     assert [call.model for call in provider.calls] == [PRIMARY]
     assert "Just saved:" in provider.calls[0].system
+
+
+def judged(text: str, question: str | None = None) -> JudgeRequest:
+    return JudgeRequest(request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e09"), text=text, question=question)
+
+
+def judge_with(provider: ScriptedProvider) -> Orchestrator:
+    return Orchestrator(Reasoner(provider, Limits(first_output=0.5, idle=0.5, total=2.0)), EngineCatalogue(("quick",)))
+
+
+async def test_hears_any_words_that_drop_the_job_as_stop() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "stop"}', "quick", cost_micro_usd=60)]})
+    reply = await judge_with(provider).judge(judged("leave the task", "Ooh, you go first, buddy."))
+
+    assert isinstance(reply, JudgeDone)
+    assert (reply.kind, reply.model, reply.usage.cost_micro_usd) == ("stop", "quick", 60)
+    assert [(turn.role, turn.text) for turn in provider.calls[0].turns] == [("user", "VENOM asked: Ooh, you go first, buddy.\nThe user's newest message: leave the task")]
+
+
+async def test_says_plainly_when_it_could_not_judge_the_words() -> None:
+    down: list[Step] = [ReasoningError("unavailable", "The model service could not be reached.")]
+    provider = ScriptedProvider({"quick": [down]})
+    reply = await judge_with(provider).judge(judged("leave the task"))
+
+    assert isinstance(reply, JudgeFailed)
+    assert reply.reason == "unavailable"

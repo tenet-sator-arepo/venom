@@ -10,6 +10,7 @@ from typing import cast
 from pydantic import BaseModel, ValidationError
 
 from venom_contracts.models import (
+    AnswerJudgement,
     AskUser,
     ConnectorService,
     ConversationEntry,
@@ -35,7 +36,7 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement}
 
 SHAPE_TRIES = 2
 

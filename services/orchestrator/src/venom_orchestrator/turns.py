@@ -5,11 +5,16 @@ from time import perf_counter
 
 from venom_contracts.engines import get_engine
 from venom_contracts.models import (
+    AnswerJudgement,
     ConnectorService,
     ConversationEntry,
     HowToChoice,
     HowToPick,
     Intent,
+    JudgeDone,
+    JudgeFailed,
+    JudgeReply,
+    JudgeRequest,
     MemoryContext,
     PlanDraft,
     PromptRole,
@@ -39,6 +44,7 @@ UNDERSTANDING_CONTEXT = 6
 HISTORY_CHARACTERS = 24_000
 ANSWER_TOKENS = 3000
 UNDERSTAND_TOKENS = 512
+JUDGE_TOKENS = 256
 PLAN_TOKENS = 4000
 ANSWER_CHARACTERS = 16_000
 CUT_NOTICE = "\n\n*The answer was cut here because it reached the length limit.*"
@@ -57,6 +63,36 @@ class Orchestrator:
     @property
     def catalogue(self) -> EngineCatalogue:
         return self._catalogue
+
+    async def judge(self, asked: JudgeRequest) -> JudgeReply:
+        context = {"request_id": str(asked.request_id)}
+        said = asked.text if asked.question is None else f"VENOM asked: {asked.question}\nThe user's newest message: {asked.text}"
+        messages = [ConversationEntry(speaker="user", text=said)]
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="judge",
+            prompt_version=get_prompt("judge").version,
+            messages=messages,
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="AnswerJudgement"),
+            max_output_tokens=JUDGE_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        kind = AnswerJudgement.model_validate_json(text).kind
+                        log.info("heard the user's words during a job as %s", kind.replace("_", " "), extra=context)
+                        return JudgeDone(type="judged", kind=kind, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not judge the user's words during a job: %s", reason, extra=context)
+                        return JudgeFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return JudgeFailed(type="failed", reason="internal", detail="Judging the words ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

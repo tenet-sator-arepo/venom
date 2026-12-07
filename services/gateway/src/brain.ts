@@ -1,4 +1,4 @@
-import { AvailableEngines, EmbeddingFailure, Embeddings, MoveReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type MoveRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
+import { AvailableEngines, EmbeddingFailure, Embeddings, JudgeReply, MoveReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type JudgeRequest, type MoveRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
 
@@ -6,6 +6,7 @@ export interface Brain {
   turn(request: TurnRequest, signal: AbortSignal): AsyncGenerator<TurnEvent>;
   move(request: MoveRequest, signal: AbortSignal): Promise<MoveReply>;
   teach(request: TeachRequest, signal: AbortSignal): Promise<TeachReply>;
+  judge(request: JudgeRequest, signal: AbortSignal): Promise<JudgeReply>;
   engines(): Promise<readonly EngineId[]>;
   embed(request: EmbeddingRequest): Promise<Embeddings>;
 }
@@ -37,12 +38,14 @@ export interface BrainClientOptions {
   readonly embedMs?: number;
   readonly moveMs?: number;
   readonly teachMs?: number;
+  readonly judgeMs?: number;
 }
 
-export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000 }: BrainClientOptions): Brain {
+export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000, judgeMs = 15_000 }: BrainClientOptions): Brain {
   const endpoint = new URL("/v1/turns", url);
   const movesEndpoint = new URL("/v1/moves", url);
   const teachEndpoint = new URL("/v1/teach", url);
+  const judgeEndpoint = new URL("/v1/judge", url);
   const enginesEndpoint = new URL("/v1/engines", url);
   const embeddingsEndpoint = new URL("/v1/embeddings", url);
 
@@ -77,6 +80,10 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
 
     async teach(request, signal) {
       return posted(teachEndpoint, request, signal, teachMs, TeachReply);
+    },
+
+    async judge(request, signal) {
+      return posted(judgeEndpoint, request, signal, judgeMs, JudgeReply);
     },
 
     async engines() {

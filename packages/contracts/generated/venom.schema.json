@@ -16,6 +16,9 @@
       "$ref": "#/$defs/AnswerEvent"
     },
     {
+      "$ref": "#/$defs/AnswerJudgement"
+    },
+    {
       "$ref": "#/$defs/ApiError"
     },
     {
@@ -203,6 +206,15 @@
     },
     {
       "$ref": "#/$defs/Intent"
+    },
+    {
+      "$ref": "#/$defs/JudgeDone"
+    },
+    {
+      "$ref": "#/$defs/JudgeFailed"
+    },
+    {
+      "$ref": "#/$defs/JudgeRequest"
     },
     {
       "$ref": "#/$defs/KeepTaughtHowTo"
@@ -744,6 +756,26 @@
         "delta"
       ],
       "additionalProperties": false
+    },
+    "AnswerJudgement": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/AnswerKind"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "AnswerKind": {
+      "type": "string",
+      "enum": [
+        "stop",
+        "carry_on",
+        "words"
+      ]
     },
     "ApiError": {
       "type": "object",
@@ -2818,6 +2850,96 @@
         "task"
       ]
     },
+    "JudgeDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "judged"
+        },
+        "kind": {
+          "$ref": "#/$defs/AnswerKind"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "JudgeFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "JudgeReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/JudgeDone"
+        },
+        {
+          "$ref": "#/$defs/JudgeFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "JudgeRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "$ref": "#/$defs/MessageText"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "text",
+        "question"
+      ],
+      "additionalProperties": false
+    },
     "KeepTaughtHowTo": {
       "type": "object",
       "properties": {
@@ -4441,7 +4563,8 @@
         "plan",
         "act",
         "reply",
-        "teach"
+        "teach",
+        "judge"
       ]
     },
     "PublicKey": {
@@ -6636,7 +6759,8 @@
             "Intent",
             "PlanDraft",
             "NextMove",
-            "TaughtHowTo"
+            "TaughtHowTo",
+            "AnswerJudgement"
           ]
         }
       },

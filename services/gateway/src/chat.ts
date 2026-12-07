@@ -11,7 +11,7 @@ export type Command =
   | { readonly kind: "stop" }
   | { readonly kind: "answer"; readonly taskId: string; readonly stepId: string; readonly decision: ConfirmDecision }
   | { readonly kind: "answer_move"; readonly taskId: string; readonly moveId: string; readonly decision: ConfirmDecision }
-  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word }
+  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null }
   | { readonly kind: "run"; readonly taskId: string }
   | { readonly kind: "asking"; readonly ask: boolean; readonly effect: Effect | null }
   | { readonly kind: "say"; readonly text: string };
@@ -44,7 +44,7 @@ export async function decide(tasks: Tasks, goals: Goals, accountId: string, text
     }
   }
   if (goal !== null) {
-    return { kind: "guide", taskId: goal.task.id, text, word: spoken === null ? null : spoken.kind === "yes" ? "yes" : "no" };
+    return { kind: "guide", taskId: goal.task.id, text, word: spoken === null ? null : spoken.kind === "yes" ? "yes" : "no", question: goal.task.asking?.question ?? null };
   }
   if (spoken === null || spoken.kind === "no" || !spoken.runs) {
     return null;
