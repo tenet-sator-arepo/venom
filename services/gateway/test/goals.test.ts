@@ -168,6 +168,32 @@ describe("Definition of done 1: a goal is reached one move at a time", () => {
   });
 });
 
+describe("Smart waiting", () => {
+  it("looks again by itself while the screen is still moving, and asks the brain only once it settles", async () => {
+    gateway.brain.mover = movesWith([opening, typing, finished]);
+    const moving: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), calm: count !== 2 && count !== 3 }) };
+    const { here, near } = await account(moving);
+    const before = gateway.brain.moves.length;
+    await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
+
+    await near.until(goal("completed"));
+    expect(near.looks).toHaveLength(5);
+    expect(gateway.brain.moves.length - before).toBe(3);
+  });
+
+  it("stops looking again after two extra looks and lets the brain see the moving screen", async () => {
+    gateway.brain.mover = movesWith([opening, typing, finished]);
+    const restless: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), calm: count === 1 }) };
+    const { here, near } = await account(restless);
+    const before = gateway.brain.moves.length;
+    await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
+
+    await near.until(goal("completed"));
+    expect(near.looks).toHaveLength(7);
+    expect(gateway.brain.moves.length - before).toBe(3);
+  });
+});
+
 describe("Done always ends in a real sentence", () => {
   it("says what it finished when the model's answer is too short", async () => {
     gateway.brain.mover = movesWith([{ seen: "Bing shows the weather.", next: { kind: "done", answer: "I." } }]);

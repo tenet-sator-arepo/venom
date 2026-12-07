@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
@@ -372,6 +373,25 @@ async def test_logs_how_an_answer_in_the_wrong_shape_began(caplog: pytest.LogCap
 
     assert isinstance(events[-1], ReasoningFailed)
     assert 'the answer that did not fit the NextMove shape began: {"seen": "Notepad.", "next": {"kind": "wave"}}' in caplog.text
+
+
+async def test_takes_a_move_that_leaves_out_a_field_that_may_be_empty() -> None:
+    wrapped = '{"next": {"seen": "Claude is in front.", "kind": "move", "intent": "Open Chrome with Slasher", "effects": [], "move": {"name": "open", "app": "Google Chrome", "profile": "Slasher"}}}'
+    provider = ScriptedProvider({"primary": [structured(wrapped, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["next"]["move"]["open"] is None
+
+
+async def test_says_which_fields_broke_the_shape(caplog: pytest.LogCaptureFixture) -> None:
+    provider = ScriptedProvider({"primary": [structured('{"seen": "Notepad.", "next": {"kind": "move", "intent": "Click it", "effects": [], "move": {"name": "click"}}}', "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningFailed)
+    assert "the NextMove answer broke at: next.move.move.click" in caplog.text
 
 
 MOVE_OUTPUT = StructuredOutput(kind="structured", contract="NextMove")

@@ -52,6 +52,7 @@ REAL_WORDS = 2
 REAL_LETTERS = 5
 
 LIFTED = ("seen", "steps", "on", "title")
+FILL_ROUNDS = 4
 
 SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Calendar"}
 
@@ -200,12 +201,51 @@ def lifted(text: str) -> str:
 
 def validated(text: str, shape: type[BaseModel]) -> BaseModel:
     try:
-        return shape.model_validate_json(lifted(text) if shape is NextMove else text)
-    except ValidationError:
+        return completed(lifted(text) if shape is NextMove else text, shape)
+    except ValidationError as error:
         if shape is Intent and (intent := read_intent(text)) is not None:
             return intent
         log.warning("the answer that did not fit the %s shape began: %s", shape.__name__, " ".join(text.split())[:400])
+        log.warning("the %s answer broke at: %s", shape.__name__, "; ".join(broken(error)))
         raise ReasoningError("invalid_output", "The model did not answer in the required shape.") from None
+
+
+def completed(text: str, shape: type[BaseModel]) -> BaseModel:
+    try:
+        return shape.model_validate_json(text)
+    except ValidationError as error:
+        first = error
+    try:
+        value: object = json.loads(text)
+    except ValueError:
+        raise first from None
+    for _ in range(FILL_ROUNDS):
+        missing = [found["loc"] for found in first.errors() if found["type"] == "missing"]
+        if not missing or not all(emptied(value, place) for place in missing):
+            raise first
+        try:
+            return shape.model_validate_json(json.dumps(value))
+        except ValidationError as error:
+            first = error
+    raise first
+
+
+def emptied(value: object, place: tuple[int | str, ...]) -> bool:
+    *path, last = place
+    here = value
+    for step in path:
+        if isinstance(here, dict) and step in here:
+            here = cast(dict[str, object], here)[cast(str, step)]
+        elif isinstance(here, list) and isinstance(step, int) and step < len(cast(list[object], here)):
+            here = cast(list[object], here)[step]
+    if not isinstance(here, dict) or last in here:
+        return False
+    cast(dict[str, object], here)[cast(str, last)] = None
+    return True
+
+
+def broken(error: ValidationError) -> list[str]:
+    return [f"{'.'.join(str(step) for step in found['loc'])} ({found['type']})" for found in error.errors()[:4]]
 
 
 def done(completion: Completion, shape: type[BaseModel] | None) -> ReasoningDone:

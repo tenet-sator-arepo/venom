@@ -190,6 +190,8 @@ const thinkingHiccups: ReadonlySet<string> = new Set(["unavailable", "timeout", 
 
 const longestThinkingWaitMs = 30_000;
 
+export const settleLooks = 2;
+
 const finishedAs: Record<CommandOutcome, MoveOutcome> = {
   done: "done",
   failed: "failed",
@@ -966,11 +968,11 @@ export class GoalLoop {
     return carry;
   }
 
-  async #look(driving: Driving, turn: Turn): Promise<Looked> {
+  async #look(driving: Driving, turn: Turn, settles = settleLooks): Promise<Looked> {
     const answer = await this.#command(driving, turn, { kind: "observe", task_id: driving.taskId }, observeMs);
     switch (answer.kind) {
       case "observation":
-        return { kind: "seen", observation: answer.observation };
+        return answer.observation.calm || settles === 0 || driving.abort.signal.aborted ? { kind: "seen", observation: answer.observation } : this.#look(driving, turn, settles - 1);
       case "report":
         return { kind: "unseen", outcome: answer.outcome, detail: answer.detail };
       case "lost":
