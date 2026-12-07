@@ -541,6 +541,12 @@
       "$ref": "#/$defs/StructuredOutput"
     },
     {
+      "$ref": "#/$defs/StuckBrain"
+    },
+    {
+      "$ref": "#/$defs/StuckEngine"
+    },
+    {
       "$ref": "#/$defs/SureMove"
     },
     {
@@ -2294,6 +2300,17 @@
             "maxLength": 60,
             "pattern": "\\S"
           }
+        },
+        "stuck": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StuckBrain"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -6601,6 +6618,51 @@
       "required": [
         "kind",
         "contract"
+      ],
+      "additionalProperties": false
+    },
+    "StuckBrain": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "$ref": "#/$defs/StuckEngine"
+        },
+        "stronger": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StuckEngine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "engine",
+        "stronger"
+      ],
+      "additionalProperties": false
+    },
+    "StuckEngine": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/EngineId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "level": {
+          "$ref": "#/$defs/EngineLevel"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "level"
       ],
       "additionalProperties": false
     },

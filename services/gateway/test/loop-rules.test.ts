@@ -1,6 +1,6 @@
-import { Observation, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
+import { Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clicksAround } from "../src/loop.ts";
+import { clicksAround, same, strongerEngine } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -62,5 +62,31 @@ describe("her answer to a question", () => {
 
   it("stays within one message", () => {
     expect(pairedWords("Which one?", "a".repeat(4000))).toHaveLength(4000);
+  });
+});
+
+describe("a stronger engine when the brain is not thinking well", () => {
+  const every: ReadonlySet<EngineId> = new Set<EngineId>(["dove", "sparrow", "turbo", "comet", "stormi", "falcon", "viper", "utopia", "phantom", "nova", "titan", "oracle"]);
+
+  it("goes up one level to the lightest engine there", () => {
+    expect(strongerEngine("dove", every, 500)?.id).toBe("turbo");
+    expect(strongerEngine("sparrow", every, 500)?.id).toBe("turbo");
+    expect(strongerEngine("viper", every, 500)?.id).toBe("oracle");
+  });
+
+  it("skips an engine that is resting", () => {
+    expect(strongerEngine("dove", new Set<EngineId>(["dove", "comet", "stormi"]), 500)?.id).toBe("comet");
+  });
+
+  it("offers nothing above the top level, with no power left, or when nothing stronger is awake", () => {
+    expect(strongerEngine("oracle", every, 500)).toBeNull();
+    expect(strongerEngine("dove", every, 0)).toBeNull();
+    expect(strongerEngine("dove", new Set<EngineId>(["dove", "sparrow", "utopia"]), 500)).toBeNull();
+  });
+
+  it("knows her pick however she writes it", () => {
+    expect(same("  switch to TURBO and carry on ", "Switch to Turbo and carry on")).toBe(true);
+    expect(same("Keep trying", null)).toBe(false);
+    expect(same("Keep trying please", "Keep trying")).toBe(false);
   });
 });

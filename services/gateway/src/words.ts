@@ -157,6 +157,24 @@ export const youDoneWords = "You are done, so I am carrying on.";
 
 export const lostThinkingWords = "Ooh, I cannot reach my thinking right now, buddy; the network may have dropped. I am holding the job and will keep trying by myself.";
 
+export function stuckWords(engine: string, stronger: string | null): string {
+  return stronger === null
+    ? "Oh buddy, my brain isn't thinking well right now. Your job is safe: I paused it right where it was. Say keep trying and I will pick it up again, or stop to leave it."
+    : `Oh buddy, my brain isn't thinking well on ${engine} right now. Your job is safe: I paused it right where it was. ${stronger} thinks harder; want me to switch and carry on?`;
+}
+
+export function switchChoice(engine: string): string {
+  return `Switch to ${engine} and carry on`;
+}
+
+export const keepTryingChoice = "Keep trying";
+
+export function switchedWords(engine: string): string {
+  return `Switched to ${engine}. Carrying on from where I stopped, buddy.`;
+}
+
+export const keepTryingWords = "Okay, trying again from where I stopped.";
+
 export const backThinkingWords = "I can think again. I am looking at the screen again and carrying on.";
 
 export function goneThinkingWords(task: Task): string {

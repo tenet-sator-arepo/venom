@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Engine } from "./power.ts";
 import { Email, Id, Timestamp } from "./primitives.ts";
 import { progressOf, sameProgress } from "./progress.ts";
 import { contracts } from "./registry.ts";
@@ -308,10 +309,20 @@ export const ChecklistStep = z
   })
   .register(contracts, { id: "ChecklistStep" });
 
+export const StuckEngine = Engine.pick({ id: true, name: true, level: true }).register(contracts, { id: "StuckEngine" });
+
+export const StuckBrain = z
+  .strictObject({
+    engine: StuckEngine,
+    stronger: StuckEngine.nullable(),
+  })
+  .register(contracts, { id: "StuckBrain" });
+
 export const GoalQuestion = z
   .strictObject({
     question: said(goalLimits.question),
     choices: z.array(said(goalLimits.choiceWords)).max(goalLimits.choices),
+    stuck: StuckBrain.nullable().default(null),
   })
   .register(contracts, { id: "GoalQuestion" });
 
@@ -447,6 +458,8 @@ export type TaskProgress = z.infer<typeof TaskProgress>;
 export type Task = z.infer<typeof Task>;
 export type ChecklistState = z.infer<typeof ChecklistState>;
 export type ChecklistStep = z.infer<typeof ChecklistStep>;
+export type StuckEngine = z.infer<typeof StuckEngine>;
+export type StuckBrain = z.infer<typeof StuckBrain>;
 export type GoalQuestion = z.infer<typeof GoalQuestion>;
 export type SkillStatus = z.infer<typeof SkillStatus>;
 export type Skill = z.infer<typeof Skill>;

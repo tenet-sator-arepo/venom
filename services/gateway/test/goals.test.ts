@@ -64,6 +64,8 @@ const waiting: NextMove = { seen: "The page is loading.", next: { kind: "move", 
 
 const longWait: NextMove = { seen: "The page is loading.", next: { kind: "move", intent: "Wait for the page", effects: [], move: { name: "pause", seconds: 10 } } };
 
+const junk = { type: "failed", reason: "invalid_output", detail: "The model did not give a usable answer.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } as const;
+
 const finished: NextMove = { seen: "The list is in Notepad.", next: { kind: "done", answer: "Your shopping list is in Notepad." } };
 
 beforeAll(async () => {
@@ -267,6 +269,50 @@ describe("gentle when the connection drops", () => {
     await near.until(venom("report", "I can think again."));
     await near.until(goal("completed"));
     expect(near.events.filter(venom("report", "Ooh, I cannot reach my thinking"))).toHaveLength(1);
+    expect(near.moves).toHaveLength(1);
+  }, drillMs);
+
+  it("pauses with my brain isn't thinking well when every answer is junk, and switches to a stronger engine when she picks it", async () => {
+    let calls = 0;
+    const script = movesWith([typing, finished]);
+    gateway.brain.mover = (request) => {
+      calls += 1;
+      return calls <= 3 ? junk : script(request);
+    };
+    const { here, near } = await account();
+    await gateway.power.grant({ email: `goals-${accounts}@venom.test`, units: 1000, note: "Test grant" });
+    await say(here, "Write a shopping list in Notepad");
+    const stuck = (await near.until((event) => event.type === "task" && event.task.asking?.stuck != null)) as TaskEvent;
+    expect(stuck.task.status).toBe("awaiting_confirmation");
+    expect(stuck.task.asking).toEqual({
+      question: "Oh buddy, my brain isn't thinking well on Dove right now. Your job is safe: I paused it right where it was. Turbo thinks harder; want me to switch and carry on?",
+      choices: ["Switch to Turbo and carry on", "Keep trying"],
+      stuck: { engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } },
+    });
+    await say(here, "Switch to Turbo and carry on");
+    await near.until(venom("report", "Switched to Turbo. Carrying on from where I stopped, buddy."));
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.at(-1)?.engine).toBe("turbo");
+    expect(gateway.brain.moves.at(-1)?.guidance).toEqual([]);
+    expect(near.moves).toHaveLength(1);
+  }, drillMs);
+
+  it("offers only to keep trying when nothing stronger can help, and carries on with the same engine", async () => {
+    let calls = 0;
+    const script = movesWith([typing, finished]);
+    gateway.brain.mover = (request) => {
+      calls += 1;
+      return calls <= 3 ? junk : script(request);
+    };
+    const { here, near } = await account();
+    await say(here, "Write a shopping list in Notepad");
+    const stuck = (await near.until((event) => event.type === "task" && event.task.asking?.stuck != null)) as TaskEvent;
+    expect(stuck.task.asking?.choices).toEqual(["Keep trying"]);
+    expect(stuck.task.asking?.stuck?.stronger).toBeNull();
+    await say(here, "Keep trying");
+    await near.until(venom("report", "Okay, trying again from where I stopped."));
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.at(-1)?.engine).toBe("dove");
     expect(near.moves).toHaveLength(1);
   }, drillMs);
 

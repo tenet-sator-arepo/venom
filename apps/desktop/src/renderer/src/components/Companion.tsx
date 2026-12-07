@@ -1,4 +1,4 @@
-import type { ChecklistStep, Message, SafetySettings, Task } from "@venom/contracts";
+import type { ChecklistStep, Message, SafetySettings, StuckBrain, Task } from "@venom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
@@ -9,6 +9,7 @@ import { movesOf } from "../tasks-state.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { EngineSwitch, stuckChoices, stuckEyebrow, stuckTitle } from "./StuckBrain.tsx";
 
 type Tone = "green" | "amber";
 
@@ -200,6 +201,55 @@ function Choices({ choices, picked, onPick }: { readonly choices: readonly strin
   );
 }
 
+interface StuckProps {
+  readonly stuck: StuckBrain;
+  readonly choices: readonly string[];
+  readonly picked: string | null;
+  readonly onPick: (choice: string) => void;
+  readonly onStop: (() => void) | null;
+}
+
+function Stuck({ stuck, choices, picked, onPick, onStop }: StuckProps) {
+  const { switching, keep } = stuckChoices(stuck, choices);
+  const busy = picked !== null;
+  return (
+    <div className="relative flex flex-col gap-2.5">
+      <EngineSwitch stuck={stuck} />
+      {switching !== null && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onPick(switching)}
+          className="flex h-13 items-center justify-center gap-2 rounded-full bg-linear-to-b from-[#ffe2a8] to-status-wait px-4 text-[14.5px] font-semibold text-black shadow-[0_0_30px_-6px_rgba(242,196,109,0.95)] disabled:opacity-50"
+        >
+          <Icon name="bolt" className="h-4.5 w-4.5" />
+          {switching}
+        </button>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onPick(keep)}
+          className={`flex h-11 items-center justify-center gap-2 rounded-full border text-[13.5px] transition-colors disabled:opacity-50 ${switching === null ? "border-status-wait/60 bg-status-wait/[0.12] font-semibold text-white" : "border-white/12 bg-white/[0.035] text-white/85 hover:border-status-wait/60"}`}
+        >
+          <Icon name="retry" className="h-4 w-4" />
+          {keep}
+        </button>
+        <button
+          type="button"
+          disabled={onStop === null}
+          onClick={() => onStop?.()}
+          className="flex h-11 items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.035] text-[13.5px] text-white/70 transition-colors hover:border-red-400/60 hover:text-red-300"
+        >
+          <Icon name="stop" className="h-3.5 w-3.5" />
+          Stop
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Finished({ task, onOpen }: { readonly task: Task; readonly onOpen: () => void }) {
   const ok = task.status === "completed";
   const words = answerWords(task) ?? (ok ? "All done." : "I could not finish this one, buddy.");
@@ -268,7 +318,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const root = useRef<HTMLDivElement>(null);
   const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
   const task: Task | null = view.kind === "hidden" || view.kind === "ready" ? null : view.task;
-  const question = view.kind === "ask" ? view.question.question : null;
+  const question = view.kind === "ask" || view.kind === "stuck" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
 
@@ -300,7 +350,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     };
   }, [bridge, connection]);
 
-  const asking = view.kind === "ask" || view.kind === "confirm";
+  const asking = view.kind === "ask" || view.kind === "stuck" || view.kind === "confirm";
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null) {
@@ -373,6 +423,22 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
             }}
           />
           <TellBar key="ask" placeholder="Or say it any way you like" busy={saying} big={false} onSay={(text) => void say(text)} />
+        </Shell>
+      )}
+      {view.kind === "stuck" && (
+        <Shell tone="amber">
+          <Head eyebrow={stuckEyebrow} title={stuckTitle} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
+          <Checklist steps={view.task.checklist} />
+          <Stuck
+            stuck={view.stuck}
+            choices={view.question.choices}
+            picked={picked}
+            onStop={stop}
+            onPick={(choice) => {
+              setPicked(choice);
+              void say(choice);
+            }}
+          />
         </Shell>
       )}
       {view.kind === "confirm" && (

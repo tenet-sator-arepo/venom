@@ -103,6 +103,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
       loadMoves,
       answerMove: (taskId, moveId, decision) => void answerMove(taskId, moveId, decision),
       carryOn: () => void send("continue"),
+      say: (words) => void send(words),
       watch: () => setPlace("screen"),
     }),
     [state, device.id, devices.devices, controlling, control, sending, answer, answerMove, loadMoves, stopTask, send],

@@ -1,4 +1,4 @@
-import type { ChatDocument, ConfirmDecision, ConfirmRequest, Device, Message, Task, TaskMove } from "@venom/contracts";
+import type { ChatDocument, ConfirmDecision, ConfirmRequest, Device, Message, StuckBrain, Task, TaskMove } from "@venom/contracts";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { StoreApi } from "zustand/vanilla";
@@ -16,6 +16,7 @@ import { JobCard } from "./JobCard.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { PlanCard } from "./PlanCard.tsx";
 import { routeTag } from "./StepList.tsx";
+import { EngineSwitch, stuckChoices, stuckEyebrow, stuckTitle } from "./StuckBrain.tsx";
 import { Chip, Popup, TaskFold } from "./TaskFold.tsx";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -79,6 +80,7 @@ export interface Plans {
   loadMoves(taskId: string): void;
   answerMove(taskId: string, moveId: string, decision: ConfirmDecision): void;
   carryOn(taskId: string): void;
+  say(text: string): void;
   watch(): void;
 }
 
@@ -306,11 +308,64 @@ function PausedDecision({ message, task, plans, onOpenLink }: { readonly message
   );
 }
 
+function stuckJob(task: Task | undefined, job: boolean): { readonly task: Task; readonly stuck: StuckBrain; readonly choices: readonly string[] } | null {
+  const asking = task?.asking ?? null;
+  if (!job || task === undefined || task.status !== "awaiting_confirmation" || asking === null || asking.stuck === null) {
+    return null;
+  }
+  return { task, stuck: asking.stuck, choices: asking.choices };
+}
+
+function StuckDecision({ message, job, plans, onOpenLink }: { readonly message: Message; readonly job: NonNullable<ReturnType<typeof stuckJob>>; readonly plans: Plans; readonly onOpenLink: (url: string) => void }) {
+  const [open, show, hide] = usePopup();
+  const [picked, setPicked] = useState<string | null>(null);
+  const { task, stuck } = job;
+  const { switching, keep } = stuckChoices(stuck, job.choices);
+  const busy = picked !== null || plans.stopping(task.id);
+  const pick = (choice: string) => {
+    setPicked(choice);
+    plans.say(choice);
+  };
+  return (
+    <>
+      <DecisionCard eyebrow={stuckEyebrow} title={stuckTitle} tone="amber" onSee={show} details={<EngineSwitch stuck={stuck} />}>
+        <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center">
+          <div className="flex sm:min-w-0 sm:flex-1">
+            {switching !== null ? (
+              <SlideToConfirm label={`Slide to switch to ${stuck.stronger?.name ?? ""}`} busyLabel="Switching" icon="bolt" tone="amber" busy={busy} onConfirm={() => pick(switching)} />
+            ) : (
+              <SlideToConfirm label="Slide to keep trying" busyLabel="Trying again" icon="retry" tone="amber" busy={busy} onConfirm={() => pick(keep)} />
+            )}
+          </div>
+          <div className="flex items-center gap-2.5">
+            {switching !== null && (
+              <button type="button" disabled={busy} onClick={() => pick(keep)} className={`${button.compact} h-14 flex-1 px-4`}>
+                <Icon name="retry" className="h-4 w-4" />
+                {keep}
+              </button>
+            )}
+            <RefuseButton label="Stop" icon="stop" busy={busy} onRefuse={() => plans.stop(task.id)} />
+          </div>
+        </div>
+      </DecisionCard>
+      {open && (
+        <Popup title={jobTitle(task, task.request_text)} subtitle={foldTitle(task.request_text)} chips={<EngineSwitch stuck={stuck} />} onClose={hide}>
+          <div className="flex flex-col gap-3 text-[14.5px]">
+            <Markdown source={message.text} onOpenLink={onOpenLink} />
+            <p className={text.support}>Everything I did so far is kept. You can also type your answer in the chat.</p>
+          </div>
+        </Popup>
+      )}
+    </>
+  );
+}
+
 const MessageItem = memo(function MessageItem({ message, from, plans, task, job, onOpenLink, onSaveDocument }: MessageItemProps) {
   const mine = message.speaker === "user";
   const reply = openReply(message, plans, task);
   const waiting = message.kind === "plan" && task?.status === "planned" ? task : null;
   const paused = pausedJob(plans, task, job);
+  const stuck = stuckJob(task, job);
   const edge = message.kind === "question" ? "border-l-4 border-l-status-wait" : message.kind === "report" ? (reportEdge[task?.status ?? "completed"] ?? "") : "";
   return (
     <article className={`flex animate-rise gap-3 ${mine ? "justify-end" : "justify-start"}`}>
@@ -323,6 +378,8 @@ const MessageItem = memo(function MessageItem({ message, from, plans, task, job,
           <PlanDecision message={message} task={waiting} plans={plans} onOpenLink={onOpenLink} />
         ) : reply !== null ? (
           <QuestionDecision message={message} reply={reply} onOpenLink={onOpenLink} />
+        ) : stuck !== null ? (
+          <StuckDecision message={message} job={stuck} plans={plans} onOpenLink={onOpenLink} />
         ) : paused !== null ? (
           <PausedDecision message={message} task={paused} plans={plans} onOpenLink={onOpenLink} />
         ) : (
