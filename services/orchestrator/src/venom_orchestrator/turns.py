@@ -88,6 +88,8 @@ class Orchestrator:
             resumed = picked_job(read, turn.jobs)
             if resumed is not None:
                 log.info("handing the task to the look, think, act loop to resume unfinished job %d", resumed, extra=context)
+            elif picked is None and read.start is not None:
+                log.info("handing the task to the look, think, act loop, starting by opening %s straight away", read.start.app, extra=context)
             elif picked is None:
                 log.info("handing the task to the look, think, act loop", extra=context)
             else:

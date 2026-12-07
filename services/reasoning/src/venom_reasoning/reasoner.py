@@ -199,7 +199,8 @@ def lifted(text: str) -> str:
         return text
     chosen = dict(cast(dict[str, object], inner))
     if isinstance(chosen.get("next"), dict):
-        return json.dumps({**{key: kept for key, kept in answer.items() if key != "next"}, **chosen})
+        whole = {**{key: kept for key, kept in answer.items() if key != "next"}, **chosen}
+        return json.dumps({key: kept for key, kept in whole.items() if key in NextMove.model_fields})
     moved = {key: chosen.pop(key) for key in LIFTED if key in chosen}
     return json.dumps({**moved, **{key: kept for key, kept in answer.items() if key != "next"}, "next": chosen})
 

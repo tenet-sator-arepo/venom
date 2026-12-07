@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -172,6 +173,15 @@ async def test_hands_the_gateway_the_first_move_the_words_already_name() -> None
     assert isinstance(final, TurnDone)
     assert final.start is not None
     assert (final.start.app, final.start.profile, final.start.open) == ("Chrome", "work", None)
+
+
+async def test_says_in_the_log_when_a_job_starts_by_opening_an_app_straight_away(caplog: pytest.LogCaptureFixture) -> None:
+    understood = '{"kind": "task", "start": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}}'
+    provider = ScriptedProvider({"quick": [structured(understood, "quick")]})
+    with caplog.at_level(logging.INFO):
+        await run(provider, turn("open chrome with work and download python", task_mode="loop"))
+
+    assert "starting by opening Chrome straight away" in caplog.text
 
 
 async def test_gives_no_first_move_for_a_resumed_job() -> None:
