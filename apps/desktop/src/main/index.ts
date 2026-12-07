@@ -17,7 +17,7 @@ import { documentFileName, documentText } from "./documents.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
 import { HandHelper } from "./hand-helper.ts";
-import { Hands } from "./hands.ts";
+import { downloadsBusy, Hands } from "./hands.ts";
 import { computerLink } from "./live-link.ts";
 import { Onboarding } from "./onboarding.ts";
 import { expiredNotice, removedNotice, SessionManager } from "./session-manager.ts";
@@ -265,6 +265,7 @@ function wire(): void {
     refused: (reason) => console.warn(`[venom] ${reason}`),
     worker: helper,
     watch: attention,
+    downloading: () => downloadsBusy(app.getPath("downloads")),
   });
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
   const awake = new Awake(powerSaveBlocker);

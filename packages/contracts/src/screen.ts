@@ -14,6 +14,7 @@ export const screenLimits = {
   typedText: 2000,
   scrollSteps: 10,
   pauseSeconds: 10,
+  downloadSeconds: 60,
   intent: 200,
   seen: 1500,
   question: 500,
@@ -165,8 +166,10 @@ export const ScreenOpen = z
 export const ScreenPause = z
   .strictObject({
     name: z.literal("pause"),
-    seconds: z.int().min(1).max(screenLimits.pauseSeconds),
+    seconds: z.int().min(1).max(screenLimits.downloadSeconds),
+    download: z.boolean().optional(),
   })
+  .refine((pause) => pause.download === true || pause.seconds <= screenLimits.pauseSeconds, { message: `A pause that is not for a download lasts at most ${screenLimits.pauseSeconds} seconds.`, path: ["seconds"] })
   .register(contracts, { id: "ScreenPause" });
 
 export const ScreenMove = z

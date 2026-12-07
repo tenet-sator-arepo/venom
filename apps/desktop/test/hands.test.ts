@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { CommandBody, CommandFrame, CommandReport, DeviceAction, Observation, ObservationReport, RemoteAction, SpotReport, StepOutputChunk } from "@venom/contracts";
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
-import { Hands, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
+import { downloadsBusy, Hands, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
 
 const server = newKeyPair();
 const deviceId = randomUUID();
@@ -29,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -71,6 +74,7 @@ function bench(answer: Answer | null, own: readonly number[] = [], watch?: Hands
     worker,
     flushMs: 5,
     ...(watch === undefined ? {} : { watch }),
+    ...more,
   });
   const until = <T>(list: T[], count: number) =>
     new Promise<T[]>((resolve) => {
@@ -354,6 +358,28 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const [stopped] = await answered(1);
     expect(stopped).toMatchObject({ outcome: "stopped", detail: "Stopped after 0 of 5 seconds." });
     expect([calls.length, hands.busy]).toEqual([0, false]);
+  });
+
+  it("waits for a download only until it finishes, and never when none is running", async () => {
+    let checks = 0;
+    const { hands, calls, answered } = bench(async () => ok("unused"), [], undefined, { downloading: async () => ++checks < 3, downloadCheckMs: 5 });
+    const task = randomUUID();
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "pause", seconds: 60, download: true }, confirmed: false }).frame);
+    const [waited] = await answered(1);
+    expect(waited).toMatchObject({ outcome: "done", detail: "The download finished after 0 seconds." });
+    expect([checks, calls.length]).toEqual([3, 0]);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "pause", seconds: 60, download: true }, confirmed: false }).frame);
+    const [, idle] = await answered(2);
+    expect(idle).toMatchObject({ outcome: "done", detail: "No download was running, so there was nothing to wait for." });
+  });
+
+  it("sees a download in progress by its unfinished file in the downloads folder", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "venom-downloads-"));
+    await writeFile(join(folder, "mysql-installer.msi"), "done");
+    expect(await downloadsBusy(folder)).toBe(false);
+    await writeFile(join(folder, "Unconfirmed 4417.crdownload"), "part");
+    expect(await downloadsBusy(folder)).toBe(true);
+    expect(await downloadsBusy(join(folder, "missing"))).toBe(false);
   });
 
   it("says so when a look cannot be read", async () => {

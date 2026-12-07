@@ -715,7 +715,8 @@ class ScreenPause(BaseModel):
         extra="forbid",
     )
     name: Literal["pause"]
-    seconds: Annotated[int, Field(ge=1, le=10)]
+    seconds: Annotated[int, Field(ge=1, le=60)]
+    download: bool | None = None
 
 
 class ScreenPoint(BaseModel):

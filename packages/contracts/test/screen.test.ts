@@ -41,6 +41,13 @@ describe("a move", () => {
     expect(MoveChoice.safeParse(choice).success).toBe(false);
   });
 
+  it("pauses up to ten seconds, or up to a minute only while it waits for a download", () => {
+    expect(ScreenMove.safeParse({ name: "pause", seconds: 10 }).data).toEqual({ name: "pause", seconds: 10 });
+    expect(ScreenMove.safeParse({ name: "pause", seconds: 30 }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "pause", seconds: 60, download: true }).success).toBe(true);
+    expect(ScreenMove.safeParse({ name: "pause", seconds: 61, download: true }).success).toBe(false);
+  });
+
   it("comes only from the fixed menu", () => {
     const named = ScreenMove.options.map((option) => option.shape.name.value).sort();
     expect(named).toEqual(["click", "key", "open", "pause", "scroll", "type"]);

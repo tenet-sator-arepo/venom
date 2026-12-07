@@ -194,6 +194,8 @@ def lifted(text: str) -> str:
     inner = answer.get("next")
     if not isinstance(inner, dict) or "seen" not in inner:
         return text
+    if isinstance(cast(dict[str, object], inner).get("next"), dict):
+        return json.dumps(inner)
     chosen = dict(cast(dict[str, object], inner))
     moved = {key: chosen.pop(key) for key in LIFTED if key in chosen}
     return json.dumps({**answer, **moved, "next": chosen})

@@ -18,6 +18,7 @@ import {
   type StepOutputChunk,
 } from "@venom/contracts";
 import { CommandGuard, refusalWords, refusesMove, refusesUnconfirmed, unconfirmedScriptWords, type Seen } from "@venom/safety/device";
+import { readdir } from "node:fs/promises";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
 import type { DeviceTrust } from "./session-manager.ts";
 
@@ -41,6 +42,19 @@ export interface HandsOptions {
   readonly worker?: HandWorker | null;
   readonly flushMs?: number;
   readonly watch?: HandsWatch;
+  readonly downloading?: () => Promise<boolean>;
+  readonly downloadCheckMs?: number;
+}
+
+const partialEndings = [".crdownload", ".part", ".partial"];
+
+export async function downloadsBusy(folder: string): Promise<boolean> {
+  try {
+    const names = await readdir(folder);
+    return names.some((name) => partialEndings.some((ending) => name.toLowerCase().endsWith(ending)));
+  } catch {
+    return false;
+  }
 }
 
 interface Running {
@@ -135,6 +149,35 @@ function pause(seconds: number, signal: AbortSignal): Promise<Sent> {
     };
     signal.addEventListener("abort", stop, { once: true });
   });
+}
+
+async function awaitDownload(seconds: number, signal: AbortSignal, downloading: () => Promise<boolean>, checkMs: number): Promise<Sent> {
+  const started = Date.now();
+  const deadline = started + seconds * 1000;
+  const waited = () => Math.round((Date.now() - started) / 1000);
+  if (!(await downloading())) {
+    return finished("done", "No download was running, so there was nothing to wait for.");
+  }
+  while (Date.now() < deadline) {
+    const rested = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", stop);
+        resolve(true);
+      }, Math.min(checkMs, Math.max(0, deadline - Date.now())));
+      const stop = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      signal.addEventListener("abort", stop, { once: true });
+    });
+    if (!rested) {
+      return finished("stopped", `Stopped after ${waited()} of ${seconds} seconds while the download was still going.`);
+    }
+    if (!(await downloading())) {
+      return finished("done", `The download finished after ${waited()} seconds.`);
+    }
+  }
+  return finished("done", `Waited ${seconds} seconds; the download is still going.`);
 }
 
 function clip(text: string, limit: number): string {
@@ -419,7 +462,8 @@ export class Hands {
 
   async #move(worker: HandWorker, { task_id: task, move, confirmed }: MoveCommand, signal: AbortSignal): Promise<Sent> {
     if (move.name === "pause") {
-      return pause(move.seconds, signal);
+      const downloading = this.#options.downloading;
+      return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000) : pause(move.seconds, signal);
     }
     const read = this.#spots.get(task);
     const spot = move.name === "click" && move.point !== null && read !== undefined && read.point.x === move.point.x && read.point.y === move.point.y ? read.spot : null;

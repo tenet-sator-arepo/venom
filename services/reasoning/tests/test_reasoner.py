@@ -385,6 +385,17 @@ async def test_takes_a_move_that_leaves_out_a_field_that_may_be_empty() -> None:
     assert json.loads(events[-1].text)["next"]["move"]["open"] is None
 
 
+async def test_takes_a_whole_answer_wrapped_once_more_in_next() -> None:
+    wrapped = '{"next": {"seen": "The download page is open.", "next": {"kind": "move", "intent": "Wait for the download", "effects": [], "move": {"name": "pause", "seconds": 30, "download": true}}, "on": 3, "steps": null, "title": null}}'
+    provider = ScriptedProvider({"primary": [structured(wrapped, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    answer = json.loads(events[-1].text)
+    assert (answer["seen"], answer["on"], answer["next"]["move"]) == ("The download page is open.", 3, {"name": "pause", "seconds": 30, "download": True})
+
+
 async def test_says_which_fields_broke_the_shape(caplog: pytest.LogCaptureFixture) -> None:
     provider = ScriptedProvider({"primary": [structured('{"seen": "Notepad.", "next": {"kind": "move", "intent": "Click it", "effects": [], "move": {"name": "click"}}}', "primary")]})
     ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
