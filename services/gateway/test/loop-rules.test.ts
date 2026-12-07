@@ -84,6 +84,13 @@ describe("a stronger engine when the brain is not thinking well", () => {
     expect(strongerEngine("dove", new Set<EngineId>(["dove", "sparrow", "utopia"]), 500)).toBeNull();
   });
 
+  it("goes straight to the level a big job needs, and offers nothing when the engine is already strong enough", () => {
+    expect(strongerEngine("dove", every, 500, "advanced")?.id).toBe("oracle");
+    expect(strongerEngine("dove", every, 500, "everyday")?.id).toBe("turbo");
+    expect(strongerEngine("turbo", every, 500, "everyday")).toBeNull();
+    expect(strongerEngine("oracle", every, 500, "simple")).toBeNull();
+  });
+
   it("knows her pick however she writes it", () => {
     expect(same("  switch to TURBO and carry on ", "Switch to Turbo and carry on")).toBe(true);
     expect(same("Keep trying", null)).toBe(false);

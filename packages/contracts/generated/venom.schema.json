@@ -2782,6 +2782,17 @@
               "type": "null"
             }
           ]
+        },
+        "level": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -6624,6 +6635,10 @@
     "StuckBrain": {
       "type": "object",
       "properties": {
+        "reason": {
+          "default": "struggling",
+          "$ref": "#/$defs/StuckReason"
+        },
         "engine": {
           "$ref": "#/$defs/StuckEngine"
         },
@@ -6665,6 +6680,13 @@
         "level"
       ],
       "additionalProperties": false
+    },
+    "StuckReason": {
+      "type": "string",
+      "enum": [
+        "struggling",
+        "big_job"
+      ]
     },
     "SureMove": {
       "type": "object",
@@ -7484,6 +7506,17 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 3
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineLevel"
             },
             {
               "type": "null"

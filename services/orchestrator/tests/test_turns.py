@@ -144,6 +144,24 @@ async def test_hands_a_task_to_the_loop_without_planning() -> None:
     assert final.usage.cost_micro_usd == 55
 
 
+async def test_tells_the_gateway_how_much_thinking_a_new_job_needs() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "level": "everyday"}', "quick")]})
+    events = await run(provider, turn("open chrome with slasher and download postgresql", task_mode="loop"))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert (final.intent, final.level) == ("task", "everyday")
+
+
+async def test_gives_no_level_for_a_resumed_job() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "resume": 1, "level": "advanced"}', "quick")]})
+    events = await run(provider, turn("can you continue", task_mode="loop", jobs=LEFT))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert (final.resume, final.level) == (1, None)
+
+
 TAUGHT = [
     HowToChoice(number=1, name="Morning news", app="Chrome"),
     HowToChoice(number=2, name="Sum in Calculator", app="Calculator"),

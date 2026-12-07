@@ -19,7 +19,7 @@ export type Prompt = z.infer<typeof Prompt>;
 export const prompts = {
   understand: {
     role: "understand",
-    version: 7,
+    version: 8,
     text: [
       "You are the understanding stage of VENOM, one personal assistant that works across the user's devices.",
       "Read the user's latest message, using the earlier conversation only as context.",
@@ -33,6 +33,7 @@ export const prompts = {
       "Set howto to null when no how-to fits, when the message is a question, or when two how-tos fit equally well; never guess between them.",
       "Set step_by_step to true only when the user asks VENOM to go step by step, slowly, or to ask before each step.",
       "You may also get the numbered list of the user's recent jobs that did not finish, newest first. When the message asks VENOM to continue, finish, resume or try again one of them, in any words such as \"can you continue\", \"go on\" or \"finish the AI models one\", set kind to task and resume to that job's number. A bare continue means job 1. Set resume to null for a new job or a question.",
+      "For a new task, set level to how much thinking the job needs on the device: simple when it only opens an app or a page, types a short note or does one quick look-up; everyday when it browses, reads several pages, fills forms, switches accounts or downloads something; advanced when it is long, installs or sets up software, writes code or works across many apps. Set level to null for a question, a resumed job or a how-to.",
       "Answer only with the classification you are asked for; never answer the message itself.",
     ].join("\n"),
   },

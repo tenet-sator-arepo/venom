@@ -29,6 +29,7 @@ import {
   type ScreenSpot,
   type SpotReport,
   type StuckEngine,
+  type StuckReason,
   type Task,
   type TaskMove,
   type Thumbnail,
@@ -64,10 +65,9 @@ import {
   goneDeviceWords,
   goneThinkingWords,
   keepGoingWords,
-  keepTryingChoice,
-  keepTryingWords,
   lockedWords,
   moveQuestionWords,
+  offerWords,
   pairedWords,
   refusedMoveWords,
   rereadWords,
@@ -76,9 +76,6 @@ import {
   stepByStepWords,
   stillLockedWords,
   stopHereWords,
-  stuckWords,
-  switchChoice,
-  switchedWords,
   timeUpWords,
   unlockedWords,
   youFirstWords,
@@ -241,10 +238,13 @@ export function scrollsBack(move: ScreenMove, past: readonly PastMove[]): boolea
 
 const clickedName = /mark \d+ '([^']*)'/;
 
+const levelRank: Readonly<Record<EngineLevel, number>> = { simple: 0, everyday: 1, advanced: 2 };
+
 const levelUp: Readonly<Record<EngineLevel, EngineLevel | null>> = { simple: "everyday", everyday: "advanced", advanced: null };
 
-export function strongerEngine(engine: EngineId, available: Availability, balance: number): EngineSpec | null {
-  const level = levelUp[engines[engine].level];
+export function strongerEngine(engine: EngineId, available: Availability, balance: number, needs: EngineLevel | null = null): EngineSpec | null {
+  const current = engines[engine].level;
+  const level = needs === null ? levelUp[current] : levelRank[needs] > levelRank[current] ? needs : null;
   if (level === null || balance <= 0) {
     return null;
   }
@@ -335,7 +335,7 @@ export class GoalLoop {
     return this.#options.goals.resumable(accountId);
   }
 
-  run(task: Task, target: Device, requestId: string): void {
+  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null): void {
     if (this.#driving.has(task.id)) {
       return;
     }
@@ -343,7 +343,7 @@ export class GoalLoop {
     this.#resuming.delete(task.id);
     const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, quiet: false, interrupted: false, heard: null, wake: null, woken: false };
     this.#driving.set(task.id, driving);
-    const work = this.#drive(driving, task, target, requestId)
+    const work = this.#drive(driving, task, target, requestId, needs)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
       .finally(() => this.#driving.delete(task.id));
     this.#options.track(work);
@@ -429,7 +429,7 @@ export class GoalLoop {
     }
   }
 
-  async #drive(driving: Driving, started: Task, target: Device, requestId: string): Promise<void> {
+  async #drive(driving: Driving, started: Task, target: Device, requestId: string, needs: EngineLevel | null): Promise<void> {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
@@ -461,6 +461,9 @@ export class GoalLoop {
       steps: task.checklist.map((step) => step.words),
       on: Math.max(1, task.checklist.findIndex((step) => step.state !== "done") + 1 || task.checklist.length + 1),
     };
+    if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
+      return;
+    }
     while (await this.#open(driving, turn)) {
       if (Date.now() > turn.deadline) {
         await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)));
@@ -711,7 +714,7 @@ export class GoalLoop {
       return true;
     }
     if (circling) {
-      return this.#struggling(driving, turn);
+      return this.#offer(driving, turn, "struggling", null);
     }
     await this.#end(driving, turn, "failed", goalFailedWords(proposed.task, words));
     return false;
@@ -776,28 +779,31 @@ export class GoalLoop {
     return this.#carryOn(driving, turn, null);
   }
 
-  async #struggling(driving: Driving, turn: Turn): Promise<boolean> {
+  async #offer(driving: Driving, turn: Turn, reason: StuckReason, needs: EngineLevel | null): Promise<boolean> {
     const { power, availableEngines, publishPower } = this.#options;
     const [now, available] = await Promise.all([power.status(driving.accountId), availableEngines()]);
     const engine = engines[now.engine];
-    const stronger = strongerEngine(now.engine, available, now.balance);
-    const switching = stronger === null ? null : switchChoice(stronger.name);
+    const stronger = strongerEngine(now.engine, available, now.balance, needs);
+    if (reason === "big_job" && stronger === null) {
+      return true;
+    }
+    const offer = offerWords(reason, engine.name, stronger?.name ?? null);
     const heard = await this.#ask(driving, turn, {
-      question: stuckWords(engine.name, stronger?.name ?? null),
-      choices: switching === null ? [keepTryingChoice] : [switching, keepTryingChoice],
-      stuck: { engine: faceOf(engine), stronger: stronger === null ? null : faceOf(stronger) },
+      question: offer.question,
+      choices: offer.switching === null ? [offer.keep] : [offer.switching, offer.keep],
+      stuck: { reason, engine: faceOf(engine), stronger: stronger === null ? null : faceOf(stronger) },
     });
     if (heard === false) {
       return false;
     }
     turn.failures = 0;
-    const said = heard === null || same(heard.text, keepTryingChoice) ? null : heard;
-    const switches = said !== null && (said.word === "yes" || same(said.text, switching));
+    const said = heard === null || same(heard.text, offer.keep) ? null : heard;
+    const switches = said !== null && (said.word === "yes" || same(said.text, offer.switching));
     if (said !== null && !switches) {
       this.#guide(driving, said.text);
     }
-    if (!switches || stronger === null) {
-      return this.#carryOn(driving, turn, keepTryingWords);
+    if (!switches || stronger === null || offer.switched === null) {
+      return this.#carryOn(driving, turn, offer.kept);
     }
     try {
       publishPower(driving.accountId, uuidv7(), await power.choose({ id: turn.task.origin_device_id, account_id: driving.accountId }, uuidv7(), stronger.id, await availableEngines()));
@@ -807,7 +813,7 @@ export class GoalLoop {
       }
       return this.#carryOn(driving, turn, error.message);
     }
-    return this.#carryOn(driving, turn, switchedWords(stronger.name));
+    return this.#carryOn(driving, turn, offer.switched);
   }
 
   async #ask(driving: Driving, turn: Turn, question: GoalQuestion): Promise<Heard | null | false> {
@@ -1041,7 +1047,7 @@ export class GoalLoop {
   async #stumbled(driving: Driving, turn: Turn): Promise<boolean> {
     turn.failures += 1;
     if (turn.failures >= this.#limits.failuresInARow) {
-      return this.#struggling(driving, turn);
+      return this.#offer(driving, turn, "struggling", null);
     }
     return this.#pause(driving, this.#limits.retryMs).then(() => !driving.abort.signal.aborted);
   }

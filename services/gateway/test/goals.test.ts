@@ -2,7 +2,7 @@ import { LaterList, Observation, PowerHistory, Task, TaskMove, TaskMoves, type D
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { handToLoop, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { handToLoop, handToLoopAt, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -287,7 +287,7 @@ describe("gentle when the connection drops", () => {
     expect(stuck.task.asking).toEqual({
       question: "Oh buddy, my brain isn't thinking well on Dove right now. Your job is safe: I paused it right where it was. Turbo thinks harder; want me to switch and carry on?",
       choices: ["Switch to Turbo and carry on", "Keep trying"],
-      stuck: { engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } },
+      stuck: { reason: "struggling", engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } },
     });
     await say(here, "Switch to Turbo and carry on");
     await near.until(venom("report", "Switched to Turbo. Carrying on from where I stopped, buddy."));
@@ -314,6 +314,46 @@ describe("gentle when the connection drops", () => {
     await near.until(goal("completed"));
     expect(gateway.brain.moves.at(-1)?.engine).toBe("dove");
     expect(near.moves).toHaveLength(1);
+  }, drillMs);
+
+  it("asks before a big job when a stronger engine can do it, and starts on Turbo when she picks it", async () => {
+    gateway.brain.script = handToLoopAt("everyday");
+    gateway.brain.mover = movesWith([typing, finished]);
+    const { here, near } = await account();
+    await gateway.power.grant({ email: `goals-${accounts}@venom.test`, units: 1000, note: "Test grant" });
+    await say(here, "open chrome with slasher and download postgresql");
+    const asked = (await near.until((event) => event.type === "task" && event.task.asking?.stuck != null)) as TaskEvent;
+    expect(asked.task.asking).toEqual({
+      question: "This one's a big job for Dove, buddy. Turbo thinks harder; want me to switch before I start?",
+      choices: ["Switch to Turbo and start", "Try anyway with Dove"],
+      stuck: { reason: "big_job", engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } },
+    });
+    expect(near.looks).toHaveLength(0);
+    await say(here, "Switch to Turbo and start");
+    await near.until(venom("report", "Switched to Turbo. Starting now, buddy."));
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.at(-1)?.engine).toBe("turbo");
+    expect(near.moves).toHaveLength(1);
+  }, drillMs);
+
+  it("tries a big job on the chosen engine when she says try anyway, and never asks when nothing stronger can help", async () => {
+    gateway.brain.script = handToLoopAt("advanced");
+    gateway.brain.mover = movesWith([typing, finished]);
+    const { here, near } = await account();
+    await gateway.power.grant({ email: `goals-${accounts}@venom.test`, units: 1000, note: "Test grant" });
+    await say(here, "install postgresql and set up a database");
+    const asked = (await near.until((event) => event.type === "task" && event.task.asking?.stuck != null)) as TaskEvent;
+    expect(asked.task.asking?.stuck?.stronger?.id).toBe("oracle");
+    await say(here, "Try anyway with Dove");
+    await near.until(venom("report", "Okay, trying it with Dove."));
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.at(-1)?.engine).toBe("dove");
+
+    const poor = await account();
+    await say(poor.here, "open chrome and download postgresql");
+    const done = (await poor.near.until(goal("completed"))) as TaskEvent;
+    expect(done.task.asking).toBeNull();
+    expect(poor.near.events.some((event) => event.type === "task" && event.task.asking?.stuck != null)).toBe(false);
   }, drillMs);
 
   it("pauses kindly at once when the model account is out of credit", async () => {

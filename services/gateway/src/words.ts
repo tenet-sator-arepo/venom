@@ -175,6 +175,27 @@ export function switchedWords(engine: string): string {
 
 export const keepTryingWords = "Okay, trying again from where I stopped.";
 
+export interface Offer {
+  readonly question: string;
+  readonly switching: string | null;
+  readonly keep: string;
+  readonly kept: string;
+  readonly switched: string | null;
+}
+
+export function offerWords(reason: "struggling" | "big_job", engine: string, stronger: string | null): Offer {
+  if (reason === "struggling") {
+    return { question: stuckWords(engine, stronger), switching: stronger === null ? null : switchChoice(stronger), keep: keepTryingChoice, kept: keepTryingWords, switched: stronger === null ? null : switchedWords(stronger) };
+  }
+  return {
+    question: `This one's a big job for ${engine}, buddy. ${stronger ?? engine} thinks harder; want me to switch before I start?`,
+    switching: stronger === null ? null : `Switch to ${stronger} and start`,
+    keep: `Try anyway with ${engine}`,
+    kept: `Okay, trying it with ${engine}.`,
+    switched: stronger === null ? null : `Switched to ${stronger}. Starting now, buddy.`,
+  };
+}
+
 export const backThinkingWords = "I can think again. I am looking at the screen again and carrying on.";
 
 export function goneThinkingWords(task: Task): string {

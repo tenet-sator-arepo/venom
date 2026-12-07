@@ -311,8 +311,11 @@ export const ChecklistStep = z
 
 export const StuckEngine = Engine.pick({ id: true, name: true, level: true }).register(contracts, { id: "StuckEngine" });
 
+export const StuckReason = z.enum(["struggling", "big_job"]).register(contracts, { id: "StuckReason" });
+
 export const StuckBrain = z
   .strictObject({
+    reason: StuckReason.default("struggling"),
     engine: StuckEngine,
     stronger: StuckEngine.nullable(),
   })
@@ -459,6 +462,7 @@ export type Task = z.infer<typeof Task>;
 export type ChecklistState = z.infer<typeof ChecklistState>;
 export type ChecklistStep = z.infer<typeof ChecklistStep>;
 export type StuckEngine = z.infer<typeof StuckEngine>;
+export type StuckReason = z.infer<typeof StuckReason>;
 export type StuckBrain = z.infer<typeof StuckBrain>;
 export type GoalQuestion = z.infer<typeof GoalQuestion>;
 export type SkillStatus = z.infer<typeof SkillStatus>;

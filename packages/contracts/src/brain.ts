@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MessageText } from "./gateway.ts";
 import { FollowHowTo, HowToChoice, howToLimits, HowToPick, TaughtHowTo, TaughtLine } from "./howtos.ts";
 import { MemoryContext } from "./memory.ts";
-import { EngineId, ModelName } from "./power.ts";
+import { EngineId, EngineLevel, ModelName } from "./power.ts";
 import { Id } from "./primitives.ts";
 import { PromptRole } from "./prompts.ts";
 import { PlanDraft } from "./plan.ts";
@@ -58,6 +58,7 @@ export const Intent = z
     howto: z.int().min(1).max(howToLimits.offered).nullable().default(null),
     step_by_step: z.boolean().default(false),
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
+    level: EngineLevel.nullable().default(null),
   })
   .register(contracts, { id: "Intent" });
 
@@ -164,6 +165,7 @@ export const TurnDone = z
     plan: PlanDraft.nullable(),
     howto: HowToPick.nullable().default(null),
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
+    level: EngineLevel.nullable().default(null),
     model: ModelName.nullable(),
     usage: TokenUsage,
   })

@@ -9,7 +9,7 @@ import { movesOf } from "../tasks-state.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
-import { EngineSwitch, stuckChoices, stuckEyebrow, stuckTitle } from "./StuckBrain.tsx";
+import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
 
 type Tone = "green" | "amber";
 
@@ -209,12 +209,24 @@ interface StuckProps {
   readonly onStop: (() => void) | null;
 }
 
+function Asked({ words }: { readonly words: string }) {
+  return (
+    <div className="relative flex items-start gap-2.5 rounded-2xl border border-white/8 bg-white/[0.025] px-3.5 py-3">
+      <Icon name="chat" className="mt-0.5 h-4 w-4 shrink-0 text-white/40" />
+      <span className="line-clamp-2 text-[13.5px] leading-snug text-white/80">{words}</span>
+    </div>
+  );
+}
+
 function Stuck({ stuck, choices, picked, onPick, onStop }: StuckProps) {
   const { switching, keep } = stuckChoices(stuck, choices);
+  const look = stuckLook(stuck);
   const busy = picked !== null;
+  const before = stuck.reason === "big_job";
   return (
     <div className="relative flex flex-col gap-2.5">
       <EngineSwitch stuck={stuck} />
+      {look.why !== null && <p className="px-1 text-[12.5px] leading-snug text-white/50">{look.why}</p>}
       {switching !== null && (
         <button
           type="button"
@@ -226,25 +238,27 @@ function Stuck({ stuck, choices, picked, onPick, onStop }: StuckProps) {
           {switching}
         </button>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid gap-2 ${before ? "grid-cols-1" : "grid-cols-2"}`}>
         <button
           type="button"
           disabled={busy}
           onClick={() => onPick(keep)}
           className={`flex h-11 items-center justify-center gap-2 rounded-full border text-[13.5px] transition-colors disabled:opacity-50 ${switching === null ? "border-status-wait/60 bg-status-wait/[0.12] font-semibold text-white" : "border-white/12 bg-white/[0.035] text-white/85 hover:border-status-wait/60"}`}
         >
-          <Icon name="retry" className="h-4 w-4" />
+          <Icon name={look.keepIcon} className={look.keepIcon === "play" ? "h-3.5 w-3.5" : "h-4 w-4"} />
           {keep}
         </button>
-        <button
-          type="button"
-          disabled={onStop === null}
-          onClick={() => onStop?.()}
-          className="flex h-11 items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.035] text-[13.5px] text-white/70 transition-colors hover:border-red-400/60 hover:text-red-300"
-        >
-          <Icon name="stop" className="h-3.5 w-3.5" />
-          Stop
-        </button>
+        {!before && (
+          <button
+            type="button"
+            disabled={onStop === null}
+            onClick={() => onStop?.()}
+            className="flex h-11 items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.035] text-[13.5px] text-white/70 transition-colors hover:border-red-400/60 hover:text-red-300"
+          >
+            <Icon name="stop" className="h-3.5 w-3.5" />
+            Stop
+          </button>
+        )}
       </div>
     </div>
   );
@@ -427,8 +441,8 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       )}
       {view.kind === "stuck" && (
         <Shell tone="amber">
-          <Head eyebrow={stuckEyebrow} title={stuckTitle} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
-          <Checklist steps={view.task.checklist} />
+          <Head eyebrow={stuckLook(view.stuck).eyebrow} title={stuckLook(view.stuck).title} tone="amber" onStop={view.stuck.reason === "big_job" ? null : stop} onOpen={open} onHide={hide} />
+          {view.stuck.reason === "big_job" ? <Asked words={view.task.request_text} /> : <Checklist steps={view.task.checklist} />}
           <Stuck
             stuck={view.stuck}
             choices={view.question.choices}

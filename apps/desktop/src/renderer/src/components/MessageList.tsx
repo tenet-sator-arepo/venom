@@ -16,7 +16,7 @@ import { JobCard } from "./JobCard.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { PlanCard } from "./PlanCard.tsx";
 import { routeTag } from "./StepList.tsx";
-import { EngineSwitch, stuckChoices, stuckEyebrow, stuckTitle } from "./StuckBrain.tsx";
+import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
 import { Chip, Popup, TaskFold } from "./TaskFold.tsx";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -321,6 +321,8 @@ function StuckDecision({ message, job, plans, onOpenLink }: { readonly message: 
   const [picked, setPicked] = useState<string | null>(null);
   const { task, stuck } = job;
   const { switching, keep } = stuckChoices(stuck, job.choices);
+  const look = stuckLook(stuck);
+  const before = stuck.reason === "big_job";
   const busy = picked !== null || plans.stopping(task.id);
   const pick = (choice: string) => {
     setPicked(choice);
@@ -328,11 +330,22 @@ function StuckDecision({ message, job, plans, onOpenLink }: { readonly message: 
   };
   return (
     <>
-      <DecisionCard eyebrow={stuckEyebrow} title={stuckTitle} tone="amber" onSee={show} details={<EngineSwitch stuck={stuck} />}>
+      <DecisionCard
+        eyebrow={look.eyebrow}
+        title={look.title}
+        tone="amber"
+        onSee={show}
+        details={
+          <div className="flex w-full flex-col gap-2">
+            <EngineSwitch stuck={stuck} />
+            {look.why !== null && <p className="text-[12.5px] leading-snug text-ink-muted">{look.why}</p>}
+          </div>
+        }
+      >
         <div className="flex w-full flex-col gap-2.5 sm:flex-row sm:items-center">
           <div className="flex sm:min-w-0 sm:flex-1">
             {switching !== null ? (
-              <SlideToConfirm label={`Slide to switch to ${stuck.stronger?.name ?? ""}`} busyLabel="Switching" icon="bolt" tone="amber" busy={busy} onConfirm={() => pick(switching)} />
+              <SlideToConfirm label={`Slide to switch to ${stuck.stronger?.name ?? ""}`} busyLabel={look.busy} icon="bolt" tone="amber" busy={busy} onConfirm={() => pick(switching)} />
             ) : (
               <SlideToConfirm label="Slide to keep trying" busyLabel="Trying again" icon="retry" tone="amber" busy={busy} onConfirm={() => pick(keep)} />
             )}
@@ -340,11 +353,11 @@ function StuckDecision({ message, job, plans, onOpenLink }: { readonly message: 
           <div className="flex items-center gap-2.5">
             {switching !== null && (
               <button type="button" disabled={busy} onClick={() => pick(keep)} className={`${button.compact} h-14 flex-1 px-4`}>
-                <Icon name="retry" className="h-4 w-4" />
+                <Icon name={look.keepIcon} className={look.keepIcon === "play" ? "h-3.5 w-3.5" : "h-4 w-4"} />
                 {keep}
               </button>
             )}
-            <RefuseButton label="Stop" icon="stop" busy={busy} onRefuse={() => plans.stop(task.id)} />
+            {!before && <RefuseButton label="Stop" icon="stop" busy={busy} onRefuse={() => plans.stop(task.id)} />}
           </div>
         </div>
       </DecisionCard>

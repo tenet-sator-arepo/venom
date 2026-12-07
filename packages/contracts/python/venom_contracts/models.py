@@ -950,6 +950,9 @@ class StuckEngine(BaseModel):
     level: EngineLevel
 
 
+type StuckReason = Literal["struggling", "big_job"]
+
+
 type Text = Annotated[str, Field(max_length=2000, min_length=1)]
 
 
@@ -1343,6 +1346,7 @@ class Intent(BaseModel):
     howto: Howto | None = None
     step_by_step: bool = False
     resume: Resume | None = None
+    level: EngineLevel | None = None
 
 
 class KeepTaughtHowTo(BaseModel):
@@ -1739,6 +1743,7 @@ class StuckBrain(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
+    reason: StuckReason = "struggling"
     engine: StuckEngine
     stronger: StuckEngine | None
 
@@ -2262,6 +2267,7 @@ class TurnDone(BaseModel):
     plan: PlanDraft | None
     howto: HowToPick | None = None
     resume: Resume | None = None
+    level: EngineLevel | None = None
     model: ModelName | None
     usage: TokenUsage
 

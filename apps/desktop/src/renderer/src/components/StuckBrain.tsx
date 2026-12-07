@@ -1,10 +1,28 @@
 import type { StuckBrain, StuckEngine } from "@venom/contracts";
 import { Icon } from "./Icon.tsx";
-import { LevelBadge } from "./ModelsPlace.tsx";
+import { LevelBadge, levelView } from "./ModelsPlace.tsx";
 
-export const stuckTitle = "Oh buddy, my brain isn't thinking well";
+export interface StuckLook {
+  readonly eyebrow: string;
+  readonly title: string;
+  readonly why: string | null;
+  readonly busy: string;
+  readonly keepIcon: "retry" | "play";
+}
 
-export const stuckEyebrow = "Paused · job safe";
+export function stuckLook({ reason, engine, stronger }: StuckBrain): StuckLook {
+  if (reason === "struggling" || stronger === null) {
+    return { eyebrow: "Paused · job safe", title: "Oh buddy, my brain isn't thinking well", why: null, busy: "Switching", keepIcon: "retry" };
+  }
+  const good = levelView[stronger.level].good;
+  return {
+    eyebrow: "Before I start",
+    title: `This one's a big job for ${engine.name}`,
+    why: `${engine.name} is made for ${levelView[engine.level].word.toLowerCase()} jobs. ${stronger.name} does ${levelView[stronger.level].word.toLowerCase()} ones better: ${good.charAt(0).toLowerCase()}${good.slice(1)}`,
+    busy: "Starting",
+    keepIcon: "play",
+  };
+}
 
 function Engine({ engine, next }: { readonly engine: StuckEngine; readonly next: boolean }) {
   return (
