@@ -396,6 +396,39 @@ async def test_takes_a_whole_answer_wrapped_once_more_in_next() -> None:
     assert (answer["seen"], answer["on"], answer["next"]["move"]) == ("The download page is open.", 3, {"name": "pause", "seconds": 30, "download": True})
 
 
+async def test_lifts_the_notes_that_slipped_inside_the_move() -> None:
+    slipped = '{"next": {"kind": "move", "intent": "Open Chrome with the work profile", "effects": ["reaches_outside"], "move": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}, "on": 1}, "seen": "VS Code is in front.", "steps": ["Open Chrome", "Find Node.js", "Download Node.js"], "title": "Node.js download"}'
+    provider = ScriptedProvider({"primary": [structured(slipped, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    answer = json.loads(events[-1].text)
+    assert (answer["on"], answer["title"], answer["next"]["move"]["profile"]) == (1, "Node.js download", "work")
+
+
+@pytest.mark.parametrize("ending", ['"title": "Node.js download"', '"title": "Node.js download"}'])
+async def test_reads_a_move_written_as_text_with_the_rest_of_the_answer_inside_it(ending: str) -> None:
+    inner = '{"kind": "move", "intent": "Open Chrome with the work profile", "effects": ["reaches_outside"], "move": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}, "then": []}, "on": 1, "seen": "VS Code is in front.", "steps": ["Open Chrome", "Go to Node.js"], ' + ending
+    provider = ScriptedProvider({"primary": [structured(json.dumps({"next": inner}), "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    answer = json.loads(events[-1].text)
+    assert (answer["seen"], answer["on"], answer["next"]["intent"]) == ("VS Code is in front.", 1, "Open Chrome with the work profile")
+
+
+async def test_reads_a_whole_move_written_as_text() -> None:
+    inner = '{"kind": "done", "answer": "The Node.js installer is in your Downloads folder."}'
+    provider = ScriptedProvider({"primary": [structured(json.dumps({"seen": "The download is done.", "next": inner}), "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["next"]["kind"] == "done"
+
+
 async def test_says_which_fields_broke_the_shape(caplog: pytest.LogCaptureFixture) -> None:
     provider = ScriptedProvider({"primary": [structured('{"seen": "Notepad.", "next": {"kind": "move", "intent": "Click it", "effects": [], "move": {"name": "click"}}}', "primary")]})
     ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")

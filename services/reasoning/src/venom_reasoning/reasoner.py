@@ -188,17 +188,37 @@ def lifted(text: str) -> str:
         value: object = json.loads(text)
     except ValueError:
         return text
-    if not isinstance(value, dict) or "seen" in value:
+    if not isinstance(value, dict):
         return text
-    answer = cast(dict[str, object], value)
+    answer = dict(cast(dict[str, object], value))
     inner = answer.get("next")
-    if not isinstance(inner, dict) or "seen" not in inner:
+    if isinstance(inner, str) and (opened := unpacked(inner)) is not None:
+        answer = {**{key: kept for key, kept in answer.items() if key != "next"}, **opened}
+        inner = answer.get("next")
+    if not isinstance(inner, dict):
         return text
-    if isinstance(cast(dict[str, object], inner).get("next"), dict):
-        return json.dumps(inner)
     chosen = dict(cast(dict[str, object], inner))
+    if isinstance(chosen.get("next"), dict):
+        return json.dumps({**{key: kept for key, kept in answer.items() if key != "next"}, **chosen})
     moved = {key: chosen.pop(key) for key in LIFTED if key in chosen}
-    return json.dumps({**answer, **moved, "next": chosen})
+    return json.dumps({**moved, **{key: kept for key, kept in answer.items() if key != "next"}, "next": chosen})
+
+
+def unpacked(text: str) -> dict[str, object] | None:
+    try:
+        alone: object = json.loads(text)
+    except ValueError:
+        alone = None
+    if isinstance(alone, dict):
+        return {"next": cast(dict[str, object], alone)}
+    for whole in (f'{{"next": {text}}}', f'{{"next": {text}'):
+        try:
+            value: object = json.loads(whole)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return cast(dict[str, object], value)
+    return None
 
 
 def validated(text: str, shape: type[BaseModel]) -> BaseModel:
