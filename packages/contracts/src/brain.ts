@@ -8,7 +8,7 @@ import { PromptRole } from "./prompts.ts";
 import { PlanDraft } from "./plan.ts";
 import { ChatDocument, ChecklistStep, ConnectorService, goalLimits, Speaker } from "./records.ts";
 import { contracts } from "./registry.ts";
-import { NextMove, Observation, PastMove, screenLimits } from "./screen.ts";
+import { NextMove, Observation, PastMove, ScreenOpen, screenLimits } from "./screen.ts";
 
 export const ConversationEntry = z
   .strictObject({
@@ -59,6 +59,7 @@ export const Intent = z
     step_by_step: z.boolean().default(false),
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
+    start: ScreenOpen.nullable().default(null),
   })
   .register(contracts, { id: "Intent" });
 
@@ -166,6 +167,7 @@ export const TurnDone = z
     howto: HowToPick.nullable().default(null),
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
+    start: ScreenOpen.nullable().default(null),
     model: ModelName.nullable(),
     usage: TokenUsage,
   })

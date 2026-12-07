@@ -10,6 +10,7 @@ from openai.types import CompletionUsage
 from openai.types.chat import (
     ChatCompletionChunk,
     ChatCompletionContentPartParam,
+    ChatCompletionContentPartTextParam,
     ChatCompletionMessage,
     ChatCompletionMessageParam,
     ChatCompletionNamedToolChoiceParam,
@@ -28,6 +29,8 @@ FENCED = re.compile(r"(?:```(?:json)?\s*)?(?P<body>\{.*\})(?:\s*```)?", re.DOTAL
 ATTRIBUTION = {"HTTP-Referer": "https://github.com/opera-rota/venom", "X-Title": "VENOM"}
 DEFINITIONS = "#/$defs/"
 DROPPED = frozenset({"discriminator", "$defs"})
+CACHED_FAMILIES = ("anthropic/",)
+EPHEMERAL = {"type": "ephemeral"}
 
 uncosted: set[str] = set()
 
@@ -188,9 +191,16 @@ async def listed_models(client: openai.AsyncOpenAI) -> dict[str, ListedModel]:
 
 
 def to_messages(call: ModelCall) -> list[ChatCompletionMessageParam]:
-    messages: list[ChatCompletionMessageParam] = [{"role": "system", "content": call.system}]
+    messages: list[ChatCompletionMessageParam] = [system_message(call)]
     messages.extend(to_message(turn) for turn in call.turns)
     return messages
+
+
+def system_message(call: ModelCall) -> ChatCompletionMessageParam:
+    if not call.model.startswith(CACHED_FAMILIES):
+        return {"role": "system", "content": call.system}
+    kept = cast(ChatCompletionContentPartTextParam, {"type": "text", "text": call.system, "cache_control": EPHEMERAL})
+    return {"role": "system", "content": [kept]}
 
 
 def to_message(turn: Turn) -> ChatCompletionMessageParam:

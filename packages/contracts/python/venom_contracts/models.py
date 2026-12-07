@@ -1348,6 +1348,7 @@ class Intent(BaseModel):
     step_by_step: bool = False
     resume: Resume | None = None
     level: EngineLevel | None = None
+    start: ScreenOpen | None = None
 
 
 class KeepTaughtHowTo(BaseModel):
@@ -2269,6 +2270,7 @@ class TurnDone(BaseModel):
     howto: HowToPick | None = None
     resume: Resume | None = None
     level: EngineLevel | None = None
+    start: ScreenOpen | None = None
     model: ModelName | None
     usage: TokenUsage
 

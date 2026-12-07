@@ -162,6 +162,28 @@ async def test_gives_no_level_for_a_resumed_job() -> None:
     assert (final.resume, final.level) == (1, None)
 
 
+
+async def test_hands_the_gateway_the_first_move_the_words_already_name() -> None:
+    understood = '{"kind": "task", "level": "everyday", "start": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}}'
+    provider = ScriptedProvider({"quick": [structured(understood, "quick")]})
+    events = await run(provider, turn("open chrome with work and download python", task_mode="loop"))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert final.start is not None
+    assert (final.start.app, final.start.profile, final.start.open) == ("Chrome", "work", None)
+
+
+async def test_gives_no_first_move_for_a_resumed_job() -> None:
+    understood = '{"kind": "task", "resume": 1, "start": {"name": "open", "app": "Chrome", "open": null, "profile": null, "window": null}}'
+    provider = ScriptedProvider({"quick": [structured(understood, "quick")]})
+    events = await run(provider, turn("can you continue", task_mode="loop", jobs=LEFT))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert (final.resume, final.start) == (1, None)
+
+
 TAUGHT = [
     HowToChoice(number=1, name="Morning news", app="Chrome"),
     HowToChoice(number=2, name="Sum in Calculator", app="Calculator"),

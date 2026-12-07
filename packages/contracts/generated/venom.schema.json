@@ -2793,6 +2793,17 @@
               "type": "null"
             }
           ]
+        },
+        "start": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenOpen"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -7520,6 +7531,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/EngineLevel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenOpen"
             },
             {
               "type": "null"

@@ -92,8 +92,10 @@ class Orchestrator:
                 log.info("handing the task to the look, think, act loop", extra=context)
             else:
                 log.info("handing the task to the look, think, act loop with how-to %d", picked.number, extra=context)
-            level = read.level if resumed is None and picked is None else None
-            yield TurnDone(type="done", intent="task", text=fit(turn.text), document=None, plan=None, howto=None if resumed is not None else picked, resume=resumed, level=level, model=None, usage=understood)
+            fresh = resumed is None and picked is None
+            level = read.level if fresh else None
+            start = read.start if fresh else None
+            yield TurnDone(type="done", intent="task", text=fit(turn.text), document=None, plan=None, howto=None if resumed is not None else picked, resume=resumed, level=level, start=start, model=None, usage=understood)
             return
 
         if intent == "task":

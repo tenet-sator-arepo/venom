@@ -119,6 +119,12 @@ export function goalDoneWords(task: Task, answer: string): string {
   return `Done. ${doneAnswer(task, answer)} (${moves(task.moves)} on ${quoted(jobName(task))}.)`;
 }
 
+export const startSeenWords = "Your words already said where to start, so I started straight away.";
+
+export function startIntent({ app, open, profile }: { readonly app: string; readonly open: string | null; readonly profile: string | null }): string {
+  return `Open ${app}${profile === null ? "" : ` with the ${profile} profile`}${open === null ? "" : ` at ${open}`}`;
+}
+
 export function sureSeenWords(number: number, of: number): string {
   return `Sure move ${number} of ${of}, checked on the screen first.`;
 }

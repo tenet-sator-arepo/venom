@@ -2,7 +2,7 @@ import { LaterList, Observation, PowerHistory, Task, TaskMove, TaskMoves, type D
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { handToLoop, handToLoopAt, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { handToLoop, handToLoopAt, handToLoopStarting, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -165,6 +165,36 @@ describe("Definition of done 1: a goal is reached one move at a time", () => {
     ]);
     const pictures = near.events.filter((event): event is MoveEvent => event.type === "move" && event.picture !== null);
     expect(pictures.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Direct start", () => {
+  const notepadStart = { name: "open" as const, app: "Notepad", open: null, profile: null, window: null };
+
+  it("makes the first move her words already name without asking the brain, then thinks as usual", async () => {
+    gateway.brain.script = handToLoopStarting(notepadStart);
+    gateway.brain.mover = movesWith([typing, finished]);
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["open", "type"]);
+    expect(gateway.brain.moves.length - before).toBe(2);
+    expect(gateway.brain.moves.at(-2)?.moves.map((past) => `${past.intent}: ${past.outcome}`)).toEqual(["Open Notepad: done"]);
+  });
+
+  it("leaves the first move to the brain when that app is already open, so it can reuse the window", async () => {
+    gateway.brain.script = handToLoopStarting(notepadStart);
+    gateway.brain.mover = movesWith([typing, finished]);
+    const open: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), open: [{ app: "notepad", title: "Untitled - Notepad" }] }) };
+    const { here, near } = await account(open);
+    const before = gateway.brain.moves.length;
+    await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
+    expect(gateway.brain.moves.length - before).toBe(2);
   });
 });
 

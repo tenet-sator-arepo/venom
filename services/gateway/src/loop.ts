@@ -24,6 +24,7 @@ import {
   type PastMove,
   type PowerStatus,
   type ScreenMove,
+  type ScreenOpen,
   type SureMove,
   type ScreenPoint,
   type ScreenSpot,
@@ -72,6 +73,8 @@ import {
   refusedMoveWords,
   rereadWords,
   replaySeenWords,
+  startIntent,
+  startSeenWords,
   sureSeenWords,
   stepByStepWords,
   stillLockedWords,
@@ -160,6 +163,7 @@ interface Turn {
   readonly howto: FollowHowTo | null;
   replay: readonly ReplayStep[];
   replayed: number;
+  start: ScreenOpen | null;
   sure: ReplayStep[];
   sureOf: number;
   readonly deadline: number;
@@ -215,6 +219,18 @@ export function moveMs(move: ScreenMove): number {
     case "scroll":
       return 30_000;
   }
+}
+
+export function startable(start: ScreenOpen | null, observation: Observation): ScreenOpen | null {
+  if (start === null || start.window !== null) {
+    return null;
+  }
+  const words = start.app.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 3);
+  const running = observation.open.some(({ app }) => {
+    const name = app.toLowerCase();
+    return words.some((word) => name.includes(word) || word.includes(name));
+  });
+  return running ? null : start;
 }
 
 export function sureSteps(then: readonly SureMove[], observation: Observation): ReplayStep[] {
@@ -337,7 +353,7 @@ export class GoalLoop {
     return this.#options.goals.resumable(accountId);
   }
 
-  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null): void {
+  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null): void {
     if (this.#driving.has(task.id)) {
       return;
     }
@@ -345,7 +361,7 @@ export class GoalLoop {
     this.#resuming.delete(task.id);
     const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, quiet: false, interrupted: false, heard: null, wake: null, woken: false };
     this.#driving.set(task.id, driving);
-    const work = this.#drive(driving, task, target, requestId, needs)
+    const work = this.#drive(driving, task, target, requestId, needs, start)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
       .finally(() => this.#driving.delete(task.id));
     this.#options.track(work);
@@ -431,7 +447,7 @@ export class GoalLoop {
     }
   }
 
-  async #drive(driving: Driving, started: Task, target: Device, requestId: string, needs: EngineLevel | null): Promise<void> {
+  async #drive(driving: Driving, started: Task, target: Device, requestId: string, needs: EngineLevel | null, start: ScreenOpen | null): Promise<void> {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
@@ -452,6 +468,7 @@ export class GoalLoop {
       howto,
       replay,
       replayed: 0,
+      start: carried === null && howto === null && replay.length === 0 ? start : null,
       sure: [],
       sureOf: 0,
       deadline: Date.now() + this.#limits.totalMs,
@@ -512,6 +529,11 @@ export class GoalLoop {
     }
     const { observation } = looked;
     const picture = thumbnailOf(observation.picture);
+    const start = startable(turn.start, observation);
+    turn.start = null;
+    if (start !== null) {
+      return this.#move(driving, turn, observation, picture, startSeenWords, { kind: "move", intent: startIntent(start), effects: [], move: start, then: [] });
+    }
     const known = this.#known(driving, turn, observation);
     if (known !== null) {
       const carried = await this.#move(driving, turn, observation, picture, replaySeenWords(turn.replayed, turn.replay.length), known);

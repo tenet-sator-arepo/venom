@@ -89,7 +89,7 @@ async def test_streams_text_and_reports_real_cost() -> None:
     body = json.loads(seen[0].content)
     assert body["model"] == MODEL
     assert body["stream"] is True
-    assert body["messages"][0] == {"role": "system", "content": "You are VENOM."}
+    assert body["messages"][0] == {"role": "system", "content": [{"type": "text", "text": "You are VENOM.", "cache_control": {"type": "ephemeral"}}]}
     assert seen[0].headers["x-title"] == "VENOM"
     assert seen[0].headers["authorization"] == "Bearer sk-or-test"
 
@@ -137,6 +137,22 @@ async def test_structured_output_uses_a_forced_function() -> None:
     body = json.loads(seen[0].content)
     assert body["tool_choice"] == {"type": "function", "function": {"name": "respond"}}
     assert body["tools"][0]["function"]["parameters"]["properties"]["kind"] == {"type": "string"}
+
+
+@pytest.mark.parametrize(
+    ("model", "system"),
+    [
+        ("anthropic/claude-haiku-5.5", [{"type": "text", "text": "You are VENOM.", "cache_control": {"type": "ephemeral"}}]),
+        ("openai/gpt-6-luna", "You are VENOM."),
+        ("google/gemini-2.5-flash-lite", "You are VENOM."),
+    ],
+)
+async def test_marks_the_fixed_instructions_for_caching_only_where_the_model_needs_it(model: str, system: object) -> None:
+    seen: list[httpx2.Request] = []
+    subject = provider(streamed(chunk({"content": "ok"}, finish="stop", usage=USAGE)), seen)
+    await collect(subject, ModelCall(model=model, system="You are VENOM.", turns=[Turn("user", "Hi")], max_output_tokens=64, schema=None))
+
+    assert json.loads(seen[0].content)["messages"][0] == {"role": "system", "content": system}
 
 
 async def test_sends_the_picture_with_the_last_words_of_the_user() -> None:
