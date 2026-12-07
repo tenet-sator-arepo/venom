@@ -22,6 +22,7 @@ $StreamLimit = 200000
 $PictureWidth = 1280
 $PictureLimit = 1900000
 $MarkLimit = 60
+$FewMarks = 12
 $TypeLimit = 2000
 
 $Apps = [ordered]@{
@@ -925,7 +926,7 @@ function Invoke-Observe($Request) {
     $desktop = (Get-Arg $Request 'desktop') -eq $true
     $behind = [long[]]@(@(Get-Arg $Request 'behind') | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
     $own = [long[]]@(@(Get-Arg $Request 'own') | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
-    $waited = [Venom.Hands]::Calm(450, 3000, [long[]]@($own + $behind))
+    $waited = [Venom.Hands]::Calm(300, 3000, [long[]]@($own + $behind))
     $tops = @(Get-TopWindows)
     if ($null -ne $handle -and @($tops | Where-Object { $_.Handle -eq [long]$handle }).Length -eq 0) { $handle = $null }
     $front = [Venom.Hands]::Foreground()
@@ -946,12 +947,14 @@ function Invoke-Observe($Request) {
         $app = [string]$window[0].Process
         if ($app.Length -gt 120) { $app = $app.Substring(0, 120) }
         $pages = [Venom.Hands]::WakePages($window[0].Handle)
-        if ($pages -gt 0 -and -not $script:Woken.ContainsKey($target)) {
+        $fresh = $pages -gt 0 -and -not $script:Woken.ContainsKey($target)
+        if ($fresh) {
             $script:Woken[$target] = $true
             Start-Sleep -Milliseconds 1200
         }
         $marks = @(Get-Marks $window[0] $scale $width $height)
-        for ($try = 0; $pages -gt 0 -and $marks.Length -lt $MarkLimit -and $try -lt 4; $try++) {
+        $wanted = if ($fresh) { $MarkLimit } else { $FewMarks }
+        for ($try = 0; $pages -gt 0 -and $marks.Length -lt $wanted -and $try -lt 4; $try++) {
             Start-Sleep -Milliseconds 700
             [void][Venom.Hands]::WakePages($window[0].Handle)
             $again = @(Get-Marks $window[0] $scale $width $height)
