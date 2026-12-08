@@ -23,6 +23,7 @@ from venom_contracts.models import (
     ReasoningFailed,
     ReasoningRequest,
     ScreenClick,
+    ScreenDownloads,
     ScreenKeyPress,
     ScreenMark,
     ScreenMove,
@@ -216,7 +217,21 @@ def screen(seen: Observation) -> str:
     if seen.open:
         lines.append("Windows already open on the computer, the one in front first (number, app, title):")
         lines.extend(f'{number}. {flat(item.app)} "{flat(item.title)}"' for number, item in enumerate(seen.open, start=1))
+    lines.extend(fetched(seen.downloads))
     return "\n".join(lines)
+
+
+def fetched(downloads: ScreenDownloads | None) -> list[str]:
+    if downloads is None:
+        return []
+    lines = ["VENOM's own record of the Downloads folder during this job:"]
+    if downloads.started:
+        lines.append("Your last move started a download.")
+    if downloads.going:
+        lines.append(f"Downloads still going: {downloads.going}.")
+    if downloads.finished:
+        lines.append("Finished files this job downloaded: " + ", ".join(f'"{flat(name)}"' for name in downloads.finished) + ".")
+    return lines if len(lines) > 1 else []
 
 
 def mark(item: ScreenMark, focused: int | None) -> str:

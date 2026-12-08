@@ -430,6 +430,9 @@
       "$ref": "#/$defs/ScreenClick"
     },
     {
+      "$ref": "#/$defs/ScreenDownloads"
+    },
+    {
       "$ref": "#/$defs/ScreenKeyPress"
     },
     {
@@ -4079,6 +4082,17 @@
           "items": {
             "$ref": "#/$defs/OpenWindow"
           }
+        },
+        "downloads": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScreenDownloads"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -5519,6 +5533,36 @@
         "mark",
         "point",
         "double"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenDownloads": {
+      "type": "object",
+      "properties": {
+        "started": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "going": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "finished": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 260
+          }
+        }
+      },
+      "required": [
+        "started",
+        "going",
+        "finished"
       ],
       "additionalProperties": false
     },

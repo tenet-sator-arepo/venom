@@ -1,6 +1,6 @@
 import { Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clicksAround, same, strongerEngine } from "../src/loop.ts";
+import { clickedKey, clicksAround, fetchedAgain, same, strongerEngine } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -52,6 +52,33 @@ describe("clicking back and forth", () => {
   it("never judges a place it cannot name", () => {
     expect(clicksAround(onMark(4), seen, [clicked(4), clicked(2), clicked(4), clicked(2)])).toBe(false);
     expect(clicksAround({ name: "key", key: "enter" }, seen, [clicked(1), clicked(2), clicked(1), clicked(2)])).toBe(false);
+  });
+});
+
+describe("a download that already started", () => {
+  const fetching = Observation.parse({ ...seen, downloads: { started: 1, going: 1, finished: [] } });
+  const fetched = Observation.parse({ ...seen, downloads: { started: 0, going: 0, finished: ["mysql-installer.msi"] } });
+  const wait: ScreenMove = { name: "pause", seconds: 60, download: true };
+
+  it("refuses the click that started it, by its name in the same window", () => {
+    const started = new Set([clickedKey(onMark(2), seen) ?? ""]);
+    expect(fetchedAgain(onMark(2), fetching, started)).toBe("That click already started a download, so I did not click it again: another click only saves another copy.");
+    expect(fetchedAgain(onMark(2), fetched, started)).toBe('That click already started a download, so I did not click it again: another click only saves another copy. "mysql-installer.msi" is in the Downloads folder.');
+  });
+
+  it("lets every other click through, and the same click as often as it likes when it downloaded nothing", () => {
+    const started = new Set([clickedKey(onMark(2), seen) ?? ""]);
+    expect(fetchedAgain(onMark(3), fetched, started)).toBeNull();
+    expect(fetchedAgain(onMark(2), Observation.parse({ ...fetched, window: "Other page - Google Chrome" }), started)).toBeNull();
+    expect(fetchedAgain(onMark(2), fetched, new Set())).toBeNull();
+    expect([clickedKey(onMark(4), seen), clickedKey(atPoint(5, 6), seen), clickedKey({ name: "key", key: "enter" }, seen)]).toEqual([null, null, null]);
+  });
+
+  it("refuses waiting only when nothing is downloading and a file already finished", () => {
+    expect(fetchedAgain(wait, fetched, new Set())).toBe('No download is running now, so there is nothing to wait for. "mysql-installer.msi" is in the Downloads folder.');
+    expect(fetchedAgain(wait, fetching, new Set())).toBeNull();
+    expect(fetchedAgain(wait, seen, new Set())).toBeNull();
+    expect(fetchedAgain({ name: "pause", seconds: 5 }, fetched, new Set())).toBeNull();
   });
 });
 

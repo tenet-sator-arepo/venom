@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandBody, CommandFrame, CommandReport, DeviceAction, Observation, ObservationReport, RemoteAction, SpotReport, StepOutputChunk } from "@venom/contracts";
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
-import { downloadsBusy, Hands, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
+import { downloadNames, downloadsBusy, Hands, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
 
 const server = newKeyPair();
 const deviceId = randomUUID();
@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -222,6 +222,7 @@ const look: Observation = {
   app: "Notepad",
   calm: true,
   open: [],
+  downloads: null,
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },
@@ -380,6 +381,39 @@ describe("the hands in VENOM's look, think, act loop", () => {
     await writeFile(join(folder, "Unconfirmed 4417.crdownload"), "part");
     expect(await downloadsBusy(folder)).toBe(true);
     expect(await downloadsBusy(join(folder, "missing"))).toBe(false);
+  });
+
+  it("tells the next look which files the job's moves downloaded and whether the last move started one, without blaming a move for a download that only finished", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "venom-downloads-"));
+    await writeFile(join(folder, "old-report.pdf"), "before the job");
+    const { hands, answered } = bench(async (request) => (request.op === "observe" ? looked(4242) : ok("Clicked mark 1 'Text editor'.", { window: 4242 })), [], undefined, { downloads: () => downloadNames(folder) });
+    const task = randomUUID();
+    const click = () => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: 1, point: null, double: false }, confirmed: false }).frame;
+    const observe = () => signed({ kind: "observe", task_id: task }).frame;
+    hands.receive(observe());
+    const [first] = await answered(1);
+    hands.receive(click());
+    await answered(2);
+    await writeFile(join(folder, "node-v26.14.0-x64.msi.crdownload"), "part");
+    hands.receive(observe());
+    const [, , fetching] = await answered(3);
+    await writeFile(join(folder, "node-v26.14.0-x64.msi"), "done");
+    await rm(join(folder, "node-v26.14.0-x64.msi.crdownload"));
+    hands.receive(click());
+    await answered(4);
+    hands.receive(observe());
+    const [, , , , fetched] = await answered(5);
+    expect([first, fetching, fetched].map((sight) => (sight !== undefined && "observation" in sight ? sight.observation.downloads : undefined))).toEqual([
+      null,
+      { started: 1, going: 1, finished: [] },
+      { started: 0, going: 0, finished: ["node-v26.14.0-x64.msi"] },
+    ]);
+  });
+
+  it("lists the downloads folder, and nothing when it is missing", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "venom-downloads-"));
+    await writeFile(join(folder, "setup.exe"), "done");
+    expect([await downloadNames(folder), await downloadNames(join(folder, "missing"))]).toEqual([["setup.exe"], null]);
   });
 
   it("says so when a look cannot be read", async () => {

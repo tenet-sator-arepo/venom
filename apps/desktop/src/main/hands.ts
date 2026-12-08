@@ -2,6 +2,7 @@ import {
   Observation,
   RemoteSpot,
   safetyLimits,
+  screenLimits,
   ScreenSpot,
   type CommandFrame,
   type CommandReport,
@@ -11,6 +12,7 @@ import {
   type ObserveCommand,
   type RemoteCommand,
   type RunStepCommand,
+  type ScreenDownloads,
   type ScreenMove,
   type ScreenPoint,
   type SpotCommand,
@@ -44,17 +46,52 @@ export interface HandsOptions {
   readonly watch?: HandsWatch;
   readonly downloading?: () => Promise<boolean>;
   readonly downloadCheckMs?: number;
+  readonly downloads?: () => Promise<readonly string[] | null>;
 }
 
 const partialEndings = [".crdownload", ".part", ".partial"];
 
-export async function downloadsBusy(folder: string): Promise<boolean> {
+function partial(name: string): boolean {
+  return partialEndings.some((ending) => name.toLowerCase().endsWith(ending));
+}
+
+export async function downloadNames(folder: string): Promise<string[] | null> {
   try {
-    const names = await readdir(folder);
-    return names.some((name) => partialEndings.some((ending) => name.toLowerCase().endsWith(ending)));
+    return await readdir(folder);
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function downloadsBusy(folder: string): Promise<boolean> {
+  return ((await downloadNames(folder)) ?? []).some(partial);
+}
+
+interface Fetched {
+  readonly base: ReadonlySet<string>;
+  before: ReadonlySet<string> | null;
+}
+
+function startedSince(now: readonly string[], before: ReadonlySet<string>): number {
+  const present = new Set(now);
+  const added = now.filter((name) => !before.has(name)).length;
+  const moved = [...before].filter((name) => partial(name) && !present.has(name)).length;
+  return Math.max(0, added - moved);
+}
+
+function fetchedSince(now: readonly string[], { base, before }: Fetched): ScreenDownloads {
+  const limit = screenLimits.downloads;
+  const fresh = now.filter((name) => !base.has(name));
+  const started = before === null ? 0 : startedSince(now, before);
+  return {
+    started: Math.min(started, limit),
+    going: Math.min(fresh.filter(partial).length, limit),
+    finished: fresh
+      .filter((name) => !partial(name))
+      .sort()
+      .slice(0, limit)
+      .map((name) => name.slice(0, screenLimits.fileName)),
+  };
 }
 
 interface Running {
@@ -268,6 +305,7 @@ export class Hands {
   readonly #windows = new Map<string, number>();
   readonly #looks = new Map<string, Seen>();
   readonly #spots = new Map<string, ReadSpot>();
+  readonly #fetched = new Map<string, Fetched>();
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
@@ -443,7 +481,33 @@ export class Hands {
     this.#forgetOldest(this.#looks);
     this.#spots.delete(task);
     this.#looked = task;
-    return { kind: "observed", observation: seen.data };
+    return { kind: "observed", observation: { ...seen.data, downloads: await this.#downloadsOf(task) } };
+  }
+
+  async #downloadsOf(task: string): Promise<ScreenDownloads | null> {
+    const fetched = this.#fetched.get(task);
+    const now = fetched === undefined ? null : await this.#options.downloads?.();
+    if (fetched === undefined || now === null || now === undefined) {
+      return null;
+    }
+    const seen = fetchedSince(now, fetched);
+    fetched.before = null;
+    return seen;
+  }
+
+  async #beforeMove(task: string, list: () => Promise<readonly string[] | null>): Promise<void> {
+    const now = await list();
+    if (now === null) {
+      return;
+    }
+    const names = new Set(now);
+    const fetched = this.#fetched.get(task);
+    if (fetched !== undefined) {
+      fetched.before = names;
+      return;
+    }
+    this.#fetched.set(task, { base: names, before: names });
+    this.#forgetOldest(this.#fetched);
   }
 
   async #spot(worker: HandWorker, { task_id: task, point }: SpotCommand, signal: AbortSignal): Promise<Sent> {
@@ -477,6 +541,10 @@ export class Hands {
     }
     this.#looked = null;
     this.#spots.delete(task);
+    const listing = this.#options.downloads;
+    if (listing !== undefined) {
+      await this.#beforeMove(task, listing);
+    }
     const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: move.window, task } : { op: "move", move: handMove(move) };
     const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) });
     this.#remember(task, result);

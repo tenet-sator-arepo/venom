@@ -15,6 +15,8 @@ export const screenLimits = {
   scrollSteps: 10,
   pauseSeconds: 10,
   downloadSeconds: 60,
+  downloads: 10,
+  fileName: 260,
   intent: 200,
   seen: 1500,
   question: 500,
@@ -82,6 +84,14 @@ export const OpenWindow = z
   })
   .register(contracts, { id: "OpenWindow" });
 
+export const ScreenDownloads = z
+  .strictObject({
+    started: z.int().min(0).max(screenLimits.downloads),
+    going: z.int().min(0).max(screenLimits.downloads),
+    finished: z.array(z.string().min(1).max(screenLimits.fileName)).max(screenLimits.downloads),
+  })
+  .register(contracts, { id: "ScreenDownloads" });
+
 export const Observation = z
   .strictObject({
     picture: z.string().min(1).max(screenLimits.pictureCharacters).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -93,6 +103,7 @@ export const Observation = z
     focused: markNumber.nullable(),
     calm: z.boolean().default(true),
     open: z.array(OpenWindow).max(screenLimits.openWindows).default([]),
+    downloads: ScreenDownloads.nullable().default(null),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
@@ -294,6 +305,7 @@ export type ScreenMark = z.infer<typeof ScreenMark>;
 export type MoveTarget = z.infer<typeof MoveTarget>;
 export type Observation = z.infer<typeof Observation>;
 export type OpenWindow = z.infer<typeof OpenWindow>;
+export type ScreenDownloads = z.infer<typeof ScreenDownloads>;
 export type ScreenKey = z.infer<typeof ScreenKey>;
 export type ScreenClick = z.infer<typeof ScreenClick>;
 export type ScreenType = z.infer<typeof ScreenType>;

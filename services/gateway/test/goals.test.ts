@@ -918,6 +918,33 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name === "click" && command.move.mark)).toEqual([1, 2, 1, 2]);
   });
+
+  it("never clicks a download again once that click started it, and never waits for a download that already finished", async () => {
+    const page: ScreenMark[] = [
+      { id: 1, kind: "link", name: "Node.js", editable: false, password: false, box: { x: 20, y: 10, width: 120, height: 30 } },
+      { id: 2, kind: "link", name: "Windows Installer (.msi)", editable: false, password: false, box: { x: 400, y: 300, width: 220, height: 40 } },
+    ];
+    const folder = [null, null, { started: 1, going: 1, finished: [] }, { started: 0, going: 0, finished: ["node-v26.14.0-x64.msi"] }];
+    const chrome: Screen = {
+      look: (count) =>
+        Observation.parse({ picture: screenPicture, width: 1280, height: 800, window: "Download Node.js - Google Chrome", app: "Chrome", marks: page, focused: null, downloads: folder[Math.min(count, folder.length - 1)] }),
+      move: ({ move }) => ({ outcome: "done", detail: move.name === "click" && move.mark !== null ? `Clicked mark ${move.mark} '${page[move.mark - 1]?.name ?? ""}'.` : "Done." }),
+    };
+    const fetch: NextMove = { seen: "The Node.js download page.", next: { kind: "move", intent: "Click the Windows Installer (.msi) download button", effects: [], move: { name: "click", mark: 2, point: null, double: false } } };
+    const wait: NextMove = { seen: "The download bubble.", next: { kind: "move", intent: "Wait for the download to finish", effects: [], move: { name: "pause", seconds: 60, download: true } } };
+    gateway.brain.mover = movesWith([fetch, fetch, wait, finished]);
+    const { here, near } = await account(chrome);
+    const before = gateway.brain.moves.length;
+    await say(here, "download node.js");
+
+    const again = (await near.until(moved("refused"))) as MoveEvent;
+    expect(again.move).toMatchObject({ number: 2, detail: "That click already started a download, so I did not click it again: another click only saves another copy." });
+    const idle = (await near.until((event) => event.type === "move" && event.move.status === "refused" && event.move.number === 3)) as MoveEvent;
+    expect(idle.move.detail).toBe('No download is running now, so there is nothing to wait for. "node-v26.14.0-x64.msi" is in the Downloads folder.');
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["click"]);
+    expect(gateway.brain.moves.slice(before)[3]?.observation.downloads).toEqual({ started: 0, going: 0, finished: ["node-v26.14.0-x64.msi"] });
+  });
 });
 
 describe("Definition of done 4: guidance while it works reaches every move after it", () => {

@@ -17,6 +17,7 @@ from venom_contracts.models import (
     ScreenScroll,
     ScreenBox,
     ScreenClick,
+    ScreenDownloads,
     ScreenKeyPress,
     ScreenMark,
     ScreenOpen,
@@ -51,6 +52,7 @@ def asked(
     checklist: list[dict[str, str]] | None = None,
     calm: bool = True,
     open_windows: list[dict[str, str]] | None = None,
+    downloads: dict[str, object] | None = None,
     goal: str = "Write hello in Notepad",
     resumed: str | None = None,
 ) -> MoveRequest:
@@ -69,7 +71,16 @@ def asked(
             "howto": howto,
             "checklist": checklist or [],
             "observation": Observation(
-                picture=PICTURE, width=1280, height=720, window="Untitled - Notepad", app="Notepad", marks=[EDITOR, SAVE], focused=1, calm=calm, open=[OpenWindow.model_validate(item) for item in open_windows or []]
+                picture=PICTURE,
+                width=1280,
+                height=720,
+                window="Untitled - Notepad",
+                app="Notepad",
+                marks=[EDITOR, SAVE],
+                focused=1,
+                calm=calm,
+                open=[OpenWindow.model_validate(item) for item in open_windows or []],
+                downloads=None if downloads is None else ScreenDownloads.model_validate(downloads),
             ),
         }
     )
@@ -315,3 +326,13 @@ def test_shows_the_model_the_windows_already_open_so_it_can_use_them() -> None:
     assert "Windows already open on the computer, the one in front first (number, app, title):" in look
     assert '2. chrome "Credits | OpenRouter - Google Chrome"' in look
     assert all("already open" not in line for line in briefing(asked())[-1].text.splitlines())
+
+
+def test_shows_the_model_what_the_job_downloaded_so_it_never_clicks_a_download_again() -> None:
+    fetching = briefing(asked(downloads={"started": 1, "going": 1, "finished": []}))[-1].text.splitlines()
+    fetched = briefing(asked(downloads={"started": 0, "going": 0, "finished": ["node-v26.14.0-x64.msi", 'odd "name".zip']}))[-1].text.splitlines()
+
+    assert fetching[-3:] == ["VENOM's own record of the Downloads folder during this job:", "Your last move started a download.", "Downloads still going: 1."]
+    assert fetched[-2:] == ["VENOM's own record of the Downloads folder during this job:", "Finished files this job downloaded: \"node-v26.14.0-x64.msi\", \"odd 'name'.zip\"."]
+    assert all("Downloads folder" not in line for line in briefing(asked(downloads={"started": 0, "going": 0, "finished": []}))[-1].text.splitlines())
+    assert all("Downloads folder" not in line for line in briefing(asked())[-1].text.splitlines())

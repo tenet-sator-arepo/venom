@@ -228,6 +228,18 @@ export const rereadWords = "I already read this part and kept notes on it, so I 
 
 export const circleWords = "I clicked these same two places back and forth and it did not get me further, so I did not click again. I will try another way.";
 
+function filesWords(files: readonly string[]): string {
+  return files.length === 0 ? "" : ` ${files.map(quoted).join(", ")} ${files.length === 1 ? "is" : "are"} in the Downloads folder.`;
+}
+
+export function fetchedAgainWords(files: readonly string[]): string {
+  return `That click already started a download, so I did not click it again: another click only saves another copy.${filesWords(files)}`;
+}
+
+export function fetchedIdleWords(files: readonly string[]): string {
+  return `No download is running now, so there is nothing to wait for.${filesWords(files)}`;
+}
+
 export function pairedWords(question: string, answer: string): string {
   const asked = `You asked: ${quoted(question)} The user answered: `;
   return `${asked}${answer.trim().slice(0, 4000 - asked.length)}`;
