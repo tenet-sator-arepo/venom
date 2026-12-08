@@ -1,4 +1,4 @@
-import type { ChecklistStep, Message, SafetySettings, StuckBrain, Task } from "@venom/contracts";
+import { pauseLimits, type ChecklistStep, type Message, type PauseStage, type SafetySettings, type StuckBrain, type Task } from "@venom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
@@ -201,6 +201,64 @@ function Choices({ choices, picked, onPick }: { readonly choices: readonly strin
   );
 }
 
+const pauseLook: Readonly<Record<PauseStage, { readonly eyebrow: string; readonly tone: Tone; readonly note: string | null }>> = {
+  yours: { eyebrow: "VENOM · Your turn", tone: "amber", note: `I'll ask before I carry on, once you've left the mouse and keyboard for ${pauseLimits.quietSeconds} seconds.` },
+  soon: { eyebrow: "VENOM · Ready", tone: "green", note: null },
+  held: { eyebrow: "VENOM · Waiting", tone: "amber", note: "No timer now. I won't touch anything until you tell me." },
+};
+
+const choiceIcon = (choice: string, index: number): IconName => (index > 0 ? "play" : choice.toLowerCase() === "wait" ? "pause" : "stop");
+
+function Countdown() {
+  const [left, setLeft] = useState<number>(pauseLimits.countdownSeconds * 1000);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = window.setInterval(() => setLeft(Math.max(0, pauseLimits.countdownSeconds * 1000 - (Date.now() - started))), 100);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className="relative flex flex-col gap-2">
+      <div className="flex items-center justify-between text-[12.5px] text-white/55">
+        <span>Carrying on by myself in</span>
+        <span className="font-mono text-[15px] font-semibold text-green-300">{Math.ceil(left / 1000)} s</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
+        <div className="h-full rounded-full bg-linear-to-r from-green-500 to-green-300 shadow-[0_0_12px_rgba(77,255,124,0.9)] transition-[width] duration-100 ease-linear" style={{ width: `${(left / (pauseLimits.countdownSeconds * 1000)) * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function Pause({ stage, choices, picked, onPick }: { readonly stage: PauseStage; readonly choices: readonly string[]; readonly picked: string | null; readonly onPick: (choice: string) => void }) {
+  const { note } = pauseLook[stage];
+  const big = stage === "soon";
+  return (
+    <>
+      {note !== null && (
+        <div className="relative flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.025] px-3.5 py-3">
+          <Icon name={stage === "held" ? "hourglass" : "mouse"} className="h-4 w-4 shrink-0 text-status-wait" />
+          <span className="text-[13px] leading-snug text-white/70">{note}</span>
+        </div>
+      )}
+      {big && picked === null && <Countdown />}
+      <div className="relative flex gap-2.5">
+        {choices.map((choice, index) => (
+          <button
+            key={choice}
+            type="button"
+            disabled={picked !== null}
+            onClick={() => onPick(choice)}
+            className={`flex flex-1 items-center justify-center gap-2 rounded-full disabled:opacity-50 ${big ? "h-13 text-[14.5px]" : "h-11 text-[13.5px]"} ${index > 0 ? `bg-linear-to-b from-green-300 to-green-500 font-semibold text-black ${big ? "shadow-[0_0_30px_-4px_rgba(31,242,92,0.95)]" : ""}` : "border border-white/12 bg-white/[0.035] text-white/80"}`}
+          >
+            <Icon name={choiceIcon(choice, index)} className={big ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            {choice}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 interface StuckProps {
   readonly stuck: StuckBrain;
   readonly choices: readonly string[];
@@ -332,7 +390,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const root = useRef<HTMLDivElement>(null);
   const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
   const task: Task | null = view.kind === "hidden" || view.kind === "ready" ? null : view.task;
-  const question = view.kind === "ask" || view.kind === "stuck" ? view.question.question : null;
+  const question = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
 
@@ -364,7 +422,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     };
   }, [bridge, connection]);
 
-  const asking = view.kind === "ask" || view.kind === "stuck" || view.kind === "confirm";
+  const asking = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" || view.kind === "confirm";
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null) {
@@ -437,6 +495,22 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
             }}
           />
           <TellBar key="ask" placeholder="Or say it any way you like" busy={saying} big={false} onSay={(text) => void say(text)} />
+        </Shell>
+      )}
+      {view.kind === "pause" && (
+        <Shell tone={pauseLook[view.stage].tone}>
+          <Head eyebrow={pauseLook[view.stage].eyebrow} title={view.question.question} tone={pauseLook[view.stage].tone} onStop={stop} onOpen={open} onHide={hide} />
+          <Checklist steps={view.task.checklist} />
+          <Pause
+            stage={view.stage}
+            choices={view.question.choices}
+            picked={picked}
+            onPick={(choice) => {
+              setPicked(choice);
+              void say(choice);
+            }}
+          />
+          <TellBar key={`pause-${view.stage}`} placeholder="Or tell me anything" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
       {view.kind === "stuck" && (

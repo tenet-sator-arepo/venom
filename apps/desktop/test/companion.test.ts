@@ -59,13 +59,18 @@ describe("what the companion on the screen shows", () => {
   });
 
   it("asks VENOM's own question with the choices it sees", () => {
-    const asking = goal("awaiting_confirmation", { asking: { question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"], stuck: null } });
+    const asking = goal("awaiting_confirmation", { asking: { question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"], stuck: null, pause: null } });
     expect(companionView([asking], () => [opening("done")], deviceId)).toMatchObject({ kind: "ask", question: { question: "Which one is you, buddy?", choices: ["Novemba", "Cedrick"] } });
+  });
+
+  it("shows the pause card with its stage when she took the mouse, not a plain question", () => {
+    const soon = goal("awaiting_confirmation", { asking: { question: "I'm going to carry on, buddy.", choices: ["Wait", "Go on"], stuck: null, pause: "soon" } });
+    expect(companionView([soon], () => [opening("done")], deviceId)).toMatchObject({ kind: "pause", stage: "soon", question: { choices: ["Wait", "Go on"] } });
   });
 
   it("shows the brain card, not a plain question, when VENOM paused because its thinking went wrong", () => {
     const stuck = { reason: "struggling", engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } } as const;
-    const paused = goal("awaiting_confirmation", { asking: { question: "Oh buddy, my brain isn't thinking well on Dove right now.", choices: ["Switch to Turbo and carry on", "Keep trying"], stuck } });
+    const paused = goal("awaiting_confirmation", { asking: { question: "Oh buddy, my brain isn't thinking well on Dove right now.", choices: ["Switch to Turbo and carry on", "Keep trying"], stuck, pause: null } });
     expect(companionView([paused], () => [opening("done")], deviceId)).toMatchObject({ kind: "stuck", stuck, question: { choices: ["Switch to Turbo and carry on", "Keep trying"] } });
   });
 

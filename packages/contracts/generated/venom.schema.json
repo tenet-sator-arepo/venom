@@ -2343,6 +2343,17 @@
               "type": "null"
             }
           ]
+        },
+        "pause": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PauseStage"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -4217,6 +4228,14 @@
         "detail"
       ],
       "additionalProperties": false
+    },
+    "PauseStage": {
+      "type": "string",
+      "enum": [
+        "yours",
+        "soon",
+        "held"
+      ]
     },
     "PendingAnswer": {
       "type": "object",

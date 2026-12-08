@@ -68,7 +68,7 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
   }
 
   async function heard(device: DeviceRef, requestId: string, command: Command, log: FastifyBaseLogger): Promise<Command> {
-    if (command.kind !== "guide" || command.word !== null) {
+    if (command.kind !== "guide" || command.word !== null || command.chosen) {
       return command;
     }
     const reply = await brain.judge({ request_id: requestId, text: command.text, question: command.question }, stopping).catch((error: unknown) => {

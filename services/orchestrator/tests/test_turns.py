@@ -400,7 +400,7 @@ async def test_hears_any_words_that_drop_the_job_as_stop() -> None:
 
     assert isinstance(reply, JudgeDone)
     assert (reply.kind, reply.model, reply.usage.cost_micro_usd) == ("stop", "quick", 60)
-    assert [(turn.role, turn.text) for turn in provider.calls[0].turns] == [("user", "VENOM asked: Ooh, you go first, buddy.\nThe user's newest message: leave the task")]
+    assert [(turn.role, turn.text) for turn in provider.calls[0].turns] == [("user", "VENOM last said: Ooh, you go first, buddy.\nThe user's newest message: leave the task")]
 
 
 async def test_says_plainly_when_it_could_not_judge_the_words() -> None:

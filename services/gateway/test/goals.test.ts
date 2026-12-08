@@ -346,6 +346,7 @@ describe("gentle when the connection drops", () => {
       question: "Oh buddy, my brain isn't thinking well on Dove right now. Your job is safe: I paused it right where it was. Turbo thinks harder; want me to switch and carry on?",
       choices: ["Switch to Turbo and carry on", "Keep trying"],
       stuck: { reason: "struggling", engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } },
+      pause: null,
     });
     await say(here, "Switch to Turbo and carry on");
     await near.until(venom("report", "Switched to Turbo. Carrying on from where I stopped, buddy."));
@@ -385,6 +386,7 @@ describe("gentle when the connection drops", () => {
       question: "This one's a big job for Dove, buddy. Turbo thinks harder; want me to switch before I start?",
       choices: ["Switch to Turbo and start", "Try anyway with Dove"],
       stuck: { reason: "big_job", engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } },
+      pause: null,
     });
     expect(near.looks).toHaveLength(0);
     await say(here, "Switch to Turbo and start");
@@ -493,10 +495,11 @@ describe("gentle when she takes the mouse or keyboard", () => {
     expect(await interrupt(here, started.task.id)).toBe(204);
 
     const asked = (await near.until(venom("report", "Ooh, you go first, buddy."))) as MessageEvent;
-    expect(asked.message.text).toBe("Ooh, you go first, buddy. I will wait, and once you leave the mouse and keyboard alone for a few seconds I will carry on by myself. Say leave it if you want me to stop here.");
+    expect(asked.message.text).toBe("Ooh, you go first, buddy. I stopped and I'm waiting.");
     expect(asked.message.task_id).toBe(started.task.id);
     expect(asked.message.move_id).toBeNull();
-    await near.until(goal("awaiting_confirmation"));
+    const held = (await near.until(goal("awaiting_confirmation"))) as TaskEvent;
+    expect(held.task.asking).toEqual({ question: "Ooh, you go first, buddy. I stopped and I'm waiting.", choices: ["Leave it", "Go on now"], stuck: null, pause: "yours" });
     expect(near.moves).toHaveLength(1);
 
     const carry = await say(here, "continue");
@@ -505,8 +508,8 @@ describe("gentle when she takes the mouse or keyboard", () => {
     expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
   });
 
-  it("carries on by itself once she leaves the mouse and keyboard alone, and keeps waiting while she still uses them", async () => {
-    const calm = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { retryMs: 10, quietMs: 600 } });
+  async function calmly(test: (calm: RunningGateway, here: DeviceSession, near: ActingDevice, touch: (taskId: string) => Promise<number>) => Promise<void>): Promise<void> {
+    const calm = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { retryMs: 10, quietMs: 600, countdownMs: 600 } });
     calm.brain.script = handToLoop;
     calm.brain.mover = movesWith([waiting, typing, finished]);
     accounts += 1;
@@ -518,25 +521,67 @@ describe("gentle when she takes the mouse or keyboard", () => {
     const near = await actingDevice(calm.base, here, { screen: notepad, speed: 20 });
     const touch = async (taskId: string) => (await call(calm.base, "POST", `/v1/tasks/${taskId}/interrupted`, { token: here.device_token })).status;
     try {
-      await call(calm.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Write a shopping list in Notepad" } });
-      const started = (await near.until(goal("running"))) as TaskEvent;
-      await near.until(() => near.moves.length === 1);
-      expect(await touch(started.task.id)).toBe(204);
-      await near.until(venom("report", "Ooh, you go first, buddy."));
+      await test(calm, here, near, touch);
+    } finally {
+      near.close();
+      await calm.stop();
+    }
+  }
+
+  async function touchedWhileWorking(base: string, here: DeviceSession, near: ActingDevice, touch: (taskId: string) => Promise<number>): Promise<TaskEvent> {
+    await call(base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Write a shopping list in Notepad" } });
+    const started = (await near.until(goal("running"))) as TaskEvent;
+    await near.until(() => near.moves.length === 1);
+    expect(await touch(started.task.id)).toBe(204);
+    await near.until(venom("report", "Ooh, you go first, buddy."));
+    return started;
+  }
+
+  it("says it will carry on once she leaves the mouse and keyboard alone, counts down, and carries on when she says nothing", async () => {
+    await calmly(async (calm, here, near, touch) => {
+      const started = await touchedWhileWorking(calm.base, here, near, touch);
       const asked = Date.now();
       for (let touches = 0; touches < 4; touches += 1) {
         await new Promise((resolve) => setTimeout(resolve, 300));
         expect(await touch(started.task.id)).toBe(204);
       }
+      const soon = (await near.until((event) => event.type === "task" && event.task.asking?.pause === "soon")) as TaskEvent;
+      expect(Date.now() - asked).toBeGreaterThanOrEqual(1500);
+      expect(soon.task.asking).toMatchObject({ question: "I'm going to carry on, buddy.", choices: ["Wait", "Go on"] });
       expect(near.moves).toHaveLength(1);
       await near.until(venom("report", "You are done, so I am carrying on."));
-      expect(Date.now() - asked).toBeGreaterThanOrEqual(1500);
       await near.until(goal("completed"));
       expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
-    } finally {
-      near.close();
-      await calm.stop();
-    }
+    });
+  }, drillMs);
+
+  it("goes back to waiting when she touches the mouse during the countdown", async () => {
+    await calmly(async (calm, here, near, touch) => {
+      const started = await touchedWhileWorking(calm.base, here, near, touch);
+      await near.until((event) => event.type === "task" && event.task.asking?.pause === "soon");
+      expect(await touch(started.task.id)).toBe(204);
+      await near.until((event) => event.type === "task" && event.task.asking?.pause === "yours" && near.events.some((seen) => seen.type === "task" && seen.task.asking?.pause === "soon"));
+      await near.until(() => near.events.filter(venom("report", "Ooh, you go first, buddy.")).length === 2);
+      expect(near.moves).toHaveLength(1);
+      await near.until(goal("completed"));
+    });
+  }, drillMs);
+
+  it("waits with no timer after Wait, and carries on only after Go on", async () => {
+    await calmly(async (calm, here, near, touch) => {
+      await touchedWhileWorking(calm.base, here, near, touch);
+      await near.until((event) => event.type === "task" && event.task.asking?.pause === "soon");
+      const waited = ((await (await call(calm.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Wait" } })).json()) as { request_id: string }).request_id;
+      expect(((await near.until(answered(waited))) as MessageEvent).message.text).toBe("Okay, I'll wait until you say go.");
+      const held = (await near.until((event) => event.type === "task" && event.task.asking?.pause === "held")) as TaskEvent;
+      expect(held.task.asking?.choices).toEqual(["Leave it", "Go on"]);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      expect(near.moves).toHaveLength(1);
+      expect(calm.brain.judged).toEqual([]);
+      await call(calm.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Go on" } });
+      await near.until(goal("completed"));
+      expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
+    });
   }, drillMs);
 
   it("stops kindly after Leave it, and nothing more is done", async () => {
@@ -569,6 +614,19 @@ describe("gentle when she takes the mouse or keyboard", () => {
     await near.until((event) => event.type === "task" && event.task.id === started.task.id && ["cancelled", "stopped"].includes(event.task.status));
     expect(near.moves).toHaveLength(1);
     expect(gateway.brain.judged.at(-1)).toMatchObject({ text: "leave the task", question: youFirstWords });
+  });
+
+  it("lets the model read her words as a reply to what VENOM last said in the job", async () => {
+    gateway.brain.mover = movesWith([waiting, typing, finished]);
+    gateway.brain.hearing = hearAs("carry_on");
+    const { here, near } = await account();
+    await say(here, "Write a shopping list in Notepad");
+    await near.until(goal("running"));
+    await near.until(() => near.moves.length === 1);
+
+    await say(here, "you can go now");
+    await near.until(goal("completed"));
+    expect(gateway.brain.judged.at(-1)).toMatchObject({ text: "you can go now", question: expect.stringContaining("On it, buddy.") });
   });
 
   it("carries on when the model hears her words as go on", async () => {

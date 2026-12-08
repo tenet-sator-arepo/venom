@@ -244,8 +244,8 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
     except ValueError:
         raise first from None
     for _ in range(FILL_ROUNDS):
-        missing = [found["loc"] for found in first.errors() if found["type"] == "missing"]
-        if not missing or not all(emptied(value, place) for place in missing):
+        faults = [(found["type"], found["loc"]) for found in first.errors()]
+        if not faults or not all(repaired(value, kind, place) for kind, place in faults):
             raise first
         try:
             return shape.model_validate_json(json.dumps(value))
@@ -254,7 +254,7 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
     raise first
 
 
-def emptied(value: object, place: tuple[int | str, ...]) -> bool:
+def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
     *path, last = place
     here = value
     for step in path:
@@ -262,10 +262,17 @@ def emptied(value: object, place: tuple[int | str, ...]) -> bool:
             here = cast(dict[str, object], here)[cast(str, step)]
         elif isinstance(here, list) and isinstance(step, int) and step < len(cast(list[object], here)):
             here = cast(list[object], here)[step]
-    if not isinstance(here, dict) or last in here:
+    if not isinstance(here, dict):
         return False
-    cast(dict[str, object], here)[cast(str, last)] = None
-    return True
+    fields = cast(dict[str, object], here)
+    name = cast(str, last)
+    if kind == "missing" and name not in fields:
+        fields[name] = None
+        return True
+    if kind == "extra_forbidden" and name in fields:
+        del fields[name]
+        return True
+    return False
 
 
 def broken(error: ValidationError) -> list[str]:

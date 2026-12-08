@@ -25,6 +25,7 @@ export interface MoveChange {
 export interface OpenGoal {
   readonly task: Task;
   readonly asking: TaskMove | null;
+  readonly said: string | null;
 }
 
 export type GoalEnd = "completed" | "failed" | "cancelled";
@@ -179,8 +180,11 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
         return null;
       }
       const [task] = await loadTasks(sql, [row]);
-      const [asking] = await sql.unsafe<MoveRow[]>(`select ${moveColumns} from moves where task_id = $1 and status = 'asking' order by number desc limit 1`, [row.id]);
-      return task === undefined ? null : { task, asking: asking === undefined ? null : toMove(asking) };
+      const [[asking], [said]] = await Promise.all([
+        sql.unsafe<MoveRow[]>(`select ${moveColumns} from moves where task_id = $1 and status = 'asking' order by number desc limit 1`, [row.id]),
+        sql.unsafe<{ text: string }[]>(`select text from messages where task_id = $1 and speaker = 'venom' order by created_at desc, id desc limit 1`, [row.id]),
+      ]);
+      return task === undefined ? null : { task, asking: asking === undefined ? null : toMove(asking), said: said?.text ?? null };
     },
 
     async state(accountId, taskId) {

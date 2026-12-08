@@ -1,6 +1,7 @@
 import {
   engines,
   MoveRequest,
+  pauseLimits,
   screenLimits,
   sureScreenMove,
   type CommandBody,
@@ -21,6 +22,7 @@ import {
   type GoalQuestion,
   type Observation,
   type ObservationReport,
+  type PauseStage,
   type PastMove,
   type PowerStatus,
   type ScreenMove,
@@ -81,6 +83,12 @@ import {
   stopHereWords,
   timeUpWords,
   unlockedWords,
+  goOnChoice,
+  goOnNowChoice,
+  heldWords,
+  leaveChoice,
+  soonWords,
+  waitChoice,
   youFirstWords,
   youDoneWords,
 } from "./words.ts";
@@ -93,6 +101,7 @@ export interface LoopLimits {
   readonly graceMs: number;
   readonly recheckMs: number;
   readonly quietMs: number;
+  readonly countdownMs: number;
 }
 
 export interface LoopOptions {
@@ -146,7 +155,7 @@ interface Driving {
   readonly abort: AbortController;
   readonly guidance: string[];
   listening: boolean;
-  quiet: boolean;
+  pause: PauseStage | null;
   interrupted: boolean;
   heard: Heard | null;
   wake: (() => void) | null;
@@ -187,7 +196,8 @@ const defaults: LoopLimits = {
   retryMs: 3000,
   graceMs: 15_000,
   recheckMs: 5000,
-  quietMs: 8000,
+  quietMs: pauseLimits.quietSeconds * 1000,
+  countdownMs: pauseLimits.countdownSeconds * 1000,
 };
 
 const thinkingHiccups: ReadonlySet<string> = new Set(["unavailable", "timeout", "rate_limited"]);
@@ -282,6 +292,17 @@ function heardFrom(driving: Driving): Heard | null {
   return heard;
 }
 
+export function pauseQuestion(stage: PauseStage): GoalQuestion {
+  switch (stage) {
+    case "yours":
+      return { question: youFirstWords, choices: [leaveChoice, goOnNowChoice], stuck: null, pause: stage };
+    case "soon":
+      return { question: soonWords, choices: [waitChoice, goOnChoice], stuck: null, pause: stage };
+    case "held":
+      return { question: heldWords, choices: [leaveChoice, goOnChoice], stuck: null, pause: stage };
+  }
+}
+
 export function same(text: string, choice: string | null): boolean {
   return choice !== null && text.trim().toLowerCase() === choice.toLowerCase();
 }
@@ -359,7 +380,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, quiet: false, interrupted: false, heard: null, wake: null, woken: false };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -375,6 +396,9 @@ export class GoalLoop {
     if (driving.listening) {
       driving.heard = { word, text };
       this.#wake(driving);
+      if (driving.pause !== null && same(text, waitChoice)) {
+        return heldWords;
+      }
       return word === "no" ? stopHereWords(driving.resumed ?? driving.goal) : word === "yes" ? carryOnWords : answeredWords;
     }
     this.#guide(driving, text);
@@ -386,8 +410,11 @@ export class GoalLoop {
     if (driving === undefined || driving.targetId !== deviceId) {
       return false;
     }
-    if (!driving.listening || driving.quiet) {
+    if (!driving.listening || driving.pause !== null) {
       driving.interrupted = true;
+    }
+    if (driving.pause === "soon") {
+      this.#wake(driving);
     }
     return true;
   }
@@ -763,11 +790,34 @@ export class GoalLoop {
 
   async #youFirst(driving: Driving, turn: Turn): Promise<boolean> {
     driving.interrupted = false;
-    driving.quiet = true;
+    let stage: PauseStage = "yours";
     try {
-      return await this.#listen(driving, turn, youFirstWords);
+      for (;;) {
+        driving.pause = stage;
+        const heard = await this.#ask(driving, turn, pauseQuestion(stage), stage === "held" ? null : stage === "yours" ? this.#limits.quietMs : this.#limits.countdownMs, stage !== "held");
+        if (heard === false) {
+          return false;
+        }
+        if (heard === null) {
+          if (stage === "yours" || driving.interrupted) {
+            stage = driving.interrupted ? "yours" : "soon";
+            driving.interrupted = false;
+            continue;
+          }
+          return await this.#carryOn(driving, turn, youDoneWords);
+        }
+        if (same(heard.text, waitChoice)) {
+          stage = "held";
+          continue;
+        }
+        if (heard.word === "yes" || same(heard.text, goOnChoice) || same(heard.text, goOnNowChoice)) {
+          return await this.#carryOn(driving, turn, null);
+        }
+        this.#guide(driving, pairedWords(pauseQuestion(stage).question, heard.text));
+        return await this.#carryOn(driving, turn, null);
+      }
     } finally {
-      driving.quiet = false;
+      driving.pause = null;
       driving.interrupted = false;
     }
   }
@@ -792,7 +842,7 @@ export class GoalLoop {
   }
 
   async #listen(driving: Driving, turn: Turn, words: string, choices: readonly string[] = []): Promise<boolean> {
-    const heard = await this.#ask(driving, turn, { question: words, choices: [...choices], stuck: null });
+    const heard = await this.#ask(driving, turn, { question: words, choices: [...choices], stuck: null, pause: null });
     if (heard === false) {
       return false;
     }
@@ -816,6 +866,7 @@ export class GoalLoop {
       question: offer.question,
       choices: offer.switching === null ? [offer.keep] : [offer.switching, offer.keep],
       stuck: { reason, engine: faceOf(engine), stronger: stronger === null ? null : faceOf(stronger) },
+      pause: null,
     });
     if (heard === false) {
       return false;
@@ -840,9 +891,9 @@ export class GoalLoop {
     return this.#carryOn(driving, turn, offer.switched);
   }
 
-  async #ask(driving: Driving, turn: Turn, question: GoalQuestion): Promise<Heard | null | false> {
+  async #ask(driving: Driving, turn: Turn, question: GoalQuestion, quietMs: number | null = null, told = true): Promise<Heard | null | false> {
     const { goals } = this.#options;
-    if ((await goals.hold(driving.accountId, driving.taskId, uuidv7())) === null) {
+    if (turn.task.status !== "awaiting_confirmation" && (await goals.hold(driving.accountId, driving.taskId, uuidv7())) === null) {
       return false;
     }
     const held = await goals.ask(driving.accountId, driving.taskId, question);
@@ -853,16 +904,23 @@ export class GoalLoop {
     this.#options.publishTask(driving.accountId, uuidv7(), held);
     driving.heard = null;
     driving.listening = true;
-    await this.#tell(held, "report", question.question, null);
+    if (told) {
+      await this.#tell(held, "report", question.question, null);
+    }
     let alone = false;
     try {
       while (driving.heard === null && !alone) {
         if (!(await this.#open(driving, turn))) {
           return false;
         }
+        if (question.pause === "soon" && driving.interrupted) {
+          break;
+        }
         const left = turn.deadline - Date.now();
-        driving.interrupted = false;
-        const woken = await this.#pause(driving, driving.quiet ? Math.min(left, this.#limits.quietMs) : left);
+        if (question.pause !== "soon") {
+          driving.interrupted = false;
+        }
+        const woken = await this.#pause(driving, quietMs === null ? left : Math.min(left, quietMs));
         if (woken) {
           continue;
         }
@@ -870,7 +928,7 @@ export class GoalLoop {
           await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)));
           return false;
         }
-        alone = driving.quiet && !driving.interrupted;
+        alone = quietMs !== null && !driving.interrupted;
       }
     } finally {
       driving.listening = false;

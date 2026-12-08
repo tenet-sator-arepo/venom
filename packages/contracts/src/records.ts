@@ -300,6 +300,13 @@ export const goalLimits = {
   question: 500,
 } as const;
 
+export const pauseLimits = {
+  quietSeconds: 10,
+  countdownSeconds: 5,
+} as const;
+
+export const PauseStage = z.enum(["yours", "soon", "held"]).register(contracts, { id: "PauseStage" });
+
 export const ChecklistState = z.enum(["done", "now", "next"]).register(contracts, { id: "ChecklistState" });
 
 export const ChecklistStep = z
@@ -326,6 +333,7 @@ export const GoalQuestion = z
     question: said(goalLimits.question),
     choices: z.array(said(goalLimits.choiceWords)).max(goalLimits.choices),
     stuck: StuckBrain.nullable().default(null),
+    pause: PauseStage.nullable().default(null),
   })
   .register(contracts, { id: "GoalQuestion" });
 
@@ -464,6 +472,7 @@ export type ChecklistStep = z.infer<typeof ChecklistStep>;
 export type StuckEngine = z.infer<typeof StuckEngine>;
 export type StuckReason = z.infer<typeof StuckReason>;
 export type StuckBrain = z.infer<typeof StuckBrain>;
+export type PauseStage = z.infer<typeof PauseStage>;
 export type GoalQuestion = z.infer<typeof GoalQuestion>;
 export type SkillStatus = z.infer<typeof SkillStatus>;
 export type Skill = z.infer<typeof Skill>;

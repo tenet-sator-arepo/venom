@@ -452,6 +452,9 @@ class OpenWindow(BaseModel):
 type Seen = Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
 
 
+type PauseStage = Literal["yours", "soon", "held"]
+
+
 type Failure = Annotated[str, Field(min_length=1)]
 
 
@@ -2000,6 +2003,7 @@ class GoalQuestion(BaseModel):
     question: Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
     choices: Annotated[list[Choice], Field(max_length=8)]
     stuck: StuckBrain | None = None
+    pause: PauseStage | None = None
 
 
 class HowTo(BaseModel):

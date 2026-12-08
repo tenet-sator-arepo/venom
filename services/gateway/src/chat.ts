@@ -1,9 +1,9 @@
-import { SafetySettings, type ConfirmDecision, type Effect, type SkippableEffect } from "@venom/contracts";
+import { SafetySettings, goalLimits, type ConfirmDecision, type Effect, type SkippableEffect } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { Goals, Tasks } from "@venom/tasks";
 import { v7 as uuidv7 } from "uuid";
 import type { GatewayContext } from "./context.ts";
-import type { Word } from "./loop.ts";
+import { same, type Word } from "./loop.ts";
 import { understand } from "./spoken.ts";
 import { declinedWords, effectWords, goalDeclinedWords, quoted } from "./words.ts";
 
@@ -11,7 +11,7 @@ export type Command =
   | { readonly kind: "stop" }
   | { readonly kind: "answer"; readonly taskId: string; readonly stepId: string; readonly decision: ConfirmDecision }
   | { readonly kind: "answer_move"; readonly taskId: string; readonly moveId: string; readonly decision: ConfirmDecision }
-  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null }
+  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null; readonly chosen: boolean }
   | { readonly kind: "run"; readonly taskId: string }
   | { readonly kind: "asking"; readonly ask: boolean; readonly effect: Effect | null }
   | { readonly kind: "say"; readonly text: string };
@@ -24,6 +24,10 @@ const unknownEffect = "I can stop asking before deleting things, sending or post
 
 function skippable(effect: Effect): effect is SkippableEffect {
   return effect === "deletes" || effect === "posts" || effect === "reaches_outside";
+}
+
+function lastWords(said: string | null): string | null {
+  return said === null ? null : said.slice(0, goalLimits.question);
 }
 
 export async function decide(tasks: Tasks, goals: Goals, accountId: string, text: string): Promise<Command | null> {
@@ -44,7 +48,7 @@ export async function decide(tasks: Tasks, goals: Goals, accountId: string, text
     }
   }
   if (goal !== null) {
-    return { kind: "guide", taskId: goal.task.id, text, word: spoken === null ? null : spoken.kind === "yes" ? "yes" : "no", question: goal.task.asking?.question ?? null };
+    return { kind: "guide", taskId: goal.task.id, text, word: spoken === null ? null : spoken.kind === "yes" ? "yes" : "no", question: lastWords(goal.task.asking?.question ?? goal.said), chosen: goal.task.asking?.choices.some((choice) => same(text, choice)) ?? false };
   }
   if (spoken === null || spoken.kind === "no" || !spoken.runs) {
     return null;

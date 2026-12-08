@@ -66,7 +66,7 @@ class Orchestrator:
 
     async def judge(self, asked: JudgeRequest) -> JudgeReply:
         context = {"request_id": str(asked.request_id)}
-        said = asked.text if asked.question is None else f"VENOM asked: {asked.question}\nThe user's newest message: {asked.text}"
+        said = asked.text if asked.question is None else f"VENOM last said: {asked.question}\nThe user's newest message: {asked.text}"
         messages = [ConversationEntry(speaker="user", text=said)]
         request = ReasoningRequest(
             request_id=asked.request_id,

@@ -1,4 +1,4 @@
-import type { GoalQuestion, Message, StuckBrain, Task, TaskMove } from "@venom/contracts";
+import type { GoalQuestion, Message, PauseStage, StuckBrain, Task, TaskMove } from "@venom/contracts";
 import type { Answer } from "./conversation.ts";
 
 export type CompanionView =
@@ -8,6 +8,7 @@ export type CompanionView =
   | { readonly kind: "confirm"; readonly task: Task; readonly move: TaskMove; readonly title: string; readonly website: boolean }
   | { readonly kind: "ask"; readonly task: Task; readonly question: GoalQuestion }
   | { readonly kind: "stuck"; readonly task: Task; readonly question: GoalQuestion; readonly stuck: StuckBrain }
+  | { readonly kind: "pause"; readonly task: Task; readonly question: GoalQuestion; readonly stage: PauseStage }
   | { readonly kind: "waiting"; readonly task: Task };
 
 export interface Talk {
@@ -70,6 +71,9 @@ export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => 
   }
   if (task.asking !== null && task.asking.stuck !== null) {
     return { kind: "stuck", task, question: task.asking, stuck: task.asking.stuck };
+  }
+  if (task.asking !== null && task.asking.pause !== null) {
+    return { kind: "pause", task, question: task.asking, stage: task.asking.pause };
   }
   if (task.asking !== null) {
     return { kind: "ask", task, question: task.asking };
