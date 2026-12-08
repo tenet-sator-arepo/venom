@@ -294,7 +294,7 @@ export const TaskProgress = z
 export const goalLimits = {
   steps: 6,
   stepWords: 40,
-  choices: 8,
+  choices: 16,
   choiceWords: 60,
   title: 60,
   question: 500,

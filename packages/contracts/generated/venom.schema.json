@@ -869,7 +869,7 @@
           "default": null,
           "anyOf": [
             {
-              "maxItems": 8,
+              "maxItems": 16,
               "type": "array",
               "items": {
                 "type": "string",
@@ -2327,7 +2327,7 @@
           "pattern": "\\S"
         },
         "choices": {
-          "maxItems": 8,
+          "maxItems": 16,
           "type": "array",
           "items": {
             "type": "string",

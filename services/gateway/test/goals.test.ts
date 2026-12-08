@@ -943,6 +943,25 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     expect(near.moves.map((command) => command.move.name)).toEqual(["click", "pause"]);
     expect(gateway.brain.moves.slice(before)[3]?.observation.downloads).toEqual({ started: 0, going: 0, finished: ["node-v26.14.0-x64.msi"] });
   });
+
+  it("writes the download into the click's own result, and finishes kindly when the model tries the same download again", async () => {
+    const page: ScreenMark[] = [{ id: 1, kind: "link", name: "Windows Installer (.msi)", editable: false, password: false, box: { x: 400, y: 300, width: 220, height: 40 } }];
+    const folder = [null, null, { started: 1, going: 0, finished: ["node-v26.14.0-x64 (1).msi"] }];
+    const chrome: Screen = {
+      look: (count) => Observation.parse({ picture: screenPicture, width: 1280, height: 800, window: "Download Node.js - Google Chrome", app: "Chrome", marks: page, focused: null, downloads: folder[Math.min(count, folder.length - 1)] }),
+      move: () => ({ outcome: "done", detail: "Clicked mark 1 'Windows Installer (.msi)'." }),
+    };
+    const fetch: NextMove = { seen: "The Node.js download page.", next: { kind: "move", intent: "Click the Windows Installer (.msi) download button", effects: [], move: { name: "click", mark: 1, point: null, double: false } } };
+    gateway.brain.mover = movesWith([fetch, fetch, finished]);
+    const { here, near } = await account(chrome);
+    const before = gateway.brain.moves.length;
+    await say(here, "download node.js again");
+
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect(ended.task.result).toBe('Done. I downloaded "node-v26.14.0-x64 (1).msi". It is in your Downloads folder.');
+    expect(near.moves.map((command) => command.move.name)).toEqual(["click"]);
+    expect(gateway.brain.moves.slice(before)[1]?.moves.at(-1)?.detail).toBe('Clicked mark 1 \'Windows Installer (.msi)\'. This click downloaded "node-v26.14.0-x64 (1).msi", finished in the Downloads folder.');
+  });
 });
 
 describe("Definition of done 4: guidance while it works reaches every move after it", () => {

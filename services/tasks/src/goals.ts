@@ -58,6 +58,7 @@ export interface Goals {
   propose(accountId: string, taskId: string, proposal: Proposal, requestId: string): Promise<MoveChange | null>;
   answer(device: DeviceRef, taskId: string, moveId: string, decision: ConfirmDecision, requestId: string): Promise<MoveChange>;
   finish(accountId: string, moveId: string, outcome: MoveOutcome, detail: string, requestId: string): Promise<MoveChange | null>;
+  note(accountId: string, moveId: string, words: string): Promise<MoveChange | null>;
   hold(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
   track(accountId: string, taskId: string, checklist: readonly ChecklistStep[], title: string | null): Promise<Task | null>;
   ask(accountId: string, taskId: string, question: GoalQuestion | null): Promise<Task | null>;
@@ -366,6 +367,18 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
         }
         await audit(tx, system(accountId), requestId, "venom", "move.finished", moveId, { move: row.number, outcome });
         return change(tx, accountId, row);
+      });
+    },
+
+    async note(accountId, moveId, words) {
+      return sql.begin(async (tx) => {
+        const [row] = await tx.unsafe<MoveRow[]>(
+          `update moves set detail = left(concat_ws(' ', detail, $3::text), $4)
+           where id = $1 and account_id = $2 and status = 'done'
+           returning ${moveColumns}`,
+          [moveId, accountId, words, screenLimits.detail],
+        );
+        return row === undefined ? null : change(tx, accountId, row);
       });
     },
 

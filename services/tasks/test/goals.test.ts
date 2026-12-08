@@ -64,6 +64,11 @@ describe("a goal is reached one counted move at a time", () => {
     await goals.finish(here.account_id, second?.move.id ?? "", "failed", "The window lost focus.", uuidv7());
     expect((await goals.history(here.account_id, task.id)).map((past) => past.outcome)).toEqual(["done", "failed"]);
 
+    const noted = await goals.note(here.account_id, first?.move.id ?? "", "This click downloaded a file.");
+    expect(noted?.move).toMatchObject({ status: "done", detail: "Typed 4 characters and read them back. This click downloaded a file." });
+    expect(await goals.note(here.account_id, second?.move.id ?? "", "Never added.")).toBeNull();
+    expect(await goals.note((await device()).account_id, first?.move.id ?? "", "Never added.")).toBeNull();
+
     const ended = await goals.end(here.account_id, task.id, "completed", "Done. The list is in Notepad.", uuidv7());
     expect(ended).toMatchObject({ status: "completed", moves: 1, result: "Done. The list is in Notepad." });
     expect(await goals.open(here.account_id)).toBeNull();

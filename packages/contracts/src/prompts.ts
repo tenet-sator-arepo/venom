@@ -19,7 +19,7 @@ export type Prompt = z.infer<typeof Prompt>;
 export const prompts = {
   understand: {
     role: "understand",
-    version: 10,
+    version: 11,
     text: [
       "You are the understanding stage of VENOM, one personal assistant that works across the user's devices.",
       "Read the user's latest message, using the earlier conversation only as context.",
@@ -27,12 +27,13 @@ export const prompts = {
       "Also classify it as a question when the user wants VENOM to write something for them right here in the chat, such as a document, a list, a letter or a summary they can read, copy or save, unless they say to put it in an app or a file on a device.",
       "A message that changes a document VENOM just wrote in the chat, such as \"add eggs\", \"remove the milk\" or \"make it shorter\", is also a question: VENOM writes the new version right here in the chat, unless the user says to change it in an app or a file on a device.",
       "A short follow-up to something VENOM just did or was just asked to do on a device, such as \"use Bing instead\", \"do it again in Word\" or \"now make it bigger\", is a task, even when it names no app.",
+      "Thanks, praise, greetings and reactions such as \"thank you\", \"great job\" or \"wow\" are conversation, so classify them as a question, even right after a job.",
       "Classify it as a task when the user wants something changed, created, sent, opened or run on a device or in a connected service.",
       "When a message mixes both, classify it as a task.",
       "You may also get the numbered list of how-tos the user taught VENOM, each a saved way of doing one job. When the task asks VENOM to do the job one of them does, set howto to its number, however the user words it: by its name or part of it, by what it does, by its app, or as \"the usual\", \"my calculator thing\" or \"do it like I showed you\". Changes they add, such as other numbers or another site, still use that how-to.",
       "Set howto to null when no how-to fits, when the message is a question, or when two how-tos fit equally well; never guess between them.",
       "Set step_by_step to true only when the user asks VENOM to go step by step, slowly, or to ask before each step.",
-      "You may also get the numbered list of the user's recent jobs that did not finish, newest first. When the message asks VENOM to continue, finish, resume or try again one of them, in any words such as \"can you continue\", \"go on\" or \"finish the AI models one\", set kind to task and resume to that job's number. A bare continue means job 1. Set resume to null for a new job or a question.",
+      "You may also get the numbered list of the user's recent jobs that did not finish, newest first. When the message asks VENOM to continue, finish, resume or try again one of them, in any words such as \"can you continue\", \"go on\" or \"finish the AI models one\", set kind to task and resume to that job's number. A bare continue means job 1. Set resume to null for a new job or a question. A new request is a new job even when it repeats or resembles an unfinished one, such as \"download it again\" or \"now also get VS Code\": only words that ask to pick up where that job stopped resume it.",
       "For a new task, set level to how much thinking the job needs on the device: simple when it only opens an app or a page, types a short note or does one quick look-up; everyday when it browses, reads several pages, fills forms, switches accounts or downloads something, even an installer; advanced when it is long, runs an installer or sets up software, writes code or works across many apps. Set level to null for a question, a resumed job or a how-to.",
       "For a new task that surely begins by opening one app or one website the user's words name, set start to that first move: name open, app the app's name such as Chrome or Notepad, open the web address when the user named a site and null otherwise, profile the user's own words for the browser account when they named one and null otherwise, and window null. Set start to null when you are unsure, when the words name no app or site to open, for a question, a resumed job or a how-to.",
       "Answer only with the classification you are asked for; never answer the message itself.",

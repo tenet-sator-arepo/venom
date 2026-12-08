@@ -49,7 +49,7 @@ class ApplyHowTo(BaseModel):
 type Choice = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
 
 
-type Choices = Annotated[list[Choice], Field(max_length=8)]
+type Choices = Annotated[list[Choice], Field(max_length=16)]
 
 
 class AskUser(BaseModel):
@@ -2013,7 +2013,7 @@ class GoalQuestion(BaseModel):
         extra="forbid",
     )
     question: Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
-    choices: Annotated[list[Choice], Field(max_length=8)]
+    choices: Annotated[list[Choice], Field(max_length=16)]
     stuck: StuckBrain | None = None
     pause: PauseStage | None = None
 
