@@ -56,7 +56,6 @@ import {
   carryOnWords,
   circleWords,
   fetchedAgainWords,
-  fetchedIdleWords,
   doneAnswer,
   goalCannotWords,
   goalDoneWords,
@@ -335,12 +334,8 @@ export function clickedKey(move: ScreenMove, observation: Observation): string |
 }
 
 export function fetchedAgain(move: ScreenMove, observation: Observation, fetched: ReadonlySet<string>): string | null {
-  const { downloads } = observation;
-  if (move.name === "pause") {
-    return move.download === true && downloads !== null && downloads.going === 0 && downloads.finished.length > 0 ? fetchedIdleWords(downloads.finished) : null;
-  }
   const key = clickedKey(move, observation);
-  return key !== null && fetched.has(key) ? fetchedAgainWords(downloads?.finished ?? []) : null;
+  return key !== null && fetched.has(key) ? fetchedAgainWords(observation.downloads?.finished ?? []) : null;
 }
 
 function noteFetched(driving: Driving, observation: Observation): void {

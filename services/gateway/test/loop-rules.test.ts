@@ -58,12 +58,10 @@ describe("clicking back and forth", () => {
 describe("a download that already started", () => {
   const fetching = Observation.parse({ ...seen, downloads: { started: 1, going: 1, finished: [] } });
   const fetched = Observation.parse({ ...seen, downloads: { started: 0, going: 0, finished: ["mysql-installer.msi"] } });
-  const wait: ScreenMove = { name: "pause", seconds: 60, download: true };
-
   it("refuses the click that started it, by its name in the same window", () => {
     const started = new Set([clickedKey(onMark(2), seen) ?? ""]);
-    expect(fetchedAgain(onMark(2), fetching, started)).toBe("That click already started a download, so I did not click it again: another click only saves another copy.");
-    expect(fetchedAgain(onMark(2), fetched, started)).toBe('That click already started a download, so I did not click it again: another click only saves another copy. "mysql-installer.msi" is in the Downloads folder.');
+    expect(fetchedAgain(onMark(2), fetching, started)).toBe("That click already started a download, so I did not click it again: another click only saves another copy. Wait for it with one download pause.");
+    expect(fetchedAgain(onMark(2), fetched, started)).toBe('That click already started a download, so I did not click it again: another click only saves another copy. "mysql-installer.msi" is finished in the Downloads folder, so that download is done.');
   });
 
   it("lets every other click through, and the same click as often as it likes when it downloaded nothing", () => {
@@ -74,10 +72,8 @@ describe("a download that already started", () => {
     expect([clickedKey(onMark(4), seen), clickedKey(atPoint(5, 6), seen), clickedKey({ name: "key", key: "enter" }, seen)]).toEqual([null, null, null]);
   });
 
-  it("refuses waiting only when nothing is downloading and a file already finished", () => {
-    expect(fetchedAgain(wait, fetched, new Set())).toBe('No download is running now, so there is nothing to wait for. "mysql-installer.msi" is in the Downloads folder.');
-    expect(fetchedAgain(wait, fetching, new Set())).toBeNull();
-    expect(fetchedAgain(wait, seen, new Set())).toBeNull();
+  it("never refuses a wait, even when the download already finished", () => {
+    expect(fetchedAgain({ name: "pause", seconds: 60, download: true }, fetched, new Set([clickedKey(onMark(2), seen) ?? ""]))).toBeNull();
     expect(fetchedAgain({ name: "pause", seconds: 5 }, fetched, new Set())).toBeNull();
   });
 });

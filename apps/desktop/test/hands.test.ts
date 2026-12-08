@@ -410,6 +410,24 @@ describe("the hands in VENOM's look, think, act loop", () => {
     ]);
   });
 
+  it("says a wait is not needed and names the file when the job's download already finished", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "venom-downloads-"));
+    const { hands, answered } = bench(async (request) => (request.op === "observe" ? looked(4242) : ok("Clicked mark 1 'Text editor'.", { window: 4242 })), [], undefined, {
+      downloads: () => downloadNames(folder),
+      downloading: () => downloadsBusy(folder),
+      downloadCheckMs: 5,
+    });
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: 1, point: null, double: false }, confirmed: false }).frame);
+    await answered(2);
+    await writeFile(join(folder, "node-v26.14.0-x64.msi"), "done");
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "pause", seconds: 60, download: true }, confirmed: false }).frame);
+    const [, , waited] = await answered(3);
+    expect(waited).toMatchObject({ outcome: "done", detail: 'No download is running: "node-v26.14.0-x64.msi" already finished in the Downloads folder, so that download is done.' });
+  });
+
   it("lists the downloads folder, and nothing when it is missing", async () => {
     const folder = await mkdtemp(join(tmpdir(), "venom-downloads-"));
     await writeFile(join(folder, "setup.exe"), "done");

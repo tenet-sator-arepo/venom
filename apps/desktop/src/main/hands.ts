@@ -188,12 +188,18 @@ function pause(seconds: number, signal: AbortSignal): Promise<Sent> {
   });
 }
 
-async function awaitDownload(seconds: number, signal: AbortSignal, downloading: () => Promise<boolean>, checkMs: number): Promise<Sent> {
+function idleWords(files: readonly string[]): string {
+  return files.length === 0
+    ? "No download was running, so there was nothing to wait for."
+    : `No download is running: ${files.map((name) => `"${name}"`).join(", ")} already finished in the Downloads folder, so that download is done.`;
+}
+
+async function awaitDownload(seconds: number, signal: AbortSignal, downloading: () => Promise<boolean>, checkMs: number, files: readonly string[]): Promise<Sent> {
   const started = Date.now();
   const deadline = started + seconds * 1000;
   const waited = () => Math.round((Date.now() - started) / 1000);
   if (!(await downloading())) {
-    return finished("done", "No download was running, so there was nothing to wait for.");
+    return finished("done", idleWords(files));
   }
   while (Date.now() < deadline) {
     const rested = await new Promise<boolean>((resolve) => {
@@ -495,6 +501,12 @@ export class Hands {
     return seen;
   }
 
+  async #finishedOf(task: string): Promise<readonly string[]> {
+    const fetched = this.#fetched.get(task);
+    const now = fetched === undefined ? null : await this.#options.downloads?.();
+    return fetched === undefined || now === null || now === undefined ? [] : fetchedSince(now, fetched).finished;
+  }
+
   async #beforeMove(task: string, list: () => Promise<readonly string[] | null>): Promise<void> {
     const now = await list();
     if (now === null) {
@@ -527,7 +539,7 @@ export class Hands {
   async #move(worker: HandWorker, { task_id: task, move, confirmed }: MoveCommand, signal: AbortSignal): Promise<Sent> {
     if (move.name === "pause") {
       const downloading = this.#options.downloading;
-      return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000) : pause(move.seconds, signal);
+      return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000, await this.#finishedOf(task)) : pause(move.seconds, signal);
     }
     const read = this.#spots.get(task);
     const spot = move.name === "click" && move.point !== null && read !== undefined && read.point.x === move.point.x && read.point.y === move.point.y ? read.spot : null;
