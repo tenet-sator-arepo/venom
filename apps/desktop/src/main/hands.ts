@@ -124,6 +124,33 @@ export function changesSince(before: Observation, after: Observation): string[] 
   return lines.slice(0, screenLimits.changes).map((line) => line.slice(0, screenLimits.change));
 }
 
+export interface WindowNumbers {
+  next: number;
+  readonly byHandle: Map<number, number>;
+  shown: ReadonlyMap<number, number>;
+}
+
+export function numberWindows(handles: readonly number[], numbers: WindowNumbers): number[] {
+  if (numbers.next + handles.length > screenLimits.windowNumber + 1) {
+    numbers.byHandle.clear();
+    numbers.next = 1;
+  }
+  const assigned = handles.map((handle) => {
+    const number = numbers.byHandle.get(handle) ?? numbers.next;
+    if (number === numbers.next) {
+      numbers.next += 1;
+    }
+    numbers.byHandle.set(handle, number);
+    return number;
+  });
+  numbers.shown = new Map(handles.map((handle, index) => [assigned[index] ?? 0, handle]));
+  return assigned;
+}
+
+function handlesOf(value: unknown): number[] | null {
+  return Array.isArray(value) && value.every((handle): handle is number => typeof handle === "number") ? value : null;
+}
+
 interface Fetched {
   readonly base: ReadonlySet<string>;
   before: ReadonlySet<string> | null;
@@ -371,6 +398,7 @@ export class Hands {
   readonly #fetched = new Map<string, Fetched>();
   readonly #lastLook = new Map<string, Observation>();
   readonly #movedFrom = new Map<string, Observation>();
+  readonly #numbers = new Map<string, WindowNumbers>();
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
@@ -536,7 +564,7 @@ export class Hands {
     if (!result.ok) {
       return failure(clip(result.detail, detailLimit) || unreadLook);
     }
-    const seen = Observation.safeParse(result.data["observation"]);
+    const seen = Observation.safeParse(this.#numbered(task, result.data["observation"], result.data["opened"]));
     if (!seen.success) {
       return failure(unreadLook);
     }
@@ -556,6 +584,23 @@ export class Hands {
     this.#lastLook.set(task, looked);
     this.#forgetOldest(this.#lastLook);
     return { kind: "observed", observation };
+  }
+
+  #numbered(task: string, observation: unknown, opened: unknown): unknown {
+    const handles = handlesOf(opened);
+    if (typeof observation !== "object" || observation === null || handles === null) {
+      return observation;
+    }
+    const open: unknown = Reflect.get(observation, "open");
+    if (!Array.isArray(open) || open.length !== handles.length) {
+      return observation;
+    }
+    const numbers = this.#numbers.get(task) ?? { next: 1, byHandle: new Map<number, number>(), shown: new Map<number, number>() };
+    this.#numbers.delete(task);
+    this.#numbers.set(task, numbers);
+    this.#forgetOldest(this.#numbers);
+    const assigned = numberWindows(handles, numbers);
+    return { ...observation, open: open.map((window: unknown, index) => (typeof window === "object" && window !== null ? { ...window, number: assigned[index] } : window)) };
   }
 
   async #downloadsOf(task: string, settled: boolean): Promise<ScreenDownloads | null> {
@@ -626,13 +671,17 @@ export class Hands {
     if (move.name !== "open" && this.#looked !== task) {
       return failure(lookFirst);
     }
+    const handle = move.name === "open" && move.window !== null ? (this.#numbers.get(task)?.shown.get(move.window) ?? null) : null;
+    if (move.name === "open" && move.window !== null && handle === null) {
+      return finished("failed", `There is no open window number ${move.window} on my last look. Look again and choose from the list.`);
+    }
     this.#looked = null;
     this.#spots.delete(task);
     const listing = this.#options.downloads;
     if (listing !== undefined) {
       await this.#beforeMove(task, listing);
     }
-    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: move.window, task } : { op: "move", move: handMove(move) };
+    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: handle, task } : { op: "move", move: handMove(move) };
     const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) });
     this.#remember(task, result);
     if (result.stopped) {

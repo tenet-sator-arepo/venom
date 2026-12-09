@@ -11,6 +11,7 @@ export const screenLimits = {
   windowTitle: 300,
   appName: 120,
   openWindows: 15,
+  windowNumber: 999,
   typedText: 2000,
   scrollSteps: 10,
   pauseSeconds: 10,
@@ -81,6 +82,7 @@ export const MoveTarget = z
 
 export const OpenWindow = z
   .strictObject({
+    number: z.int().min(1).max(screenLimits.windowNumber),
     app: z.string().max(screenLimits.appName),
     title: z.string().max(screenLimits.windowTitle),
   })
@@ -173,7 +175,7 @@ export const ScreenOpen = z
     app: said(80),
     open: said(400).nullable(),
     profile: said(120).nullable().default(null),
-    window: z.int().min(1).max(screenLimits.openWindows).nullable().default(null),
+    window: z.int().min(1).max(screenLimits.windowNumber).nullable().default(null),
   })
   .register(contracts, { id: "ScreenOpen" });
 

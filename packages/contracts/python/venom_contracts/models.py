@@ -451,6 +451,7 @@ class OpenWindow(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
+    number: Annotated[int, Field(ge=1, le=999)]
     app: Annotated[str, Field(max_length=120)]
     title: Annotated[str, Field(max_length=300)]
 
@@ -723,7 +724,7 @@ class ScreenOffer(BaseModel):
 type Profile = Annotated[str, Field(max_length=120, min_length=1, pattern="\\S")]
 
 
-type Window1 = Annotated[int, Field(ge=1, le=15)]
+type Window1 = Annotated[int, Field(ge=1, le=999)]
 
 
 class ScreenOpen(BaseModel):

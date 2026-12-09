@@ -403,8 +403,8 @@ function Expand-Window($Window) {
 }
 
 function Invoke-OpenApp($Request) {
-    $number = Get-Arg $Request 'window'
-    if ($null -ne $number) { return Invoke-BringForward ([int]$number) }
+    $handle = Get-Arg $Request 'window'
+    if ($null -ne $handle) { return Invoke-BringForward ([long]$handle) }
     $requested = [string](Get-Arg $Request 'app')
     $open = Get-Arg $Request 'open'
     $resolved = Resolve-App $requested
@@ -902,10 +902,9 @@ function Get-OpenWindows($Tops, [long[]]$Own) {
     return $found.ToArray()
 }
 
-function Invoke-BringForward([int]$Number) {
-    $chosen = @($script:LastOpen)
-    if ($Number -lt 1 -or $Number -gt $chosen.Length) { return New-Result $false "There is no open window number $Number on my last look. Look again and choose from the list." }
-    $entry = $chosen[$Number - 1]
+function Invoke-BringForward([long]$Handle) {
+    $entry = @($script:LastOpen | Where-Object { $_.Handle -eq $Handle }) | Select-Object -First 1
+    if ($null -eq $entry) { return New-Result $false 'That window was not in the list on my last look. Look again and choose from the list.' }
     if (-not [Venom.Hands]::Exists($entry.Handle)) { return New-Result $false "'$($entry.Title)' was closed since my last look." }
     try {
         $pattern = $null
@@ -985,10 +984,11 @@ function Invoke-Observe($Request) {
         window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm
         open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title } })
     }
+    $handles = [object[]]@($opened | ForEach-Object { [long]$_.Handle })
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }
     $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
     $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Shell = $shell }
-    $data = @{ observation = $observation; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
+    $data = @{ observation = $observation; opened = $handles; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
     $still = if ($calm) { '' } else { ' The screen was still moving when I looked.' }
     return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use.$still" $data
 }

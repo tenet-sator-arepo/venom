@@ -217,8 +217,8 @@ def screen(seen: Observation) -> str:
     else:
         lines.append("There are no marks in this window; point at the picture when you click.")
     if seen.open:
-        lines.append("Windows already open on the computer, the one in front first (number, app, title):")
-        lines.extend(f'{number}. {flat(item.app)} "{flat(item.title)}"' for number, item in enumerate(seen.open, start=1))
+        lines.append("Windows already open on the computer, the one in front first (number, app, title); each window keeps its number for the whole job:")
+        lines.extend(f'{item.number}. {flat(item.app)} "{flat(item.title)}"' for item in seen.open)
     lines.extend(fetched(seen.downloads))
     return "\n".join(lines)
 

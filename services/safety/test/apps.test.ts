@@ -4,7 +4,7 @@ import { handsOff, handsOffWords } from "../src/index.ts";
 
 type Seen = Pick<Observation, "app" | "open">;
 
-const inCode: Seen = { app: "code", open: [{ app: "code", title: "venom - Visual Studio Code" }, { app: "chrome", title: "OpenRouter - Google Chrome" }, { app: "claude", title: "Claude" }] };
+const inCode: Seen = { app: "code", open: [{ number: 4, app: "code", title: "venom - Visual Studio Code" }, { number: 1, app: "chrome", title: "OpenRouter - Google Chrome" }, { number: 3, app: "claude", title: "Claude" }] };
 const inChrome: Seen = { ...inCode, app: "chrome" };
 
 const click: ScreenMove = { name: "click", mark: 4, point: null, double: false };
@@ -44,7 +44,8 @@ describe("VENOM keeps its hands off code editors, terminals and AI chat apps", (
     expect(handsOff(open("chat", 3), inChrome, [looseGoal])).toBe(handsOffWords("the Claude app"));
     expect(handsOff(open("Visual Studio Code"), inChrome, [looseGoal])).toBe(handsOffWords("VS Code"));
     expect(handsOff(open("PowerShell"), inChrome, [looseGoal])).toBe(handsOffWords("the terminal"));
-    expect(handsOff(open("Chrome", 2), inCode, [looseGoal])).toBeNull();
+    expect(handsOff(open("Chrome", 1), inCode, [looseGoal])).toBeNull();
+    expect(handsOff(open("Chrome", 4), inChrome, [looseGoal])).toBe(handsOffWords("VS Code"));
     expect(handsOff(open("Notepad"), inCode, [looseGoal])).toBeNull();
   });
 

@@ -232,7 +232,8 @@ const look: Observation = {
   focused: 1,
 };
 
-const looked = (window: number, seen: Observation = look) => ok(`Looked at the screen and '${seen.window}', and found ${seen.marks.length} things to use.`, { observation: seen, window });
+const looked = (window: number, seen: Observation = look, opened: readonly number[] = seen.open.map(({ number }) => 7000 + number)) =>
+  ok(`Looked at the screen and '${seen.window}', and found ${seen.marks.length} things to use.`, { observation: seen, opened, window });
 
 describe("the hands in VENOM's look, think, act loop", () => {
   it("looks at the task's window and sends back what it saw", async () => {
@@ -430,8 +431,8 @@ describe("the hands in VENOM's look, think, act loop", () => {
   });
 
   it("tells the look after a move what that move changed, and keeps telling it until the screen is calm", async () => {
-    const page: Observation = { ...look, window: "Download Node.js - Google Chrome", app: "Chrome", open: [{ app: "Chrome", title: "Download Node.js - Google Chrome" }] };
-    const opened: Observation = { ...page, window: "Node.js Setup", app: "msiexec", calm: false, open: [{ app: "msiexec", title: "Node.js Setup" }, ...page.open] };
+    const page: Observation = { ...look, window: "Download Node.js - Google Chrome", app: "Chrome", open: [{ number: 1, app: "Chrome", title: "Download Node.js - Google Chrome" }] };
+    const opened: Observation = { ...page, window: "Node.js Setup", app: "msiexec", calm: false, open: [{ number: 2, app: "msiexec", title: "Node.js Setup" }, ...page.open] };
     const sights = [page, opened, { ...opened, calm: true }, { ...opened, calm: true }];
     const { hands, answered } = bench(async (request) => (request.op === "observe" ? looked(4242, sights.shift() ?? page) : ok("Clicked mark 1 'Text editor'.", { window: 4242 })));
     const task = randomUUID();
@@ -448,12 +449,53 @@ describe("the hands in VENOM's look, think, act loop", () => {
     expect(answers.map((sight) => (sight !== undefined && "observation" in sight ? sight.observation.changed : undefined))).toEqual([null, undefined, told, told, null]);
   });
 
+  it("keeps each window's number for the whole job, and brings forward the very window that number named", async () => {
+    const notes = { number: 1, app: "notepad", title: "Notes - Notepad" };
+    const chat = { number: 1, app: "chrome", title: "WhatsApp - Google Chrome" };
+    const node = { number: 1, app: "chrome", title: "Download Node.js - Google Chrome" };
+    const git = { number: 1, app: "chrome", title: "Git - Install - Google Chrome" };
+    const sights: [Observation, number[]][] = [
+      [{ ...look, open: [notes, chat, node] }, [11, 22, 33]],
+      [{ ...look, open: [node, notes, chat] }, [33, 11, 22]],
+      [{ ...look, open: [git, node, chat] }, [44, 33, 22]],
+    ];
+    const { hands, calls, answered } = bench(async (request) => {
+      if (request.op !== "observe") {
+        return ok("Brought the open window to the front.", { window: 33 });
+      }
+      const [seen, opened] = sights.shift() ?? sights[0] ?? [look, []];
+      return looked(4242, seen, opened);
+    });
+    const task = randomUUID();
+    const observe = () => signed({ kind: "observe", task_id: task }).frame;
+    const bring = (window: number) => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "open", app: "Chrome", open: null, profile: null, window }, confirmed: false }).frame;
+    hands.receive(observe());
+    await answered(1);
+    hands.receive(bring(3));
+    await answered(2);
+    hands.receive(observe());
+    await answered(3);
+    hands.receive(bring(3));
+    await answered(4);
+    hands.receive(observe());
+    await answered(5);
+    hands.receive(bring(1));
+    const answers = await answered(6);
+    const numbers = answers.map((answer) => (answer !== undefined && "observation" in answer ? answer.observation.open.map(({ number }) => number) : null));
+    expect(numbers).toEqual([[1, 2, 3], null, [3, 1, 2], null, [4, 3, 2], null]);
+    expect(calls.filter((call) => call.request.op === "open_app").map((call) => call.request)).toEqual([
+      { op: "open_app", app: "Chrome", open: null, profile: null, window: 33, task },
+      { op: "open_app", app: "Chrome", open: null, profile: null, window: 33, task },
+    ]);
+    expect(answers[5]).toMatchObject({ outcome: "failed", detail: "There is no open window number 1 on my last look. Look again and choose from the list." });
+  });
+
   it("says plainly when nothing changed, when only the content changed, and which files and windows came and went", () => {
-    const before: Observation = { ...look, open: [{ app: "Chrome", title: "One" }, { app: "Notepad", title: "Notes" }], downloads: { started: 0, going: 0, finished: ["old.zip"] } };
+    const before: Observation = { ...look, open: [{ number: 1, app: "Chrome", title: "One" }, { number: 2, app: "Notepad", title: "Notes" }], downloads: { started: 0, going: 0, finished: ["old.zip"] } };
     expect(changesSince(before, before)).toEqual(["Nothing visible changed."]);
     expect(changesSince(before, { ...before, focused: 2 })).toEqual(["The same window stayed in front, and what it shows changed."]);
     expect(changesSince(before, { ...before, window: "Saved - Notepad" })).toEqual(['The window in front now reads "Saved - Notepad".']);
-    expect(changesSince(before, { ...before, open: [{ app: "Chrome", title: "One" }, { app: "Chrome", title: "Two" }], downloads: { started: 1, going: 0, finished: ["old.zip", "new.msi"] } })).toEqual([
+    expect(changesSince(before, { ...before, open: [{ number: 1, app: "Chrome", title: "One" }, { number: 3, app: "Chrome", title: "Two" }], downloads: { started: 1, going: 0, finished: ["old.zip", "new.msi"] } })).toEqual([
       "A new Chrome window opened.",
       "A Notepad window closed.",
       'New file in Downloads: "new.msi".',

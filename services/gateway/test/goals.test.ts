@@ -189,7 +189,7 @@ describe("Direct start", () => {
   it("leaves the first move to the brain when that app is already open, so it can reuse the window", async () => {
     gateway.brain.script = handToLoopStarting(notepadStart);
     gateway.brain.mover = movesWith([typing, finished]);
-    const open: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), open: [{ app: "notepad", title: "Untitled - Notepad" }] }) };
+    const open: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), open: [{ number: 1, app: "notepad", title: "Untitled - Notepad" }] }) };
     const { here, near } = await account(open);
     const before = gateway.brain.moves.length;
     await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");

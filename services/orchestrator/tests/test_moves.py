@@ -51,7 +51,7 @@ def asked(
     howto: FollowHowTo | None = None,
     checklist: list[dict[str, str]] | None = None,
     calm: bool = True,
-    open_windows: list[dict[str, str]] | None = None,
+    open_windows: list[dict[str, int | str]] | None = None,
     downloads: dict[str, object] | None = None,
     changed: list[str] | None = None,
     goal: str = "Write hello in Notepad",
@@ -322,10 +322,11 @@ def test_shows_the_model_its_checklist_and_a_screen_that_is_still_loading() -> N
 
 
 def test_shows_the_model_the_windows_already_open_so_it_can_use_them() -> None:
-    windows = [{"app": "notepad", "title": "Untitled - Notepad"}, {"app": "chrome", "title": "Credits | OpenRouter - Google Chrome"}]
+    windows = [{"number": 7, "app": "notepad", "title": "Untitled - Notepad"}, {"number": 2, "app": "chrome", "title": "Credits | OpenRouter - Google Chrome"}]
     look = briefing(asked(open_windows=windows))[-1].text.splitlines()
 
-    assert "Windows already open on the computer, the one in front first (number, app, title):" in look
+    assert "Windows already open on the computer, the one in front first (number, app, title); each window keeps its number for the whole job:" in look
+    assert '7. notepad "Untitled - Notepad"' in look
     assert '2. chrome "Credits | OpenRouter - Google Chrome"' in look
     assert all("already open" not in line for line in briefing(asked())[-1].text.splitlines())
 
