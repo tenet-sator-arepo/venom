@@ -4,6 +4,9 @@ import { App } from "@desktop/renderer/src/App.tsx";
 import { createPhoneBridge } from "./phone-bridge.ts";
 import { describeThisPhone, phoneModel } from "./phone-device.ts";
 import "./phone.css";
+import { startTheme } from "@desktop/renderer/src/use-theme.ts";
+
+startTheme();
 
 const root = document.getElementById("root");
 

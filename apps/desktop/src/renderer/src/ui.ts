@@ -1,63 +1,63 @@
 export const button = {
   primary:
-    "inline-flex items-center justify-center gap-2 rounded-full bg-linear-to-b from-green-400 to-green-600 px-5 py-2.5 text-sm font-semibold text-on-accent shadow-accent transition-[transform,box-shadow,filter] duration-200 ease-ui hover:brightness-110 active:scale-[0.97] disabled:bg-none disabled:bg-surface-2 disabled:text-ink-faint disabled:shadow-none",
+    "glossy inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-bold transition-[transform,filter] duration-200 ease-ui hover:brightness-110 active:scale-[0.97] disabled:opacity-45 disabled:hover:brightness-100",
   secondary:
-    "inline-flex items-center justify-center gap-2 rounded-full border border-line bg-white/[0.03] px-5 py-2.5 text-sm font-medium text-ink backdrop-blur transition-colors duration-200 ease-ui hover:border-green-400/50 hover:bg-green-400/[0.06] disabled:text-ink-faint",
+    "glass inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[15px] font-semibold text-ink transition-[transform,border-color,color] duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:scale-[0.97] disabled:opacity-45",
   ghost:
-    "inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-ink-muted transition-colors duration-200 ease-ui hover:bg-white/[0.04] hover:text-ink disabled:text-ink-faint",
+    "inline-flex items-center gap-2 rounded-full px-3 py-2 text-[14px] font-medium text-ink-muted transition-colors duration-200 ease-ui hover:bg-white/[0.05] hover:text-ink disabled:opacity-45",
   destructive:
-    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-red-500/40 bg-red-500/[0.08] px-3.5 py-1.5 text-[13px] font-medium text-red-400 transition-colors duration-200 ease-ui hover:bg-red-500/[0.16] disabled:text-ink-faint",
+    "glass inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold text-red-400 transition-[transform,border-color] duration-200 ease-ui hover:border-red-400/50 active:scale-[0.97] disabled:opacity-45",
   gateApprove:
-    "inline-flex items-center justify-center gap-2 rounded-full border border-green-400/45 bg-green-400/[0.08] px-4 py-2 text-[13px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/[0.18] disabled:text-ink-faint",
+    "glossy inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-bold transition-[transform,filter] duration-200 ease-ui hover:brightness-110 active:scale-[0.97] disabled:opacity-45",
   compact:
-    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line bg-white/[0.03] px-3.5 py-1.5 text-[13px] font-medium text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 disabled:text-ink-faint",
+    "glass inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] font-semibold text-ink transition-[transform,border-color,color] duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:scale-[0.97] disabled:opacity-45",
   halt:
-    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-linear-to-b from-red-400 to-red-500 px-4 py-1.5 text-sm font-semibold text-white shadow-[0_0_0_1px_rgba(255,90,108,0.6),0_0_22px_-4px_rgba(240,48,74,0.8)] transition-[filter,transform] duration-200 ease-ui hover:brightness-110 active:scale-[0.97] disabled:opacity-80",
+    "glossy-red inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[14.5px] font-bold transition-[filter,transform] sm:h-12 sm:min-w-12 duration-200 ease-ui hover:brightness-110 active:scale-[0.97] disabled:opacity-80",
   mini:
-    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium text-ink-muted transition-colors duration-200 ease-ui hover:bg-white/[0.05] hover:text-ink disabled:text-ink-faint disabled:hover:bg-transparent",
+    "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-semibold text-ink-muted transition-colors duration-200 ease-ui hover:bg-white/[0.05] hover:text-ink disabled:opacity-45 disabled:hover:bg-transparent",
   gateCancel:
-    "inline-flex items-center justify-center gap-2 rounded-full border border-line bg-white/[0.03] px-4 py-2 text-[13px] font-medium text-ink transition-colors duration-200 ease-ui hover:border-line-strong hover:bg-white/[0.06]",
+    "glass inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-semibold text-ink transition-[transform,border-color] duration-200 ease-ui hover:border-line-strong active:scale-[0.97]",
   icon:
-    "relative grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line bg-white/[0.03] text-ink-muted backdrop-blur transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300",
+    "glass relative grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink transition-[transform,border-color,color] duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:scale-95",
 } as const;
 
 export const surface = {
-  card: "glass rounded-control",
-  cardActive: "glass-glow rounded-control",
-  bubble: "rounded-[18px] rounded-tr-md border border-line-strong bg-linear-to-br from-white/[0.07] to-white/[0.02] shadow-card backdrop-blur",
-  panel: "glass rounded-panel",
+  card: "glass rounded-[18px]",
+  cardActive: "glass-glow rounded-[18px]",
+  bubble: "glass rounded-[18px]",
+  panel: "panel rounded-panel",
   overlay: "glass-strong rounded-overlay",
-  venom: "glass rounded-[18px] rounded-tl-md",
+  venom: "glass rounded-[18px]",
 } as const;
 
 export const field = {
   input:
-    "w-full resize-none rounded-control outline-none border border-line bg-black/30 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint transition-colors duration-200 ease-ui field-sizing-content focus:border-green-400/70",
+    "well w-full resize-none rounded-2xl outline-none px-4 py-3 text-[15px] text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-200 ease-ui field-sizing-content focus:border-green-400/70 focus:shadow-glow",
   text:
-    "w-full rounded-control outline-none border border-line bg-black/30 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-faint transition-colors duration-200 ease-ui focus:border-green-400/70 aria-invalid:border-red-700",
+    "well w-full rounded-2xl outline-none px-4 py-2.5 text-[15px] text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-200 ease-ui focus:border-green-400/70 focus:shadow-glow aria-invalid:border-red-400",
   code:
-    "tabular w-full rounded-control outline-none border border-line bg-black/30 px-3.5 py-3 text-center text-xl tracking-[0.5em] text-ink placeholder:text-ink-faint transition-colors duration-200 ease-ui focus:border-green-400/70 aria-invalid:border-red-700",
-  label: "text-[13px] font-medium text-ink",
-  hint: "text-[13px] text-ink-muted",
-  error: "flex items-start gap-1.5 text-[13px] text-red-400",
+    "well tabular w-full rounded-2xl outline-none px-4 py-3 text-center text-xl tracking-[0.5em] text-ink placeholder:text-ink-faint transition-[border-color,box-shadow] duration-200 ease-ui focus:border-green-400/70 focus:shadow-glow aria-invalid:border-red-400",
+  label: "text-[14px] font-semibold text-ink",
+  hint: "text-[13.5px] text-ink-muted",
+  error: "flex items-start gap-1.5 text-[13.5px] text-red-400",
 } as const;
 
 export const mark = {
   dot: "inline-block h-2 w-2 shrink-0 rounded-full",
   logo: "grid shrink-0 place-items-center rounded-full bg-green-500 font-bold text-on-accent ring-2 ring-mint-200 shadow-mark",
-  tag: "inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-green-400/25 bg-green-400/[0.08] px-2.5 py-0.5 text-[11.5px] font-medium text-green-300",
+  tag: "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] bg-green-400/[0.12] px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em] uppercase text-green-300 shadow-[0_0_0_1px_rgba(77,255,138,0.45)]",
   divider: "h-px w-full bg-linear-to-r from-transparent via-line-strong to-transparent",
   badge: "inline-grid min-w-4 shrink-0 place-items-center rounded-full px-1 text-[10.5px] leading-4 font-semibold tabular-nums",
-  track: "h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]",
-  caution: "inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-status-wait/40 bg-status-wait/[0.06] px-2.5 py-0.5 text-[11.5px] font-medium text-status-wait",
-  reason: "inline-block max-w-full rounded-full border border-status-wait/40 bg-status-wait/[0.06] px-2.5 py-0.5 text-[11.5px] font-medium text-status-wait",
+  track: "h-2 w-full overflow-hidden rounded-full bg-white/[0.06] shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)] light:shadow-[inset_0_2px_3px_rgba(20,60,35,0.15)]",
+  caution: "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[9px] bg-status-wait/[0.12] px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em] uppercase text-status-wait shadow-[0_0_0_1px_rgba(255,201,60,0.5)]",
+  reason: "inline-block max-w-full rounded-[9px] bg-status-wait/[0.12] px-2.5 py-1 text-[12.5px] font-semibold text-status-wait shadow-[0_0_0_1px_rgba(255,201,60,0.5)]",
 } as const;
 
 export const text = {
-  display: "text-[32px] leading-[1.15] font-bold tracking-[-0.02em]",
-  title: "text-2xl leading-[1.25] font-bold tracking-[-0.015em]",
-  section: "text-lg leading-[1.3] font-semibold",
-  support: "text-[13px] leading-normal text-ink-muted",
-  detail: "text-[11.5px] leading-[1.45] font-medium",
-  eyebrow: "hud text-green-300/80",
+  display: "text-[32px] leading-[1.15] font-bold tracking-[-0.01em]",
+  title: "text-[24px] leading-[1.25] font-bold",
+  section: "text-[18px] leading-[1.3] font-bold",
+  support: "text-[14px] leading-normal text-ink-muted",
+  detail: "text-[12.5px] leading-[1.45] font-medium",
+  eyebrow: "hud text-green-300",
 } as const;

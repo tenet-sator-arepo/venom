@@ -25,6 +25,12 @@ export interface AccountMenuProps {
   readonly onSignOut: () => Promise<boolean>;
 }
 
+export function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter((part) => part.length > 0);
+  const letters = parts.length > 1 ? `${parts[0]?.[0] ?? ""}${parts.at(-1)?.[0] ?? ""}` : name.trim().slice(0, 2);
+  return letters.toUpperCase() || "V";
+}
+
 export function AccountMenu({ account, skipped, saving, failure, developer, onAskAgain, onDrill, onSignOut }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -76,11 +82,14 @@ export function AccountMenu({ account, skipped, saving, failure, developer, onAs
         onClick={() => setOpen((shown) => !shown)}
         aria-expanded={open}
         aria-haspopup="true"
-        aria-label="Settings"
+        aria-label={`Settings for ${account.name}`}
         title="Settings"
-        className={`${button.icon} ${open ? "border-green-400/60 text-green-300" : ""}`}
+        className="group flex items-center gap-2 rounded-full"
       >
-        <Icon name="gear" className={`h-[18px] w-[18px] transition-transform duration-500 ease-ui ${open ? "rotate-90" : ""}`} />
+        <span className="grid h-11 w-11 place-items-center rounded-full bg-[radial-gradient(circle_at_40%_30%,#174a28,#041209)] text-[17px] sm:h-12 sm:w-12 sm:text-[18px] font-extrabold text-green-300 shadow-[0_0_0_2px_#2df06a,0_0_18px_-2px_rgba(34,229,95,0.85),inset_0_2px_3px_rgba(255,255,255,0.15)] transition-transform duration-200 ease-ui group-active:scale-95 light:bg-[radial-gradient(circle_at_40%_30%,#f2fff6,#c8f3d6)] light:text-green-200 light:shadow-[0_0_0_2px_#3ad56c,0_8px_16px_-8px_rgba(20,140,60,0.7),inset_0_2px_3px_#fff]">
+          {initials(account.name)}
+        </span>
+        <Icon name="chevron" className={`hidden h-[18px] w-[18px] text-ink transition-transform duration-300 ease-ui sm:block ${open ? "rotate-180" : ""}`} />
       </button>
       {open && (
         <div role="dialog" aria-label="Your account" className={`absolute top-full right-0 z-30 mt-3 flex w-[340px] max-w-[calc(100vw-2rem)] animate-rise flex-col gap-4 p-5 ${surface.overlay}`}>

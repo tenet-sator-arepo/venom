@@ -27,7 +27,7 @@ export function stuckLook({ reason, engine, stronger }: StuckBrain): StuckLook {
 function Engine({ engine, next }: { readonly engine: StuckEngine; readonly next: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span className={`truncate text-[13.5px] font-semibold ${next ? "text-white" : "text-white/55"}`}>{engine.name}</span>
+      <span className={`truncate text-[15px] font-bold ${next ? "text-ink" : "text-ink-muted"}`}>{engine.name}</span>
       <LevelBadge level={engine.level} />
     </span>
   );
@@ -35,7 +35,7 @@ function Engine({ engine, next }: { readonly engine: StuckEngine; readonly next:
 
 export function EngineSwitch({ stuck }: { readonly stuck: StuckBrain }) {
   return (
-    <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-status-wait/25 bg-status-wait/[0.05] px-3.5 py-2.5">
+    <div className="relative flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-linear-to-b from-status-wait/[0.14] to-status-wait/[0.04] px-3.5 py-3 shadow-[0_0_0_1px_rgba(255,201,60,0.4)]">
       <Engine engine={stuck.engine} next={stuck.stronger === null} />
       {stuck.stronger !== null && (
         <span className="flex min-w-0 items-center gap-3">

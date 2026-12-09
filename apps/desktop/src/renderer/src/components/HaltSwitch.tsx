@@ -29,8 +29,8 @@ export function HaltSwitch({ view, onStop }: { readonly view: HaltView; readonly
         {view.kind === "idle" ? "" : sentence}
       </span>
       <button type="button" onClick={onStop} title={sentence} aria-label={`${label[view.kind]}. ${sentence}`} className={button.halt}>
-        <Icon name="stop" className="h-3.5 w-3.5" />
-        <span>{label[view.kind]}</span>
+        <Icon name="stop" className="h-[18px] w-[18px]" />
+        {view.kind !== "idle" && <span>{label[view.kind]}</span>}
       </button>
     </div>
   );

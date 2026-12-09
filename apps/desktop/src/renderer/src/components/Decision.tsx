@@ -166,6 +166,9 @@ export function RefuseButton({
   );
 }
 
+export const eyeRing =
+  "grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_40%_30%,#123a20,#03100a)] text-green-400 shadow-[0_0_0_2px_rgba(45,240,106,0.85),0_0_16px_-2px_rgba(34,229,95,0.75),inset_0_2px_3px_rgba(255,255,255,0.12)] light:bg-[radial-gradient(circle_at_40%_30%,#ffffff,#e3f8ea)] light:text-green-200 light:shadow-[0_0_0_2px_#86e2a6,0_6px_14px_-6px_rgba(20,140,60,0.55),inset_0_2px_2px_#fff]";
+
 export function EyeButton({ label, onSee }: { readonly label: string; readonly onSee: () => void }) {
   return (
     <button
@@ -174,9 +177,9 @@ export function EyeButton({ label, onSee }: { readonly label: string; readonly o
       aria-haspopup="dialog"
       aria-label={label}
       title={label}
-      className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-green-400/40 bg-green-400/10 text-green-300 shadow-[0_0_18px_-4px_rgba(31,242,92,0.8)] transition-colors duration-200 ease-ui hover:bg-green-400/20"
+      className={`${eyeRing} transition-[filter,transform] duration-200 ease-ui hover:brightness-125 active:scale-95`}
     >
-      <Icon name="eye" className="h-[18px] w-[18px]" />
+      <Icon name="eye" className="h-[21px] w-[21px]" />
     </button>
   );
 }

@@ -156,7 +156,7 @@ export function ScreenPlace({ task, moves, loaded, picture, deviceId, devices, l
   }
 
   return (
-    <Place title="Screen" eyebrow="Live view" icon="screen" width="full">
+    <Place title="Screen" eyebrow="Live view" icon="screen" width="wide" scaled={false}>
       {chosen !== null && <InUse device={chosen} self={here} onDevices={onDevices} />}
       <div className="flex min-w-0 flex-col gap-3">{stage()}</div>
     </Place>

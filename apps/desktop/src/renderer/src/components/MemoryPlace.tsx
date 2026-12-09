@@ -5,7 +5,7 @@ import { sinceWords } from "../move-words.ts";
 import type { HowTosState } from "../use-howtos.ts";
 import type { LaterState } from "../use-later.ts";
 import type { MemoryState } from "../use-memory.ts";
-import { button, field, surface, text } from "../ui.ts";
+import { button, field, text } from "../ui.ts";
 import { Choice } from "./Choice.tsx";
 import { ForLater } from "./ForLater.tsx";
 import { HowTos } from "./HowTos.tsx";
@@ -13,10 +13,34 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { Place } from "./Place.tsx";
 import { Trouble } from "./Trouble.tsx";
 
-const typeView: Record<MemoryType, { readonly label: string; readonly plural: string; readonly hint: string; readonly icon: IconName }> = {
-  preference: { label: "Preference", plural: "Preferences", hint: "Shapes every answer", icon: "heart" },
-  fact: { label: "Fact", plural: "Facts", hint: "Recalled when it matters", icon: "file" },
-  event: { label: "Event", plural: "Events", hint: "Dates and plans", icon: "calendar" },
+const typeView: Record<MemoryType, { readonly label: string; readonly plural: string; readonly hint: string; readonly icon: IconName; readonly tile: string; readonly shade: string; readonly tag: string }> = {
+  preference: {
+    label: "Preference",
+    plural: "Preferences",
+    hint: "Shapes every answer",
+    icon: "heart",
+    tile: "bg-linear-to-b from-[#5cb8ff] to-[#1665e0]",
+    shade: "#1665e0",
+    tag: "text-[#3fa2ff] bg-[#3fa2ff]/[0.12] shadow-[0_0_0_1px_rgba(63,162,255,0.45)]",
+  },
+  fact: {
+    label: "Fact",
+    plural: "Facts",
+    hint: "Recalled when it matters",
+    icon: "file",
+    tile: "bg-linear-to-b from-[#c3a6ff] to-[#7a3cf0]",
+    shade: "#7a3cf0",
+    tag: "text-[#9b7bff] bg-[#9b7bff]/[0.12] shadow-[0_0_0_1px_rgba(155,123,255,0.45)]",
+  },
+  event: {
+    label: "Event",
+    plural: "Events",
+    hint: "Dates and plans",
+    icon: "calendar",
+    tile: "bg-linear-to-b from-[#ffc27a] to-[#e86f00]",
+    shade: "#e86f00",
+    tag: "text-[#ff9f43] bg-[#ff9f43]/[0.12] shadow-[0_0_0_1px_rgba(255,159,67,0.45)]",
+  },
 };
 
 type Filter = MemoryType | "all";
@@ -86,7 +110,7 @@ function Draft({
         placeholder="I prefer metric units and short answers"
         aria-invalid={tooLong}
         autoFocus={onCancel !== undefined}
-        className={`${field.input} min-h-11 bg-black/45 text-[14px]`}
+        className={`${field.input} min-h-[96px]`}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Choice label="Kind" value={type} options={memoryTypes.map((option) => ({ value: option, label: typeView[option].label, hint: typeView[option].hint, icon: typeView[option].icon }))} onChange={setType} />
@@ -114,50 +138,60 @@ function Draft({
 function Capacity({ used, limit }: { readonly used: number; readonly limit: number }) {
   const share = Math.min(100, Math.round((used / Math.max(limit, 1)) * 100));
   return (
-    <section aria-label="Memory space" className={`flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 ${surface.card}`}>
-      <div className="flex items-baseline gap-2">
-        <span className="tabular text-[28px] leading-none font-bold text-ink">{count.format(used)}</span>
-        <span className="text-[12.5px] text-ink-faint">of {count.format(limit)} kept</span>
-      </div>
-      <div className="flex min-w-[160px] flex-1 flex-col gap-1.5">
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-          <div className="h-full rounded-full bg-linear-to-r from-green-600 to-green-400 shadow-[0_0_12px_rgba(31,242,92,0.7)]" style={{ width: `${Math.max(share, used > 0 ? 2 : 0)}%` }} />
+    <section aria-label="Memory space" className="panel flex flex-col gap-3 rounded-[22px] p-4">
+      <div className="flex items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <span className="hud text-[10px] text-ink-muted">Memory space</span>
+          <span className="flex items-baseline gap-1.5">
+            <span className="tabular text-[24px] leading-none font-bold text-ink">{count.format(used)}</span>
+            <span className="text-[14px] text-ink-muted">of {count.format(limit)}</span>
+          </span>
         </div>
-        <span className="flex items-center gap-1.5 text-[11.5px] text-ink-faint">
-          <Icon name="shield" className="h-3 w-3 text-green-300/70" />
-          Only what you ask. Forget means gone for good.
+        <span className="flex items-center gap-1.5 text-[12.5px] text-ink-muted">
+          <Icon name="shield" className="h-3.5 w-3.5 text-green-300" />
+          Forget means gone for good
         </span>
+      </div>
+      <div className="relative h-3.5 rounded-full bg-white/[0.06] shadow-[inset_0_2px_5px_rgba(0,0,0,0.7),0_0_0_1px_rgba(255,255,255,0.08)] light:bg-[#e4ece7] light:shadow-[inset_0_2px_4px_rgba(20,60,35,0.15)]">
+        <span className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-linear-to-b from-[#b4ffcc] via-[#2bf466] to-[#0d9a3a] shadow-[0_0_14px_-2px_rgba(34,229,95,0.95)]" style={{ width: `calc(${Math.max(share, used > 0 ? 3 : 0)}% - 4px)` }} />
       </div>
     </section>
   );
 }
 
-function Filters({ items, filter, onFilter }: { readonly items: readonly MemoryItem[]; readonly filter: Filter; readonly onFilter: (filter: Filter) => void }) {
-  const tabs: readonly { readonly value: Filter; readonly label: string; readonly total: number }[] = [
-    { value: "all", label: "All", total: items.length },
-    ...memoryTypes.map((type) => ({ value: type, label: typeView[type].plural, total: items.filter((item) => item.type === type).length })),
+function Kinds({ items, filter, onFilter }: { readonly items: readonly MemoryItem[]; readonly filter: Filter; readonly onFilter: (filter: Filter) => void }) {
+  const kinds: readonly { readonly value: Filter; readonly label: string; readonly hint: string; readonly icon: IconName; readonly tile: string; readonly shade: string; readonly total: number }[] = [
+    { value: "all", label: "Everything", hint: "All I keep", icon: "memory", tile: "bg-linear-to-b from-[#9dffbd] via-[#22e55f] to-[#0b8a35]", shade: "#0b8a35", total: items.length },
+    ...memoryTypes.map((type) => ({ value: type, label: typeView[type].plural, hint: typeView[type].hint, icon: typeView[type].icon, tile: typeView[type].tile, shade: typeView[type].shade, total: items.filter((item) => item.type === type).length })),
   ];
   return (
-    <div role="tablist" aria-label="Kinds of memory" className="flex shrink-0 gap-1 rounded-[12px] border border-line bg-black/35 p-1">
-      {tabs.map((tab) => {
-        const chosen = tab.value === filter;
-        return (
-          <button
-            key={tab.value}
-            type="button"
-            role="tab"
-            aria-selected={chosen}
-            onClick={() => onFilter(tab.value)}
-            className={`flex items-center gap-1.5 rounded-[9px] px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-200 ease-ui ${
-              chosen ? "bg-green-400/[0.12] text-green-300 shadow-[inset_0_0_0_1px_rgba(77,255,124,0.35)]" : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {tab.label}
-            <span className={`tabular text-[10.5px] ${chosen ? "text-green-300/80" : "text-ink-faint"}`}>{tab.total}</span>
-          </button>
-        );
-      })}
-    </div>
+    <section aria-label="Kinds of memory" className="panel flex flex-col gap-2.5 rounded-[22px] p-4">
+      <span className="hud text-[10px] text-ink-muted">Kinds of memory</span>
+      <div role="tablist" aria-label="Kinds of memory" className="flex flex-col gap-2">
+        {kinds.map((kind) => {
+          const chosen = kind.value === filter;
+          return (
+            <button
+              key={kind.value}
+              type="button"
+              role="tab"
+              aria-selected={chosen}
+              onClick={() => onFilter(kind.value)}
+              className={`flex items-center gap-3.5 rounded-2xl px-3.5 py-2.5 text-left transition-[transform,box-shadow,border-color] duration-200 ease-ui active:scale-[0.99] ${chosen ? "glass-glow" : "glass hover:border-green-400/40"}`}
+            >
+              <span className={`tile grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] ${kind.tile}`} style={{ "--tile-shade": kind.shade } as React.CSSProperties}>
+                <Icon name={kind.icon} className="h-[18px] w-[18px]" />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-[15.5px] font-bold text-ink">{kind.label}</span>
+                <span className="truncate text-[13px] text-ink-muted">{kind.hint}</span>
+              </span>
+              <span className="tabular font-mono text-[14px] font-bold text-ink">{kind.total}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -210,34 +244,28 @@ function MemoryRow({ item, state }: { readonly item: MemoryItem; readonly state:
 
   if (mode === "edit") {
     return (
-      <li className={`p-4 ${surface.cardActive}`}>
+      <li className="glass-glow rounded-2xl p-4">
         <Draft initial={{ type: item.type, content: item.content }} submitLabel="Save" onSubmit={edit} onCancel={() => setMode("view")} />
       </li>
     );
   }
 
   return (
-    <li className={`group px-4 py-3.5 transition-colors duration-200 ease-ui hover:border-line-strong ${surface.card}`}>
-      <div className="flex items-start gap-3.5">
-        <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-green-400/20 bg-green-400/[0.07] text-green-300">
-          <Icon name={view.icon} className="h-4 w-4" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="break-words text-[14px] leading-snug text-ink">{item.content}</span>
-          <span className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-ink-faint">
-            <span className="hud text-[8.5px] text-green-300/70">{view.label}</span>
-            <span>{item.source === "chat" ? "From chat" : "Added here"}</span>
-            <span>·</span>
-            <span>{sinceWords(item.updated_at, Date.now())}</span>
-          </span>
+    <li className="glass group rounded-2xl px-4 py-3 transition-[border-color] duration-200 ease-ui hover:border-line-strong">
+      <div className="flex items-center gap-3.5">
+        <span className={`inline-flex shrink-0 items-center rounded-[9px] px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em] uppercase ${view.tag}`}>{view.label}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="break-words text-[16px] leading-snug text-ink">{item.content}</span>
+          <span className="text-[12.5px] text-ink-muted">{sinceWords(item.updated_at, Date.now())}</span>
         </div>
+        <span className="hud hidden shrink-0 text-[9.5px] text-ink-muted sm:inline">{item.source === "chat" ? "From chat" : "Added here"}</span>
         {mode === "view" && (
-          <div className="flex shrink-0 items-center gap-1 opacity-70 transition-opacity duration-200 group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button type="button" onClick={() => setMode("edit")} className={button.icon} aria-label={`Edit: ${item.content}`}>
-              <Icon name="pencil" className="h-3.5 w-3.5" />
+              <Icon name="pencil" className="h-4 w-4" />
             </button>
-            <button type="button" onClick={() => setMode("forget")} disabled={busy} className={`${button.icon} hover:border-red-500/50 hover:text-red-400`} aria-label={`Forget: ${item.content}`}>
-              <Icon name="trash" className="h-3.5 w-3.5" />
+            <button type="button" onClick={() => setMode("forget")} disabled={busy} className={`${button.icon} text-red-400 hover:border-red-400/50 hover:text-red-400`} aria-label={`Forget: ${item.content}`}>
+              <Icon name="trash" className="h-4 w-4" />
             </button>
           </div>
         )}
@@ -254,7 +282,7 @@ function Tabs({ view, known, learned, kept, onView }: { readonly view: View; rea
     { value: "later", icon: "hourglass", label: "For later", total: kept },
   ];
   return (
-    <div role="tablist" aria-label="Memory" className="grid grid-cols-3 gap-1 rounded-[14px] border border-line bg-black/40 p-1">
+    <div role="tablist" aria-label="Memory" className="panel grid shrink-0 grid-cols-3 gap-1 rounded-[20px] p-1.5">
       {tabs.map((tab) => (
         <button
           key={tab.value}
@@ -262,13 +290,13 @@ function Tabs({ view, known, learned, kept, onView }: { readonly view: View; rea
           role="tab"
           aria-selected={view === tab.value}
           onClick={() => onView(tab.value)}
-          className={`flex min-w-0 items-center justify-center gap-1.5 rounded-[10px] px-1 py-2.5 text-[12px] font-semibold whitespace-nowrap sm:gap-2 sm:text-[13.5px] transition-colors duration-200 ease-ui ${
-            view === tab.value ? "bg-green-400/[0.12] text-green-300 shadow-[inset_0_0_0_1px_rgba(77,255,124,0.4),0_0_20px_-8px_rgba(31,242,92,0.7)]" : "text-ink-muted hover:text-ink"
+          className={`relative z-[4] flex min-w-0 items-center justify-center gap-2 rounded-[15px] px-1 py-2.5 text-[13px] font-bold whitespace-nowrap sm:text-[15.5px] transition-[color,box-shadow] duration-200 ease-ui ${
+            view === tab.value ? "pill-on" : "text-ink-muted hover:text-ink"
           }`}
         >
           <Icon name={tab.icon} className="h-4 w-4 shrink-0" />
           {tab.label}
-          <span className="tabular text-[11px] opacity-70">{tab.total}</span>
+          <span className="tabular rounded-lg bg-black/20 px-1.5 font-mono text-[11.5px] light:bg-[rgba(20,60,35,0.08)]">{tab.total}</span>
         </button>
       ))}
     </div>
@@ -285,59 +313,61 @@ function Known({ state }: { readonly state: MemoryState }) {
   const searching = query.trim() !== "";
 
   return (
-    <>
-      <Capacity used={state.items.length} limit={state.limit} />
-
-      {full ? (
-        <p className="flex items-start gap-1.5 text-[13px] text-status-wait">
-          <Icon name="warning" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-          <span>Memory is full. Forget something to make room.</span>
-        </p>
-      ) : (
-        <section aria-label="Add a memory" className={`p-4 ${surface.cardActive}`}>
-          <Draft initial={{ type: "fact", content: "" }} submitLabel="Remember" onSubmit={state.add} />
-        </section>
-      )}
-
-      {state.failure !== null && <Trouble reason={state.failure} />}
-
-      {state.items.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Filters items={found} filter={filter} onFilter={setFilter} />
-          <div className="relative min-w-[180px] flex-1">
-            <label htmlFor={searchId} className="sr-only">
-              Search memory
-            </label>
-            <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-            <input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className={`${field.text} h-10 bg-black/35 py-0 pl-9`} />
-          </div>
-        </div>
-      )}
-
-      {state.loaded && state.items.length === 0 && (
-        <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-[16px] border border-green-400/25 bg-green-400/[0.06] text-green-300 shadow-mark">
-            <Icon name="memory" className="h-6 w-6" />
-          </span>
-          <p className="text-[15px] font-semibold text-ink">Nothing kept yet</p>
-          <p className={`max-w-sm ${text.support}`}>
-            Say <span className="text-green-300">“Remember that…”</span> in Chat, or add it above.
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-4">
+        {full ? (
+          <p className="glass flex items-start gap-2 rounded-[20px] p-4 text-[14px] text-status-wait">
+            <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>Memory is full. Forget something to make room.</span>
           </p>
+        ) : (
+          <section aria-label="Add a memory" className="panel flex flex-col gap-3 rounded-[22px] p-4">
+            <h3 className="flex items-center gap-2.5 text-[17px] font-bold text-ink">
+              <Icon name="plus" className="h-[18px] w-[18px] text-green-400" />
+              Add a memory
+            </h3>
+            <Draft initial={{ type: "fact", content: "" }} submitLabel="Remember" onSubmit={state.add} />
+          </section>
+        )}
+        <Capacity used={state.items.length} limit={state.limit} />
+        <Kinds items={found} filter={filter} onFilter={setFilter} />
+      </div>
+
+      <section aria-label="What I know" className="panel flex min-w-0 flex-col gap-3 rounded-[22px] p-4">
+        {state.failure !== null && <Trouble reason={state.failure} />}
+        <div className="relative">
+          <label htmlFor={searchId} className="sr-only">
+            Search memory
+          </label>
+          <Icon name="search" className="pointer-events-none absolute top-1/2 left-4 h-[18px] w-[18px] -translate-y-1/2 text-ink-muted" />
+          <input id={searchId} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search" className={`${field.text} h-12 py-0 pl-11`} />
         </div>
-      )}
 
-      {state.items.length > 0 && shown.length === 0 && (
-        <p className={`px-1 ${text.support}`}>{searching ? `Nothing here matches “${query.trim()}”.` : `No ${filter === "all" ? "memories" : typeView[filter].plural.toLowerCase()} yet.`}</p>
-      )}
+        {state.loaded && state.items.length === 0 && (
+          <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+            <span className="tile-green grid h-14 w-14 place-items-center rounded-2xl">
+              <Icon name="memory" className="h-7 w-7" />
+            </span>
+            <p className="text-[17px] font-bold text-ink">Nothing kept yet</p>
+            <p className={`max-w-sm ${text.support}`}>
+              Say <span className="font-semibold text-green-300">“Remember that…”</span> in Chat, or add it here.
+            </p>
+          </div>
+        )}
 
-      {shown.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {shown.map((item) => (
-            <MemoryRow key={item.id} item={item} state={state} />
-          ))}
-        </ul>
-      )}
-    </>
+        {state.items.length > 0 && shown.length === 0 && (
+          <p className={`px-1 ${text.support}`}>{searching ? `Nothing here matches “${query.trim()}”.` : `No ${filter === "all" ? "memories" : typeView[filter].plural.toLowerCase()} yet.`}</p>
+        )}
+
+        {shown.length > 0 && (
+          <ul className="flex flex-col gap-2.5">
+            {shown.map((item) => (
+              <MemoryRow key={item.id} item={item} state={state} />
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -354,7 +384,7 @@ export function MemoryPlace({ state, howtos, jobs, later, onApplied, onOpenLink 
   const [view, setView] = useState<View>("know");
 
   return (
-    <Place title="Memory" eyebrow="What I keep" icon="memory" count={state.items.length > 0 ? state.items.length : undefined} width="wide">
+    <Place title="Memory" eyebrow="What I keep" icon="memory" count={state.items.length > 0 ? state.items.length : undefined} width="full">
       <Tabs view={view} known={state.items.length} learned={howtos.howtos.length} kept={later.items.length} onView={setView} />
       {view === "know" && <Known state={state} />}
       {view === "howtos" && <HowTos state={howtos} jobs={jobs} onApplied={onApplied} />}

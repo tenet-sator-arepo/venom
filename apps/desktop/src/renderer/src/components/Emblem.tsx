@@ -1,5 +1,52 @@
 import { useId } from "react";
 
+const vShape = "M14 18 L58 18 L100 120 L142 18 L186 18 L112 190 L88 190 Z";
+
+export interface GemProps {
+  readonly size: number;
+  readonly body?: "bright" | "deep";
+  readonly halo?: number;
+  readonly blur?: number;
+  readonly edge?: number;
+  readonly className?: string;
+}
+
+export function Gem({ size, body = "bright", halo = 0.55, blur = 9, edge = 2.2, className = "" }: GemProps) {
+  const id = useId().replace(/:/g, "");
+  const deep = body === "deep";
+  return (
+    <svg viewBox="0 0 200 200" width={size} height={size} className={`shrink-0 overflow-visible ${className}`} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}l`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={deep ? "#2c6b43" : "#c8ffd9"} />
+          <stop offset="0.35" stopColor={deep ? "#0f3a1f" : "#4dff8a"} />
+          <stop offset="1" stopColor={deep ? "#03130a" : "#0c9c3c"} />
+        </linearGradient>
+        <linearGradient id={`${id}r`} x1="1" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={deep ? "#164d2a" : "#2ef06a"} />
+          <stop offset="0.6" stopColor={deep ? "#062010" : "#0b8a35"} />
+          <stop offset="1" stopColor={deep ? "#010804" : "#04501d"} />
+        </linearGradient>
+        <linearGradient id={`${id}e`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#eaffef" />
+          <stop offset="1" stopColor="#22e55f" stopOpacity="0.2" />
+        </linearGradient>
+        <filter id={`${id}b`} x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation={blur} />
+        </filter>
+      </defs>
+      {halo > 0 && <path d={vShape} fill="#22e55f" opacity={halo} filter={`url(#${id}b)`} />}
+      <path d="M14 18 L58 18 L100 120 L100 190 L88 190 Z" fill={`url(#${id}l)`} />
+      <path d="M186 18 L142 18 L100 120 L100 190 L112 190 Z" fill={`url(#${id}r)`} />
+      <path d="M14 18 L58 18 L51 30 L27 30 Z" fill="#fff" opacity={deep ? 0.18 : 0.55} />
+      <path d="M27 30 L51 30 L100 148 L100 172 Z" fill="#fff" opacity={deep ? 0.06 : 0.16} />
+      <path d="M142 18 L186 18 L174 30 L149 30 Z" fill="#fff" opacity={deep ? 0.12 : 0.3} />
+      <path d={vShape} fill="none" stroke={`url(#${id}e)`} strokeWidth={edge} strokeLinejoin="round" opacity="0.95" />
+      <path d="M58 18 L100 120 L142 18" fill="none" stroke={deep ? "#5dff95" : "#ffffff"} strokeWidth="1.4" opacity="0.75" />
+    </svg>
+  );
+}
+
 export interface EmblemProps {
   readonly size: number;
   readonly alive?: boolean;
@@ -7,46 +54,14 @@ export interface EmblemProps {
 }
 
 export function Emblem({ size, alive = true, className = "" }: EmblemProps) {
-  const id = useId().replace(/:/g, "");
-  const core = `${id}-core`;
-  const strand = `${id}-strand`;
-  const halo = `${id}-halo`;
   return (
-    <span className={`relative inline-grid shrink-0 place-items-center ${className}`} style={{ width: size, height: size }} aria-hidden="true">
-      <span className={`absolute inset-0 rounded-full bg-green-500/25 blur-md ${alive ? "animate-breathe" : ""}`} />
-      <svg viewBox="0 0 64 64" width={size} height={size} className="relative">
-        <defs>
-          <radialGradient id={core} cx="50%" cy="38%" r="62%">
-            <stop offset="0%" stopColor="#1c4a2a" />
-            <stop offset="55%" stopColor="#07150c" />
-            <stop offset="100%" stopColor="#020503" />
-          </radialGradient>
-          <linearGradient id={strand} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#c2ffdb" />
-            <stop offset="45%" stopColor="#4dff7c" />
-            <stop offset="100%" stopColor="#0fc443" />
-          </linearGradient>
-          <radialGradient id={halo} cx="50%" cy="50%" r="50%">
-            <stop offset="70%" stopColor="#4dff7c" stopOpacity="0" />
-            <stop offset="100%" stopColor="#4dff7c" stopOpacity="0.55" />
-          </radialGradient>
-        </defs>
-        <circle cx="32" cy="32" r="30" fill={`url(#${core})`} />
-        <circle cx="32" cy="32" r="30" fill={`url(#${halo})`} />
-        <circle cx="32" cy="32" r="29.5" fill="none" stroke="#4dff7c" strokeOpacity="0.55" strokeWidth="1" />
-        <g className={alive ? "origin-center animate-orbit" : ""} style={{ transformBox: "view-box" }}>
-          <path d="M8 26a25 25 0 0 1 17-19" fill="none" stroke="#8bffa8" strokeOpacity="0.85" strokeWidth="1.4" strokeLinecap="round" />
-          <path d="M56 38a25 25 0 0 1-17 19" fill="none" stroke="#8bffa8" strokeOpacity="0.55" strokeWidth="1.4" strokeLinecap="round" />
-          <circle cx="25" cy="7" r="1.6" fill="#c2ffdb" />
-        </g>
-        <path
-          d="M17.5 19c4.2-.6 7.4 2.2 9.2 6.6l5.3 13.2 5.3-13.2c1.8-4.4 5-7.2 9.2-6.6-3.6 2.4-5.4 5.8-7 10l-7.5 19.5L24.5 29c-1.6-4.2-3.4-7.6-7-10z"
-          fill={`url(#${strand})`}
-        />
-        <path d="M22 21.5c2 1.2 3.4 3.3 4.6 6.4l5.4 13.6" fill="none" stroke="#020503" strokeOpacity="0.35" strokeWidth="1.1" strokeLinecap="round" />
-        <circle cx="32" cy="53.5" r="1.8" fill="#4dff7c" />
-        <circle cx="27.5" cy="57" r="1" fill="#4dff7c" fillOpacity="0.7" />
-      </svg>
+    <span
+      className={`relative inline-grid shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_38%_30%,#1d5a33_0%,#082414_55%,#020a05_100%)] shadow-[0_0_0_2px_#2df06a,0_0_0_4px_rgba(34,229,95,0.18),0_0_18px_0_rgba(34,229,95,0.75),inset_0_2px_4px_rgba(255,255,255,0.18),inset_0_-6px_10px_rgba(0,0,0,0.6)] light:shadow-[0_0_0_2px_#22d75e,0_0_0_5px_rgba(34,229,95,0.18),0_8px_16px_-6px_rgba(10,80,30,0.6),inset_0_2px_4px_rgba(255,255,255,0.2),inset_0_-6px_10px_rgba(0,0,0,0.6)] ${className}`}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
+      {alive && <span className="absolute inset-0 animate-breathe rounded-full shadow-[0_0_22px_-4px_rgba(34,229,95,0.7)]" />}
+      <Gem size={Math.round(size * 0.56)} halo={0.35} blur={5} edge={3} />
     </span>
   );
 }

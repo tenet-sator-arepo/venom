@@ -3,25 +3,46 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { answerWords, foldTitle, jobTitle, tookWords } from "../chat-folds.ts";
 import { text } from "../ui.ts";
-import { EyeButton } from "./Decision.tsx";
+import { eyeRing } from "./Decision.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Pipe } from "./Pipe.tsx";
 import { routeTag } from "./StepList.tsx";
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 interface FoldLook {
   readonly word: string;
   readonly icon: IconName;
   readonly bar: string;
   readonly chip: string;
+  readonly status: string;
 }
 
-const neutral: FoldLook = { word: "Stopped", icon: "stop", bar: "bg-ink-faint", chip: "border-line bg-white/[0.04] text-ink-muted" };
+const statusChip = "shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-medium";
+
+const neutral: FoldLook = {
+  word: "Stopped",
+  icon: "stop",
+  bar: "bg-ink-muted",
+  chip: "border-line bg-white/[0.04] text-ink-muted",
+  status: `${statusChip} glass text-ink`,
+};
 
 const foldLook: Partial<Record<TaskStatus, FoldLook>> = {
-  completed: { word: "Done", icon: "check", bar: "bg-green-400 shadow-[0_0_12px_2px_rgba(31,242,92,0.75)]", chip: "border-green-400/35 bg-green-400/[0.08] text-green-300" },
-  failed: { word: "Did not finish", icon: "pause", bar: "bg-status-wait shadow-[0_0_12px_2px_rgba(242,196,109,0.6)]", chip: "border-status-wait/35 bg-status-wait/[0.08] text-status-wait" },
+  completed: {
+    word: "Done",
+    icon: "check",
+    bar: "bg-green-400 shadow-[0_0_12px_2px_rgba(31,242,92,0.75)]",
+    chip: "border-green-400/35 bg-green-400/[0.08] text-green-300 light:text-green-200",
+    status: `${statusChip} bg-linear-to-b from-green-400/[0.16] to-green-400/[0.05] text-green-300 shadow-[0_0_0_1px_rgba(77,255,138,0.6),0_0_14px_-4px_rgba(34,229,95,0.8)] light:from-[#f1fff5] light:to-[#d9f8e3] light:text-[#0b7a31] light:shadow-[0_0_0_1px_#8fe3aa,inset_0_1px_0_#fff]`,
+  },
+  failed: {
+    word: "Did not finish",
+    icon: "warning",
+    bar: "bg-status-wait shadow-[0_0_12px_2px_rgba(242,196,109,0.6)]",
+    chip: "border-status-wait/35 bg-status-wait/[0.08] text-status-wait",
+    status: `${statusChip} bg-linear-to-b from-status-wait/[0.18] to-status-wait/[0.05] text-[#ffd45c] shadow-[0_0_0_1px_rgba(255,201,60,0.7),0_0_14px_-4px_rgba(255,201,60,0.7)] light:from-[#fffaea] light:to-[#ffefb8] light:text-[#9a6a00] light:shadow-[0_0_0_1px_#f3cf5a,inset_0_1px_0_#fff]`,
+  },
   stopped: neutral,
   cancelled: neutral,
 };
@@ -64,14 +85,14 @@ export function Popup({ title, subtitle, chips, children, onClose }: PopupProps)
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-labelledby={heading} className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-6">
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 cursor-default bg-black/75 backdrop-blur-[6px]" />
-      <section className="relative flex max-h-[86dvh] w-full animate-rise flex-col overflow-hidden rounded-t-[28px] border border-green-400/25 bg-[#050906]/95 shadow-[0_-12px_70px_-24px_rgba(31,242,92,0.75)] sm:max-w-[660px] sm:rounded-[28px]">
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 cursor-default bg-black/75 backdrop-blur-[6px] light:bg-[#0b140f]/25" />
+      <section className="glass-strong relative flex max-h-[86dvh] w-full animate-rise flex-col overflow-hidden rounded-t-[28px] sm:max-w-[660px] sm:rounded-[28px]">
         <span aria-hidden="true" className="pointer-events-none absolute -top-24 -left-16 h-56 w-56 rounded-full bg-green-500/[0.14] blur-3xl" />
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-10 top-0 h-px bg-linear-to-r from-transparent via-green-400/60 to-transparent" />
-        <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/15 sm:hidden" />
+        <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/20 sm:hidden" />
         <header className="relative flex items-start gap-3.5 border-b border-line-subtle px-5 pt-4 pb-4 sm:px-6 sm:pt-5">
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <h3 id={heading} className="text-[17px] leading-snug font-semibold break-words text-ink">
+            <h3 id={heading} className="text-[19px] leading-snug font-bold break-words text-ink">
               {title}
             </h3>
             {subtitle !== undefined && <p className="-mt-1.5 text-[13px] leading-snug break-words text-ink-muted">{subtitle}</p>}
@@ -81,7 +102,7 @@ export function Popup({ title, subtitle, chips, children, onClose }: PopupProps)
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-white/[0.04] text-ink-muted transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300"
+            className="glass grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink transition-colors duration-200 ease-ui hover:text-green-300"
           >
             <Icon name="cross" className="h-4 w-4" />
           </button>
@@ -161,20 +182,34 @@ export function TaskFold({ task, request, messages, said, deviceId, devices, bod
 
   return (
     <>
-      <div className="group relative flex w-full max-w-[640px] items-center gap-3 overflow-hidden rounded-[18px] rounded-tl-md border border-white/[0.07] bg-linear-to-br from-white/[0.06] via-white/[0.02] to-transparent py-3 pr-3 pl-5 shadow-[0_0_34px_-22px_rgba(31,242,92,0.9)] backdrop-blur transition-[border-color] duration-200 ease-ui hover:border-green-400/30">
-        <span aria-hidden="true" className={`absolute top-3 bottom-3 left-2 w-[3px] rounded-full ${look.bar}`} />
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-6 top-0 h-px bg-linear-to-r from-transparent via-white/15 to-transparent" />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[14.5px] font-semibold text-ink">{title}</span>
-          {answer !== null && <span className="line-clamp-2 text-[13px] leading-snug text-ink-muted">{answer}</span>}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-label={`See: ${title}`}
+        className="glass group relative flex w-full max-w-[720px] items-center gap-3 rounded-[18px] py-3.5 pr-3.5 pl-6 text-left transition-[transform] duration-200 ease-ui active:scale-[0.99]"
+      >
+        <span aria-hidden="true" className={`absolute top-3.5 bottom-3.5 left-3 w-[4px] rounded-full ${look.bar}`} />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate text-[16.5px] font-bold text-ink">{title}</span>
+          {answer !== null && <span className="line-clamp-2 text-[14.5px] leading-snug text-ink">{answer}</span>}
+          {task !== null && (
+            <span className={`mt-1.5 inline-flex self-start sm:hidden ${look.status}`}>
+              <Icon name={look.icon} className="h-3.5 w-3.5" />
+              {`${look.word} · ${tookWords(task)}`}
+            </span>
+          )}
         </span>
         {task !== null && (
-          <Chip className={`hidden shrink-0 sm:inline-flex ${look.chip}`} icon={look.icon}>
+          <span className={`hidden sm:inline-flex ${look.status}`}>
+            <Icon name={look.icon} className="h-3.5 w-3.5" />
             {`${look.word} · ${tookWords(task)}`}
-          </Chip>
+          </span>
         )}
-        <EyeButton label={`See: ${title}`} onSee={() => setOpen(true)} />
-      </div>
+        <span aria-hidden="true" className={`${eyeRing} hidden transition-[filter] duration-200 ease-ui group-hover:brightness-125 sm:grid`}>
+          <Icon name="eye" className="h-[21px] w-[21px]" />
+        </span>
+      </button>
       {open && (
         <Popup title={title} subtitle={foldTitle(request)} chips={<TaskChips task={task} deviceId={deviceId} devices={devices} />} onClose={close}>
           <div className="flex flex-col gap-5">

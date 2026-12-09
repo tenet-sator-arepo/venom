@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { Companion } from "./components/Companion.tsx";
 import "./theme.css";
+import { startTheme } from "./use-theme.ts";
+
+startTheme();
 
 const root = document.getElementById("root");
 

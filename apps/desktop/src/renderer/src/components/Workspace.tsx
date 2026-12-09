@@ -151,11 +151,14 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   }, [bridge, awake]);
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="relative flex h-full">
       <Backdrop />
+      <Sidebar current={place} signals={signals} engine={engine} online={connection === "online"} onChoose={setPlace} />
+      <div className="flex min-w-0 flex-1 flex-col">
       <Header
         connection={connection}
         deviceCount={devices.devices.length}
+        inUse={devices.devices.find((candidate) => candidate.in_use)?.name ?? null}
         waiting={waiting}
         watchedBy={watcherWords(share.watchers)}
         controlledBy={controllerWords(share.controllers)}
@@ -174,9 +177,8 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         halt={tasks.halt}
         onStop={tasks.stop}
       />
-      <div className="flex min-h-0 flex-1 gap-4 px-3 pt-2 pb-[92px] sm:px-5 min-[960px]:pb-5">
-        <Sidebar current={place} signals={signals} engine={engine} onChoose={setPlace} />
-        <main className={`glass min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel ${place === "chat" ? "flex" : "hidden"}`}>
+      <div className="flex min-h-0 flex-1 gap-4 px-3 pt-0.5 pb-[92px] sm:pr-3 sm:pl-3.5 min-[960px]:pb-2.5">
+        <main className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:panel sm:rounded-panel ${place === "chat" ? "flex" : "hidden"}`}>
           <MessageList name={account.name} store={store} devices={devices.devices} deviceId={device.id} plans={plans} onOpenLink={openLink} onSaveDocument={saveDocument} />
           <Composer connection={connection} answering={answering} notice={notice} seed={seed} onSend={send} onDismiss={dismiss} />
         </main>
@@ -184,7 +186,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
           <Rail devicesOnline={online} engine={engine} answersLeft={power.power?.answers_left ?? null} memories={memory.items.length} working={signals.working} onQuick={quick} />
         )}
         {place !== "chat" && (
-          <main className="glass flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {place === "screen" && (
               <ScreenPlace
                 task={job}
@@ -207,6 +209,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             {place === "models" && <ModelsPlace state={power} />}
           </main>
         )}
+      </div>
       </div>
       <ConfirmationGate
         queue={gateQueue}

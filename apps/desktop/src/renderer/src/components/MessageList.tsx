@@ -10,6 +10,7 @@ import { moveAnswerWords } from "../move-words.ts";
 import { button, mark, surface, text } from "../ui.ts";
 import { DecisionCard, EyeButton, RefuseButton, SlideToConfirm } from "./Decision.tsx";
 import { DocumentCard } from "./DocumentCard.tsx";
+import { Swoosh } from "./Art.tsx";
 import { Emblem } from "./Emblem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { JobCard } from "./JobCard.tsx";
@@ -19,7 +20,9 @@ import { routeTag } from "./StepList.tsx";
 import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
 import { Chip, Popup, TaskFold } from "./TaskFold.tsx";
 
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const dayFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const caret = "▍";
 const nearBottom = 96;
 
@@ -31,32 +34,78 @@ interface BylineProps {
 
 function Byline({ mine, time, from = null }: BylineProps) {
   return (
-    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${mine ? "justify-end" : ""} ${text.detail}`}>
+    <div className={`flex flex-wrap items-center gap-x-2.5 gap-y-1 ${mine ? "justify-end" : ""}`}>
       {from !== null && <span className={`${mark.tag} max-w-full truncate`}>{from}</span>}
-      <span className={mine ? "text-ink-muted" : "hud text-[9.5px] text-green-300/80"}>{mine ? "You" : "VENOM"}</span>
+      {mine ? (
+        <span className="text-[15px] font-bold text-ink">You</span>
+      ) : (
+        <span className="font-mono text-[12.5px] font-bold tracking-[0.06em] text-green-400 [text-shadow:0_0_8px_rgba(34,229,95,0.6)] light:text-green-200 light:[text-shadow:none]">VENOM</span>
+      )}
       {time !== null && (
-        <time className="tabular whitespace-nowrap text-ink-faint" dateTime={time}>
+        <time className="font-mono text-[12.5px] whitespace-nowrap text-ink-muted" dateTime={time}>
           {timeFormat.format(new Date(time))}
         </time>
       )}
-      {mine && <Icon name="check" className="h-3 w-3 text-green-400" />}
+      {mine && <Icon name="check" className="h-3.5 w-3.5 text-green-400" />}
     </div>
   );
 }
 
 function YouMark() {
   return (
-    <span className="mt-6 hidden h-9 w-9 shrink-0 place-items-center rounded-full border border-line-strong bg-linear-to-br from-surface-3 to-surface-1 text-ink-muted sm:grid" aria-hidden="true">
-      <Icon name="user" className="h-4 w-4" />
+    <span className="glass mt-7 hidden h-12 w-12 shrink-0 place-items-center rounded-full text-ink sm:grid" aria-hidden="true">
+      <Icon name="user" className="h-5 w-5" />
     </span>
   );
 }
 
 function VenomMark() {
   return (
-    <span className="mt-6 hidden shrink-0 sm:block">
-      <Emblem size={38} alive={false} />
+    <span className="hidden shrink-0 sm:block">
+      <Emblem size={48} alive={false} />
     </span>
+  );
+}
+
+function dayWords(time: string, now: Date): string {
+  const date = new Date(time);
+  const start = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((start(now) - start(date)) / 86_400_000);
+  const when = dayFormat.format(date);
+  if (days === 0) {
+    return `Today, ${when}`;
+  }
+  if (days === 1) {
+    return `Yesterday, ${when}`;
+  }
+  return `${weekdayFormat.format(date)}, ${when}`;
+}
+
+function dayKey(time: string): string {
+  const date = new Date(time);
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+function DayMark({ time }: { readonly time: string }) {
+  return (
+    <div className="flex justify-center">
+      <span className="glass rounded-[12px] px-4 py-1.5 text-[13.5px] font-medium text-ink">{dayWords(time, new Date())}</span>
+    </div>
+  );
+}
+
+function ChatHead() {
+  return (
+    <header className="relative hidden h-[92px] shrink-0 items-center gap-5 overflow-hidden border-b border-white/[0.06] px-7 sm:flex light:border-[#0b140f]/[0.06]">
+      <Swoosh className="absolute right-[-10px] bottom-[-8px] h-[56px] w-[520px]" />
+      <Emblem size={64} />
+      <span aria-hidden="true" className="h-12 w-px bg-white/[0.1] light:bg-[#0b140f]/[0.1]" />
+      <div className="relative flex min-w-0 flex-col">
+        <h2 className="text-[24px] leading-tight font-bold text-ink">VENOM</h2>
+        <span className="text-[15.5px] text-ink-muted">Your AI Companion</span>
+      </div>
+      <p className="relative ml-auto hidden self-start pt-6 text-[17px] font-semibold text-ink italic lg:block">Smarter. Faster. Always with you.</p>
+    </header>
   );
 }
 
@@ -381,12 +430,12 @@ const MessageItem = memo(function MessageItem({ message, from, plans, task, job,
   const stuck = stuckJob(task, job);
   const edge = message.kind === "question" ? "border-l-4 border-l-status-wait" : message.kind === "report" ? (reportEdge[task?.status ?? "completed"] ?? "") : "";
   return (
-    <article className={`flex animate-rise gap-3 ${mine ? "justify-end" : "justify-start"}`}>
+    <article className={`flex animate-rise gap-3.5 ${mine ? "justify-end" : "justify-start"}`}>
       {!mine && <VenomMark />}
       <div className={`flex min-w-0 flex-col gap-1.5 ${mine ? "max-w-[88%] items-end sm:max-w-[82%]" : "max-w-full flex-1 items-start sm:max-w-[88%]"}`}>
         <Byline mine={mine} time={message.created_at} from={from} />
         {mine ? (
-          <p className={`px-4 py-3 text-[14.5px] whitespace-pre-wrap break-words text-ink ${surface.bubble}`}>{message.text}</p>
+          <p className={`px-[18px] py-3 text-[15.5px] whitespace-pre-wrap break-words text-ink ${surface.bubble}`}>{message.text}</p>
         ) : waiting !== null ? (
           <PlanDecision message={message} task={waiting} plans={plans} onOpenLink={onOpenLink} />
         ) : reply !== null ? (
@@ -395,8 +444,25 @@ const MessageItem = memo(function MessageItem({ message, from, plans, task, job,
           <StuckDecision message={message} job={stuck} plans={plans} onOpenLink={onOpenLink} />
         ) : paused !== null ? (
           <PausedDecision message={message} task={paused} plans={plans} onOpenLink={onOpenLink} />
+        ) : job && message.task_id !== null ? (
+          <div className="flex w-full max-w-[720px] flex-col">
+            <div className={`w-fit max-w-full px-[18px] py-3 text-[15.5px] ${surface.venom}`}>
+              <Markdown source={message.text} onOpenLink={onOpenLink} />
+            </div>
+            <JobCard
+              task={task}
+              moves={plans.moves(message.task_id)}
+              loaded={plans.loaded(message.task_id)}
+              deviceId={plans.deviceId}
+              devices={plans.devices}
+              stopping={plans.stopping(message.task_id)}
+              onLoad={plans.loadMoves}
+              onStop={plans.stop}
+              onWatch={plans.watch}
+            />
+          </div>
         ) : (
-          <div className={`w-fit max-w-full px-4 py-3.5 text-[14.5px] ${surface.venom} ${edge}`}>
+          <div className={`w-fit max-w-full px-[18px] py-3.5 text-[15.5px] ${surface.venom} ${edge}`}>
             <VenomBody message={message} plans={plans} task={task} job={job} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />
           </div>
         )}
@@ -418,7 +484,7 @@ const FoldItem = memo(function FoldItem({ fold, plans, jobs, onOpenLink, onSaveD
   const { task, request, messages, said } = fold;
   const head = [...messages, ...said].reduce<Message | undefined>((latest, message) => (latest === undefined || message.created_at > latest.created_at ? message : latest), undefined);
   return (
-    <article className="flex animate-rise gap-3">
+    <article className="flex animate-rise gap-3.5">
       <VenomMark />
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:max-w-[88%]">
         <Byline mine={false} time={head?.created_at ?? null} />
@@ -512,12 +578,12 @@ const AnswerItem = memo(function AnswerItem({ answer, onRetry, onOpenLink }: Ans
 
   return (
     <article className="flex gap-3" aria-busy="true">
-      <span className="mt-6 hidden shrink-0 sm:block">
-        <Emblem size={38} />
+      <span className="hidden shrink-0 sm:block">
+        <Emblem size={48} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
         <Byline mine={false} time={null} />
-        <div className={`max-w-[92%] px-4 py-3.5 text-[14.5px] ${surface.venom}`}>
+        <div className={`max-w-[92%] px-[18px] py-3.5 text-[15.5px] ${surface.venom}`}>
           {answer.text.length === 0 ? (
             <p className="flex items-center gap-2.5 text-[13px] text-green-300">
               <span className="flex gap-1" aria-hidden="true">
@@ -638,13 +704,18 @@ export function MessageList({ name, store, devices, deviceId, plans, onOpenLink,
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <ChatHead />
       <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[860px] px-4 pt-5 sm:px-6">
-          <Greeting name={name} />
-        </div>
-        {empty && <p className={`mx-auto max-w-[860px] px-6 pt-6 text-center ${text.support}`}>Ask VENOM anything, or tell it what to do on any of your devices.</p>}
-        <ol ref={content} className="mx-auto flex max-w-[860px] flex-col gap-6 px-4 py-6 sm:px-6" aria-label="Conversation">
-          {placed.map(({ message, answers: pending }) => {
+        {empty && (
+          <>
+            <div className="mx-auto max-w-[940px] px-1 pt-5 sm:px-6">
+              <Greeting name={name} />
+            </div>
+            <p className={`mx-auto max-w-[940px] px-6 pt-6 text-center ${text.support}`}>Ask VENOM anything, or tell it what to do on any of your devices.</p>
+          </>
+        )}
+        <ol ref={content} className="mx-auto flex max-w-[940px] flex-col gap-5 px-1 py-4 sm:px-6 sm:py-5" aria-label="Conversation">
+          {placed.map(({ message, answers: pending }, index) => {
             const task = message.task_id === null ? undefined : plans.tasks.get(message.task_id);
             const folded = folds.heads.get(message.id);
             if (folds.hidden.has(message.id) && pending.length === 0) {
@@ -652,6 +723,7 @@ export function MessageList({ name, store, devices, deviceId, plans, onOpenLink,
             }
             return (
               <li key={message.id} className="flex flex-col gap-5">
+                {(index === 0 || dayKey(placed[index - 1]?.message.created_at ?? message.created_at) !== dayKey(message.created_at)) && <DayMark time={message.created_at} />}
                 {folds.hidden.has(message.id) ? null : folded !== undefined ? (
                   <FoldItem fold={folded} plans={plans} jobs={jobs} onOpenLink={onOpenLink} onSaveDocument={onSaveDocument} />
                 ) : (

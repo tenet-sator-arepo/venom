@@ -23,10 +23,10 @@ const classView: Record<EngineClass, ClassView> = {
 
 const classOrder: readonly EngineClass[] = ["free", "swift", "titan"];
 
-export const levelView: Record<EngineLevel, { readonly word: string; readonly bars: number; readonly good: string }> = {
-  simple: { word: "Simple", bars: 1, good: "Open an app, type a note, a quick look-up." },
-  everyday: { word: "Everyday", bars: 2, good: "Browse, read, fill forms, switch accounts, download." },
-  advanced: { word: "Advanced", bars: 3, good: "Long jobs, installs, coding, many apps at once." },
+export const levelView: Record<EngineLevel, { readonly word: string; readonly bars: number; readonly good: string; readonly tone: string; readonly bar: string }> = {
+  simple: { word: "Simple", bars: 1, good: "Open an app, type a note, a quick look-up.", tone: "text-[#3fa2ff] bg-[#3fa2ff]/[0.12] shadow-[0_0_0_1px_rgba(63,162,255,0.45)]", bar: "bg-[#3fa2ff]" },
+  everyday: { word: "Everyday", bars: 2, good: "Browse, read, fill forms, switch accounts, download.", tone: "text-[#9b7bff] bg-[#9b7bff]/[0.12] shadow-[0_0_0_1px_rgba(155,123,255,0.45)]", bar: "bg-[#9b7bff]" },
+  advanced: { word: "Advanced", bars: 3, good: "Long jobs, installs, coding, many apps at once.", tone: "text-[#ff9f43] bg-[#ff9f43]/[0.12] shadow-[0_0_0_1px_rgba(255,159,67,0.45)]", bar: "bg-[#ff9f43]" },
 };
 
 const lowJobs = 10;
@@ -79,11 +79,11 @@ function Radar({ proficiency, live }: { readonly proficiency: Proficiency; reado
           </radialGradient>
         </defs>
         {[1, 2, 3, 4, 5].map((ring) => (
-          <polygon key={ring} points={shape(() => ring * 9)} fill="none" stroke="rgba(120,255,160,0.12)" strokeWidth={ring === 5 ? 1 : 0.6} />
+          <polygon key={ring} points={shape(() => ring * 9)} fill="none" stroke="currentColor" className="text-line-strong" strokeWidth={ring === 5 ? 1 : 0.6} />
         ))}
         {skills.map((skill, index) => {
           const [x, y] = corner(index, 45);
-          return <line key={skill.key} x1={60} y1={60} x2={x} y2={y} stroke="rgba(120,255,160,0.1)" strokeWidth={0.6} />;
+          return <line key={skill.key} x1={60} y1={60} x2={x} y2={y} stroke="currentColor" className="text-line" strokeWidth={0.6} />;
         })}
         <polygon
           points={shape((index) => proficiency[skills[index]!.key] * 9)}
@@ -100,7 +100,7 @@ function Radar({ proficiency, live }: { readonly proficiency: Proficiency; reado
         {skills.map((skill, index) => {
           const [x, y] = corner(index, 57);
           return (
-            <text key={skill.key} x={x} y={y + 3} textAnchor={x < 55 ? "end" : x > 65 ? "start" : "middle"} className="fill-ink-faint font-mono text-[7.5px] uppercase tracking-[0.12em]">
+            <text key={skill.key} x={x} y={y + 3} textAnchor={x < 55 ? "end" : x > 65 ? "start" : "middle"} className="fill-ink-muted font-mono text-[7.5px] uppercase tracking-[0.12em]">
               {skill.label}
             </text>
           );
@@ -113,10 +113,10 @@ function Radar({ proficiency, live }: { readonly proficiency: Proficiency; reado
 export function LevelBadge({ level }: { readonly level: EngineLevel }) {
   const view = levelView[level];
   return (
-    <span className="hud inline-flex shrink-0 items-center gap-2 rounded-full border border-green-400/30 bg-green-400/[0.07] px-2.5 py-1 text-[9px] text-green-200" title={view.good}>
+    <span className={`inline-flex shrink-0 items-center gap-2 rounded-[9px] px-2.5 py-1 font-mono text-[10.5px] font-bold tracking-[0.12em] uppercase ${view.tone}`} title={view.good}>
       <span className="flex items-end gap-[3px]" aria-hidden="true">
         {[1, 2, 3].map((bar) => (
-          <span key={bar} className={`w-[3px] rounded-full ${bar <= view.bars ? "bg-green-300 shadow-[0_0_6px_rgba(77,255,124,0.9)]" : "bg-white/15"}`} style={{ height: `${4 + bar * 3}px` }} />
+          <span key={bar} className={`w-[3px] rounded-full ${bar <= view.bars ? view.bar : "bg-white/15"}`} style={{ height: `${4 + bar * 3}px` }} />
         ))}
       </span>
       {view.word}
@@ -142,14 +142,14 @@ function Reactor({ share, value, unit, low }: { readonly share: number; readonly
           </linearGradient>
         </defs>
         <circle cx={100} cy={100} r={96} fill="none" stroke="rgba(120,255,160,0.18)" strokeWidth={1} strokeDasharray="1 5" />
-        <circle cx={100} cy={100} r={84} fill="none" stroke="rgba(120,255,160,0.08)" strokeWidth={10} />
+        <circle cx={100} cy={100} r={84} fill="none" stroke="currentColor" className="text-white/[0.07]" strokeWidth={12} />
         <circle
           cx={100}
           cy={100}
           r={84}
           fill="none"
           stroke={`url(#${arc})`}
-          strokeWidth={10}
+          strokeWidth={12}
           strokeLinecap="round"
           strokeDasharray={`${length * share} ${length}`}
           transform="rotate(-90 100 100)"
@@ -161,9 +161,9 @@ function Reactor({ share, value, unit, low }: { readonly share: number; readonly
         </g>
       </svg>
       <div className="relative flex flex-col items-center gap-0.5">
-        <span className="hud text-[9px] text-ink-faint">about</span>
-        <span className={`tabular text-[40px] leading-none font-semibold ${low ? "text-status-wait" : "neon-text"}`}>{value}</span>
-        <span className="hud max-w-[150px] text-center text-[9.5px] text-ink-muted">{unit}</span>
+        <span className="hud text-[10px] text-ink-muted">about</span>
+        <span className={`tabular text-[40px] leading-none font-extrabold ${low ? "text-status-wait" : "neon-text text-green-300 light:text-green-200"}`}>{value}</span>
+        <span className="hud max-w-[150px] text-center text-[10px] text-ink-muted">{unit}</span>
       </div>
     </div>
   );
@@ -172,9 +172,9 @@ function Reactor({ share, value, unit, low }: { readonly share: number; readonly
 function Readout({ label, value, tone = "ink" }: { readonly label: string; readonly value: string; readonly tone?: "ink" | "green" | "wait" }) {
   const color = tone === "green" ? "text-green-300" : tone === "wait" ? "text-status-wait" : "text-ink";
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-control border border-line-subtle bg-black/25 px-3 py-2.5 sm:px-4 sm:py-3">
-      <dt className="hud truncate text-[8.5px] text-ink-faint sm:text-[9.5px]">{label}</dt>
-      <dd className={`tabular whitespace-nowrap text-[13px] font-semibold sm:text-[17px] ${color}`}>{value}</dd>
+    <div className="glass flex min-w-0 flex-col gap-1 rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3">
+      <dt className="hud truncate text-[9.5px] text-ink-muted sm:text-[10px]">{label}</dt>
+      <dd className={`tabular whitespace-nowrap text-[14px] font-bold sm:text-[18px] ${color}`}>{value}</dd>
     </div>
   );
 }
@@ -213,9 +213,9 @@ function Core({ power, engine, name, onSpent, onScores, onAdd }: { readonly powe
   return (
     <section
       aria-label="Power core"
-      className={`relative overflow-hidden rounded-panel p-5 sm:p-6 ${low ? "glass shadow-[0_0_0_1px_rgba(242,196,109,0.35),0_0_40px_-14px_rgba(242,196,109,0.6)]" : "glass-glow"}`}
+      className={`panel relative overflow-hidden rounded-panel p-5 sm:p-6 ${low ? "shadow-[0_0_0_1px_rgba(255,201,60,0.45),0_0_40px_-14px_rgba(255,201,60,0.7)]" : ""}`}
     >
-      <span className={`pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full blur-3xl ${low ? "bg-amber-400/10" : "bg-green-500/10"}`} aria-hidden="true" />
+      <span className={`pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full blur-3xl ${low ? "bg-status-wait/10" : "bg-green-500/10"}`} aria-hidden="true" />
       <div className="relative flex flex-col items-center gap-6 md:flex-row md:items-center">
         <Reactor
           share={share}
@@ -226,27 +226,29 @@ function Core({ power, engine, name, onSpent, onScores, onAdd }: { readonly powe
         <div className="flex w-full min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-col gap-1.5">
-              <span className="hud text-[10px] text-green-300/80">Engine in use</span>
-              <span className="flex flex-wrap items-center gap-2.5 text-2xl font-semibold tracking-tight text-ink">
-                <span className="grid h-8 w-8 place-items-center rounded-full border border-green-400/40 bg-green-400/10 shadow-mark">
-                  <Icon name={classView[power.engine_class].icon} className="h-4 w-4 text-green-300" />
+              <span className="hud text-[10.5px] text-green-300">Engine in use</span>
+              <span className="flex flex-wrap items-center gap-3 text-[28px] leading-tight font-bold text-ink">
+                <span className="tile-green grid h-10 w-10 place-items-center rounded-xl">
+                  <Icon name={classView[power.engine_class].icon} className="h-5 w-5" />
                 </span>
                 {name}
                 {engine !== null && <LevelBadge level={engine.level} />}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2 max-sm:order-last">
-              <button type="button" onClick={onSpent} className={button.icon} aria-label="What I spent" title="What I spent">
-                <Icon name="eye" className="h-4 w-4" />
+              <button type="button" onClick={onSpent} className={button.compact} title="What I spent">
+                <Icon name="pulse" className="h-4 w-4" />
+                <span className="hidden lg:inline">What I spent</span>
               </button>
               {power.owner && (
-                <button type="button" onClick={onScores} className={button.icon} aria-label="Scoreboard" title="Scoreboard">
+                <button type="button" onClick={onScores} className={button.compact} title="Scoreboard">
                   <Icon name="trophy" className="h-4 w-4" />
+                  <span className="hidden lg:inline">Scoreboard</span>
                 </button>
               )}
               {power.owner && (
-                <button type="button" onClick={onAdd} className={`${button.primary} max-sm:flex-1`}>
-                  <Icon name="plus" className="h-3.5 w-3.5" />
+                <button type="button" onClick={onAdd} className={`${button.gateApprove} max-sm:flex-1`}>
+                  <Icon name="bolt" className="h-4 w-4" />
                   Add power
                 </button>
               )}
@@ -267,7 +269,7 @@ function Core({ power, engine, name, onSpent, onScores, onAdd }: { readonly powe
               </>
             )}
           </dl>
-          {low ? <LowPower jobs={power.jobs_left} /> : <p className={`${text.detail} text-ink-faint`}>{free ? "Free engines need no power. Your answers come back every day." : "Counted from what your jobs really cost."}</p>}
+          {low ? <LowPower jobs={power.jobs_left} /> : <p className="text-[14px] text-ink-muted">{free ? "Free engines need no power. Your answers come back every day." : "Counted from what your jobs really cost."}</p>}
         </div>
       </div>
     </section>
@@ -276,7 +278,7 @@ function Core({ power, engine, name, onSpent, onScores, onAdd }: { readonly powe
 
 function ClassSwitch({ chosen, available, onChoose }: { readonly chosen: EngineClass; readonly available: readonly EngineClass[]; readonly onChoose: (value: EngineClass) => void }) {
   return (
-    <div role="tablist" aria-label="Engine classes" className="glass flex w-full gap-1 rounded-full p-1 sm:w-fit">
+    <div role="tablist" aria-label="Engine classes" className="panel flex w-full gap-1 rounded-[20px] p-1.5 sm:w-fit">
       {available.map((engineClass) => {
         const active = engineClass === chosen;
         return (
@@ -286,11 +288,11 @@ function ClassSwitch({ chosen, available, onChoose }: { readonly chosen: EngineC
             role="tab"
             aria-selected={active}
             onClick={() => onChoose(engineClass)}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-full px-5 py-2 text-[13px] font-medium transition-[color,background-color,box-shadow] duration-300 ease-ui sm:flex-none ${
-              active ? "bg-linear-to-b from-green-400/25 to-green-600/10 text-green-300 shadow-glow" : "text-ink-muted hover:text-ink"
+            className={`relative z-[4] flex flex-1 items-center justify-center gap-2 rounded-[15px] px-5 py-2.5 text-[15px] font-bold transition-[color,box-shadow] duration-300 ease-ui sm:flex-none ${
+              active ? "pill-on" : "text-ink-muted hover:text-ink"
             }`}
           >
-            <Icon name={classView[engineClass].icon} className="h-3.5 w-3.5" />
+            <Icon name={classView[engineClass].icon} className="h-4 w-4" />
             {classView[engineClass].short}
           </button>
         );
@@ -301,38 +303,43 @@ function ClassSwitch({ chosen, available, onChoose }: { readonly chosen: EngineC
 
 function EngineTile({ engine, current, busy, onChoose }: { readonly engine: Engine; readonly current: boolean; readonly busy: boolean; readonly onChoose: () => void }) {
   return (
-    <li className={`group relative flex animate-rise flex-col gap-3 overflow-hidden rounded-panel p-5 transition-transform duration-300 ease-ui hover:-translate-y-0.5 ${current ? "glass-glow ring-live" : "glass"}`}>
-      <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-green-300/50 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" aria-hidden="true" />
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className={`text-lg font-semibold tracking-tight ${current ? "neon-text" : "text-ink"}`}>{engine.name}</span>
-          <span className={text.support}>{engine.tagline}</span>
-        </div>
-        {current ? (
-          <span className="hud flex shrink-0 items-center gap-1.5 rounded-full border border-green-400/40 bg-green-400/10 px-2.5 py-1 text-[9px] text-green-300">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-green-400" />
+    <li className={`relative flex animate-rise flex-col gap-3.5 overflow-hidden rounded-[22px] p-5 transition-transform duration-300 ease-ui hover:-translate-y-0.5 ${current ? "glass-glow" : "glass"}`}>
+      <div className="flex items-center gap-3">
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-[14px] ${current ? "tile-green" : "glass text-ink"}`}>
+          <Icon name="bolt" className="h-[22px] w-[22px]" />
+        </span>
+        <span className="min-w-0 truncate text-[20px] font-bold text-ink">{engine.name}</span>
+        <LevelBadge level={engine.level} />
+        {current && (
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-[9px] bg-green-400/[0.12] px-2.5 py-1 font-mono text-[10px] font-bold tracking-[0.12em] text-green-300 uppercase shadow-[0_0_0_1px_rgba(77,255,138,0.5),0_0_12px_-4px_rgba(34,229,95,0.9)]">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
             Live
           </span>
-        ) : (
-          <LevelBadge level={engine.level} />
         )}
       </div>
-      <div className="flex items-start gap-2.5 rounded-control border border-line-subtle bg-black/25 px-3 py-2.5">
-        {current && <LevelBadge level={engine.level} />}
-        <span className="text-[12.5px] leading-snug text-ink-muted">{levelView[engine.level].good}</span>
+      <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="text-[15px] font-semibold text-ink">{engine.tagline}</span>
+          <span className="text-[14px] leading-snug text-ink-muted">{levelView[engine.level].good}</span>
+        </div>
+        <div className="w-[150px] shrink-0">
+          <Radar proficiency={engine.proficiency} live={current} />
+        </div>
       </div>
-      <Radar proficiency={engine.proficiency} live={current} />
-      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-subtle pt-3">
-        <span className="flex items-center gap-1.5 text-[12px] text-ink-muted">
-          <Icon name="bolt" className="h-3 w-3 text-green-400" />
+      <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3.5">
+        <span className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+          <Icon name="bolt" className="h-3.5 w-3.5 text-green-400" />
           {engine.class === "free" ? "No power needed" : `About ${count.format(engine.typical_power * typicalAnswersPerJob)} per job`}
         </span>
         {current ? (
-          <span className="text-[12px] font-medium text-green-300">Thinking with this</span>
+          <span className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-green-300">
+            <Icon name="check" className="h-4 w-4" />
+            Thinking with this
+          </span>
         ) : (
           <button type="button" onClick={onChoose} disabled={busy} className={button.gateApprove} aria-label={`Use ${engine.name}`}>
-            {busy ? "Switching" : "Use"}
-            {!busy && <Icon name="arrow" className="h-3 w-3" />}
+            <Icon name="bolt" className="h-4 w-4" />
+            {busy ? "Switching" : `Use ${engine.name}`}
           </button>
         )}
       </div>
@@ -354,16 +361,16 @@ function Sheet({ title, icon, onClose, children }: { readonly title: string; rea
         aria-modal="true"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="glass-strong relative flex max-h-full w-full max-w-[520px] flex-col gap-5 overflow-y-auto rounded-overlay p-6 shadow-[0_0_80px_-20px_rgba(31,242,92,0.6)]"
+        className="glass-strong relative flex max-h-full w-full max-w-[540px] flex-col gap-5 overflow-x-hidden overflow-y-auto rounded-overlay p-6"
       >
         <span className="pointer-events-none absolute -top-24 -right-20 h-56 w-56 rounded-full bg-green-500/15 blur-3xl" aria-hidden="true" />
         <header className="relative flex items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-control border border-green-400/35 bg-linear-to-br from-green-400/20 to-green-700/5 shadow-mark">
-            <Icon name={icon} className="h-5 w-5 text-green-300" />
+          <span className="tile-green grid h-12 w-12 shrink-0 place-items-center rounded-[15px]">
+            <Icon name={icon} className="h-6 w-6" />
           </span>
           <div className="flex flex-1 flex-col gap-0.5">
-            <span className="hud text-[9.5px] text-green-300/70">Power core</span>
-            <h2 className="text-xl font-semibold tracking-tight text-ink">{title}</h2>
+            <span className="hud text-[10.5px] text-green-300">Power core</span>
+            <h2 className="text-[22px] font-bold text-ink">{title}</h2>
           </div>
           <button type="button" onClick={onClose} className={button.icon} aria-label="Close">
             <Icon name="cross" className="h-4 w-4" />
@@ -392,17 +399,17 @@ function AddPower({ power, name, adding, onAdd, onClose }: { readonly power: Pow
                 type="button"
                 onClick={() => setPicked(units)}
                 aria-pressed={active}
-                className={`flex w-full items-center gap-4 rounded-panel border p-4 text-left transition-colors duration-200 ease-ui ${active ? "border-green-400/50 bg-green-400/[0.07] shadow-glow" : "border-line bg-white/[0.02] hover:border-green-400/30"}`}
+                className={`flex w-full items-center gap-4 rounded-[20px] p-4 text-left transition-[border-color,box-shadow] duration-200 ease-ui ${active ? "glass-glow" : "glass hover:border-green-400/40"}`}
               >
-                <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full border ${active ? "border-green-300/60 bg-green-400/15" : "border-green-400/25 bg-green-400/[0.06]"}`}>
-                  <Icon name="bolt" className="h-5 w-5 text-green-300" />
+                <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[15px] ${active ? "tile-green" : "glass text-green-300"}`}>
+                  <Icon name="bolt" className="h-5 w-5" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="tabular text-[15px] font-semibold text-ink">{count.format(units)} power</span>
                   <span className="tabular text-[12.5px] text-ink-muted">about {count.format(Math.floor(units / perJob))} jobs</span>
                 </span>
                 {active && (
-                  <span className="grid h-6 w-6 place-items-center rounded-full bg-green-400 text-black">
+                  <span className="glossy grid h-7 w-7 place-items-center rounded-full">
                     <Icon name="check" className="h-3 w-3" />
                   </span>
                 )}
@@ -454,7 +461,7 @@ function Spent({ history, balance, engines, onClose }: { readonly history: Power
       {history !== null && history.items.length === 0 ? (
         <p className={`${text.support} relative`}>Nothing spent yet.</p>
       ) : (
-        <ul className="relative flex flex-col divide-y divide-line-subtle rounded-panel border border-line-subtle bg-black/25">
+        <ul className="glass relative flex flex-col divide-y divide-line rounded-[20px]">
           {(history?.items ?? []).map((item) => (
             <SpendRow key={`${item.kind}-${item.at}-${item.title}`} item={item} engines={engines} />
           ))}
@@ -470,7 +477,7 @@ function Ring({ share, first }: { readonly share: number | null; readonly first:
   return (
     <span className="relative grid h-12 w-12 shrink-0 place-items-center sm:h-[60px] sm:w-[60px]">
       <svg viewBox="0 0 56 56" className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx="28" cy="28" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+        <circle cx="28" cy="28" r={radius} fill="none" stroke="currentColor" className="text-white/[0.08]" strokeWidth="5" />
         {share !== null && (
           <circle
             cx="28"
@@ -495,14 +502,14 @@ function ScoreRow({ score, rank, needed }: { readonly score: ModelScore; readonl
   const face = modelFace(score.model);
   const share = score.jobs === 0 ? null : score.finished / score.jobs;
   return (
-    <li className={`relative flex flex-col gap-3 overflow-hidden rounded-panel p-4 ${first ? "glass-glow ring-live" : "glass"}`}>
+    <li className={`relative flex flex-col gap-3 overflow-hidden rounded-[20px] p-4 ${first ? "glass-glow" : "glass"}`}>
       <div className="flex items-center gap-3">
-        <span className={`hud grid h-7 w-7 shrink-0 place-items-center rounded-full text-[13px] ${first ? "bg-green-400 text-black shadow-[0_0_16px_-2px_rgba(31,242,92,0.9)]" : "border border-white/15 text-ink-muted"}`}>{rank}</span>
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-mono text-[14px] font-extrabold ${first ? "glossy" : "text-ink-muted shadow-[0_0_0_1.5px_var(--color-line-strong)]"}`}>{rank}</span>
         <Ring share={share} first={first} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className={`text-[16px] font-semibold tracking-tight ${first ? "neon-text" : "text-ink"}`}>{face.name}</span>
-            <span className={`hud rounded-full border px-2 py-0.5 text-[8.5px] ${first ? "border-green-400/40 bg-green-400/10 text-green-300" : "border-white/12 text-ink-muted"}`}>{first ? "Goes first" : "Backup"}</span>
+            <span className="text-[17px] font-bold text-ink">{face.name}</span>
+            <span className={`rounded-[9px] px-2 py-0.5 font-mono text-[10px] font-bold tracking-[0.12em] uppercase ${first ? "bg-green-400/[0.12] text-green-300 shadow-[0_0_0_1px_rgba(77,255,138,0.45)]" : "glass text-ink-muted"}`}>{first ? "Goes first" : "Backup"}</span>
           </span>
           <span className="text-[12px] text-ink-muted">{score.jobs === 0 ? `${face.maker} · no jobs yet` : `${face.maker} · finished ${score.finished} of ${score.jobs}`}</span>
         </span>
@@ -516,7 +523,7 @@ function ScoreRow({ score, rank, needed }: { readonly score: ModelScore; readonl
       )}
       {!ranked(score) && (
         <div className="flex items-center gap-3">
-          <span className="relative h-2 flex-1 rounded-full border border-white/10 bg-white/[0.04]">
+          <span className="relative h-2.5 flex-1 rounded-full bg-white/[0.06] shadow-[inset_0_2px_4px_rgba(0,0,0,0.5)] light:shadow-[inset_0_2px_3px_rgba(20,60,35,0.15)]">
             <span className="absolute inset-y-0 left-0 rounded-full bg-linear-to-b from-[#8dffb0] to-[#0d9a3a] shadow-[0_0_10px_-1px_rgba(31,242,92,0.9)]" style={{ width: `${(score.jobs / needed) * 100}%` }} />
           </span>
           <span className="text-[12px] text-ink-muted">{`${score.jobs} of ${needed} jobs to rank`}</span>
@@ -534,7 +541,7 @@ function Scoreboard({ scores, engines, onClose }: { readonly scores: EngineScore
         <p className={`${text.support} relative`}>Counting your jobs…</p>
       ) : (
         <>
-          <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-control border border-line-subtle bg-black/25 px-3.5 py-2.5">
+          <div className="glass relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-2xl px-3.5 py-2.5">
             <span className="text-[15px] font-semibold text-ink">{engine?.name ?? scores.engine}</span>
             {engine !== null && <LevelBadge level={engine.level} />}
             <span className="w-full text-[12px] text-ink-muted sm:ml-auto sm:w-auto">{`Each job on average, last ${scores.days} days`}</span>
@@ -565,7 +572,7 @@ export function ModelsPlace({ state }: { readonly state: PowerState }) {
   const name = power === null ? "" : engineName(engines, power);
 
   return (
-    <Place title="Models" eyebrow="Brain core" icon="bolt" width="wide">
+    <Place title="Models" eyebrow="Brain core" icon="bolt" width="full">
       <p className={text.support}>The engine VENOM thinks with, and the power you have left.</p>
       {power !== null && (
         <Core
