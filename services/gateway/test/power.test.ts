@@ -1,4 +1,4 @@
-import { ApiError, EngineList, PowerHistory, PowerStatus, SendMessageAccepted, type DeviceSession, type PowerEvent } from "@venom/contracts";
+import { ApiError, EngineList, EngineScores, PowerHistory, PowerStatus, SendMessageAccepted, type DeviceSession, type PowerEvent } from "@venom/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { answerWith } from "../src/testing.ts";
 import { call, createEnvironment, destroyEnvironment, openLive, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
@@ -105,9 +105,11 @@ describe("power through the gateway", () => {
     const gateway = await startGateway(environment);
     const session = await newAccount(gateway);
     const add = () => call(gateway.base, "POST", "/v1/power/add", { token: session.device_token, body: { units: 50_000 } });
+    const scores = () => call(gateway.base, "GET", "/v1/power/scores", { token: session.device_token });
 
     const refused = await add();
     expect(refused.status).toBe(403);
+    expect((await scores()).status).toBe(403);
     expect(ApiError.parse(await refused.json()).message).toContain("Add power");
 
     await gateway.power.name(session.email);
@@ -120,6 +122,9 @@ describe("power through the gateway", () => {
 
     const history = PowerHistory.parse(await (await call(gateway.base, "GET", "/v1/power/history", { token: session.device_token })).json());
     expect(history.items).toMatchObject([{ kind: "grant", title: "Added by the owner", units: 50_000 }]);
+    const board = EngineScores.parse(await (await scores()).json());
+    expect(board).toMatchObject({ needed: 10, days: 30 });
+    expect(board.models.map(({ jobs }) => jobs)).toEqual(board.models.map(() => 0));
     expect((await call(gateway.base, "POST", "/v1/power/add", { token: session.device_token, body: { units: 0 } })).status).toBe(400);
     live.socket.close();
     await gateway.stop();
@@ -130,6 +135,7 @@ describe("power through the gateway", () => {
     expect((await call(gateway.base, "GET", "/v1/power")).status).toBe(401);
     expect((await call(gateway.base, "GET", "/v1/engines")).status).toBe(401);
     expect((await call(gateway.base, "GET", "/v1/power/history")).status).toBe(401);
+    expect((await call(gateway.base, "GET", "/v1/power/scores")).status).toBe(401);
     expect((await call(gateway.base, "POST", "/v1/power/add", { body: { units: 10 } })).status).toBe(401);
     await gateway.stop();
   });

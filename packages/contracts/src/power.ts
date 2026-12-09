@@ -132,6 +132,28 @@ export const PowerHistory = z
   })
   .register(contracts, { id: "PowerHistory" });
 
+export const scoreLimits = { needed: 10, days: 30, lead: 0.1, faster: 0.8, models: 8 } as const;
+
+export const ModelScore = z
+  .strictObject({
+    model: ModelName,
+    jobs: z.int().nonnegative(),
+    finished: z.int().nonnegative(),
+    moves: z.number().nonnegative(),
+    seconds: z.number().nonnegative(),
+    cost_micro_usd: z.number().nonnegative(),
+  })
+  .register(contracts, { id: "ModelScore" });
+
+export const EngineScores = z
+  .strictObject({
+    engine: EngineId,
+    models: z.array(ModelScore).max(scoreLimits.models),
+    needed: z.int().positive(),
+    days: z.int().positive(),
+  })
+  .register(contracts, { id: "EngineScores" });
+
 export const ownerTopUpLimit = 1_000_000;
 
 export const AddPower = z
@@ -155,6 +177,8 @@ export type PowerStatus = z.infer<typeof PowerStatus>;
 export type PowerSpendKind = z.infer<typeof PowerSpendKind>;
 export type PowerSpend = z.infer<typeof PowerSpend>;
 export type PowerHistory = z.infer<typeof PowerHistory>;
+export type ModelScore = z.infer<typeof ModelScore>;
+export type EngineScores = z.infer<typeof EngineScores>;
 export type AddPower = z.infer<typeof AddPower>;
 
 export const defaultEngine: EngineId = "dove";
@@ -318,4 +342,30 @@ export const engines = {
 
 export function publicEngine({ models: _models, ...engine }: EngineSpec): Engine {
   return engine;
+}
+
+export function ranked(score: ModelScore): boolean {
+  return score.jobs >= scoreLimits.needed;
+}
+
+function clearlyBetter(score: ModelScore, other: ModelScore): boolean {
+  if (!ranked(score)) {
+    return false;
+  }
+  if (!ranked(other)) {
+    return true;
+  }
+  const lead = Math.round((score.finished / score.jobs - other.finished / other.jobs) * 1000) / 1000;
+  return lead >= scoreLimits.lead || (lead > -scoreLimits.lead && score.seconds <= other.seconds * scoreLimits.faster);
+}
+
+export function rankScores(models: readonly ModelName[], scores: readonly ModelScore[]): ModelScore[] {
+  const known = new Map(scores.map((score) => [score.model, score]));
+  const order: ModelScore[] = [];
+  for (const model of models) {
+    const score = known.get(model) ?? { model, jobs: 0, finished: 0, moves: 0, seconds: 0, cost_micro_usd: 0 };
+    const ahead = order.findIndex((placed) => clearlyBetter(score, placed));
+    order.splice(ahead === -1 ? order.length : ahead, 0, score);
+  }
+  return order;
 }

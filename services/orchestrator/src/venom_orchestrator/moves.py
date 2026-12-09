@@ -60,7 +60,7 @@ class MoveChooser:
         context = {"request_id": str(asked.request_id)}
         if asked.observation.changed:
             log.info("the last move changed: %s", " ".join(asked.observation.changed), extra=context)
-        models = self._catalogue.seeing_models(asked.engine)
+        models = preferred(self._catalogue.seeing_models(asked.engine), asked.order)
         if not models:
             detail = blind(asked.engine, test_drive=self._catalogue.test_drive)
             log.warning("no model that can see is available for %s", asked.engine, extra=context)
@@ -224,6 +224,10 @@ def screen(seen: Observation) -> str:
         lines.extend(opened(item) for item in seen.open)
     lines.extend(fetched(seen.downloads))
     return "\n".join(lines)
+
+
+def preferred(models: tuple[str, ...], order: list[str]) -> tuple[str, ...]:
+    return tuple(model for model in order if model in models) + tuple(model for model in models if model not in order)
 
 
 def opened(window: OpenWindow) -> str:

@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { typicalAnswersPerJob, type Engine, type EngineClass, type EngineLevel, type PowerHistory, type PowerSpend, type PowerStatus, type Proficiency } from "@venom/contracts";
+import { ranked, typicalAnswersPerJob, type Engine, type EngineClass, type EngineLevel, type EngineScores, type ModelScore, type PowerHistory, type PowerSpend, type PowerStatus, type Proficiency } from "@venom/contracts";
+import { modelFace } from "../model-face.ts";
 import type { PowerState } from "../use-power.ts";
 import { button, text } from "../ui.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -203,7 +204,7 @@ function LowPower({ jobs }: { readonly jobs: number }) {
   );
 }
 
-function Core({ power, engine, name, onSpent, onAdd }: { readonly power: PowerStatus; readonly engine: Engine | null; readonly name: string; readonly onSpent: () => void; readonly onAdd: () => void }) {
+function Core({ power, engine, name, onSpent, onScores, onAdd }: { readonly power: PowerStatus; readonly engine: Engine | null; readonly name: string; readonly onSpent: () => void; readonly onScores: () => void; readonly onAdd: () => void }) {
   const free = power.engine_class === "free";
   const freeLeft = Math.max(0, power.free_daily_answers - power.free_used_today);
   const low = !free && power.jobs_left < lowJobs;
@@ -238,6 +239,11 @@ function Core({ power, engine, name, onSpent, onAdd }: { readonly power: PowerSt
               <button type="button" onClick={onSpent} className={button.icon} aria-label="What I spent" title="What I spent">
                 <Icon name="eye" className="h-4 w-4" />
               </button>
+              {power.owner && (
+                <button type="button" onClick={onScores} className={button.icon} aria-label="Scoreboard" title="Scoreboard">
+                  <Icon name="trophy" className="h-4 w-4" />
+                </button>
+              )}
               {power.owner && (
                 <button type="button" onClick={onAdd} className={`${button.primary} max-sm:flex-1`}>
                   <Icon name="plus" className="h-3.5 w-3.5" />
@@ -458,11 +464,101 @@ function Spent({ history, balance, engines, onClose }: { readonly history: Power
   );
 }
 
+function Ring({ share, first }: { readonly share: number | null; readonly first: boolean }) {
+  const radius = 22;
+  const around = 2 * Math.PI * radius;
+  return (
+    <span className="relative grid h-12 w-12 shrink-0 place-items-center sm:h-[60px] sm:w-[60px]">
+      <svg viewBox="0 0 56 56" className="absolute inset-0 -rotate-90" aria-hidden="true">
+        <circle cx="28" cy="28" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+        {share !== null && (
+          <circle
+            cx="28"
+            cy="28"
+            r={radius}
+            fill="none"
+            stroke={first ? "#3dff74" : "rgba(61,255,116,0.55)"}
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={`${around * share} ${around}`}
+            className={first ? "drop-shadow-[0_0_5px_rgba(31,242,92,0.9)]" : ""}
+          />
+        )}
+      </svg>
+      <span className="text-[11.5px] font-semibold text-ink sm:text-[13px]">{share === null ? "New" : `${Math.round(share * 100)}%`}</span>
+    </span>
+  );
+}
+
+function ScoreRow({ score, rank, needed }: { readonly score: ModelScore; readonly rank: number; readonly needed: number }) {
+  const first = rank === 1;
+  const face = modelFace(score.model);
+  const share = score.jobs === 0 ? null : score.finished / score.jobs;
+  return (
+    <li className={`relative flex flex-col gap-3 overflow-hidden rounded-panel p-4 ${first ? "glass-glow ring-live" : "glass"}`}>
+      <div className="flex items-center gap-3">
+        <span className={`hud grid h-7 w-7 shrink-0 place-items-center rounded-full text-[13px] ${first ? "bg-green-400 text-black shadow-[0_0_16px_-2px_rgba(31,242,92,0.9)]" : "border border-white/15 text-ink-muted"}`}>{rank}</span>
+        <Ring share={share} first={first} />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <span className={`text-[16px] font-semibold tracking-tight ${first ? "neon-text" : "text-ink"}`}>{face.name}</span>
+            <span className={`hud rounded-full border px-2 py-0.5 text-[8.5px] ${first ? "border-green-400/40 bg-green-400/10 text-green-300" : "border-white/12 text-ink-muted"}`}>{first ? "Goes first" : "Backup"}</span>
+          </span>
+          <span className="text-[12px] text-ink-muted">{score.jobs === 0 ? `${face.maker} · no jobs yet` : `${face.maker} · finished ${score.finished} of ${score.jobs}`}</span>
+        </span>
+      </div>
+      {score.jobs > 0 && (
+        <dl className="grid grid-cols-3 gap-2">
+          <Readout label="Moves" value={score.moves.toFixed(1)} />
+          <Readout label="Time" value={`${Math.round(score.seconds)} s`} />
+          <Readout label="Cost" value={`${(score.cost_micro_usd / 10_000).toFixed(1)}¢`} />
+        </dl>
+      )}
+      {!ranked(score) && (
+        <div className="flex items-center gap-3">
+          <span className="relative h-2 flex-1 rounded-full border border-white/10 bg-white/[0.04]">
+            <span className="absolute inset-y-0 left-0 rounded-full bg-linear-to-b from-[#8dffb0] to-[#0d9a3a] shadow-[0_0_10px_-1px_rgba(31,242,92,0.9)]" style={{ width: `${(score.jobs / needed) * 100}%` }} />
+          </span>
+          <span className="text-[12px] text-ink-muted">{`${score.jobs} of ${needed} jobs to rank`}</span>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Scoreboard({ scores, engines, onClose }: { readonly scores: EngineScores | null; readonly engines: readonly Engine[]; readonly onClose: () => void }) {
+  const engine = scores === null ? null : (engines.find((each) => each.id === scores.engine) ?? null);
+  return (
+    <Sheet title="Scoreboard" icon="trophy" onClose={onClose}>
+      {scores === null ? (
+        <p className={`${text.support} relative`}>Counting your jobs…</p>
+      ) : (
+        <>
+          <div className="relative flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-control border border-line-subtle bg-black/25 px-3.5 py-2.5">
+            <span className="text-[15px] font-semibold text-ink">{engine?.name ?? scores.engine}</span>
+            {engine !== null && <LevelBadge level={engine.level} />}
+            <span className="w-full text-[12px] text-ink-muted sm:ml-auto sm:w-auto">{`Each job on average, last ${scores.days} days`}</span>
+          </div>
+          <ol className="relative flex flex-col gap-3">
+            {scores.models.map((score, index) => (
+              <ScoreRow key={score.model} score={score} rank={index + 1} needed={scores.needed} />
+            ))}
+          </ol>
+          <p className="relative flex items-start gap-2 text-[12.5px] leading-snug text-ink-muted">
+            <Icon name="sparkle" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-green-400" />
+            {`VENOM tries them in this order. The order changes on its own once a model has ${scores.needed} jobs and does clearly better.`}
+          </p>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 export function ModelsPlace({ state }: { readonly state: PowerState }) {
-  const { power, engines, choosing, failure, history, adding, choose, loadHistory, add } = state;
+  const { power, engines, choosing, failure, history, scores, adding, choose, loadHistory, loadScores, add } = state;
   const available = classOrder.filter((engineClass) => engines.some((engine) => engine.class === engineClass));
   const [picked, setPicked] = useState<EngineClass | null>(null);
-  const [open, setOpen] = useState<"spent" | "add" | null>(null);
+  const [open, setOpen] = useState<"spent" | "scores" | "add" | null>(null);
   const chosen = picked ?? power?.engine_class ?? available[0] ?? "free";
   const group = engines.filter((engine) => engine.class === chosen);
   const close = () => setOpen(null);
@@ -479,6 +575,10 @@ export function ModelsPlace({ state }: { readonly state: PowerState }) {
           onSpent={() => {
             setOpen("spent");
             void loadHistory();
+          }}
+          onScores={() => {
+            setOpen("scores");
+            void loadScores();
           }}
           onAdd={() => setOpen("add")}
         />
@@ -498,6 +598,7 @@ export function ModelsPlace({ state }: { readonly state: PowerState }) {
         </section>
       )}
       {open === "spent" && power !== null && <Spent history={history} balance={power.balance} engines={engines} onClose={close} />}
+      {open === "scores" && power?.owner === true && <Scoreboard scores={scores} engines={engines} onClose={close} />}
       {open === "add" && power !== null && power.owner && (
         <AddPower
           power={power}

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MessageText } from "./gateway.ts";
 import { FollowHowTo, HowToChoice, howToLimits, HowToPick, TaughtHowTo, TaughtLine } from "./howtos.ts";
 import { MemoryContext } from "./memory.ts";
-import { EngineId, EngineLevel, ModelName } from "./power.ts";
+import { EngineId, EngineLevel, ModelName, scoreLimits } from "./power.ts";
 import { Id } from "./primitives.ts";
 import { PromptRole } from "./prompts.ts";
 import { PlanDraft } from "./plan.ts";
@@ -194,6 +194,7 @@ export const MoveRequest = z
     request_id: Id,
     account_id: Id,
     engine: EngineId,
+    order: z.array(ModelName).max(scoreLimits.models).default([]),
     goal: MessageText,
     resumed: MessageText.nullable().default(null),
     earlier: EarlierGoal.nullable(),

@@ -32,6 +32,7 @@ const bridge: VenomBridge = {
   power: () => ipcRenderer.invoke(channels.power),
   chooseEngine: (engine) => ipcRenderer.invoke(channels.chooseEngine, engine),
   powerHistory: () => ipcRenderer.invoke(channels.powerHistory),
+  powerScores: () => ipcRenderer.invoke(channels.powerScores),
   addPower: (units) => ipcRenderer.invoke(channels.addPower, units),
   memory: () => ipcRenderer.invoke(channels.memory),
   saveMemory: (draft) => ipcRenderer.invoke(channels.saveMemory, draft),

@@ -364,6 +364,7 @@ function wire(): void {
   handle(channels.power, () => gateway.power());
   handle(channels.chooseEngine, (engine) => gateway.chooseEngine(engine));
   handle(channels.powerHistory, () => gateway.powerHistory());
+  handle(channels.powerScores, () => gateway.powerScores());
   handle(channels.addPower, (units) => gateway.addPower(units));
   handle(channels.memory, () => gateway.memory());
   handle(channels.saveMemory, (draft) => gateway.saveMemory(draft));

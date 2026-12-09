@@ -25,6 +25,7 @@ import {
   MemoryList,
   MessageHistory,
   MessageText,
+  EngineScores,
   PowerHistory,
   PowerStatus,
   RemoteSession,
@@ -64,6 +65,7 @@ import type {
   MovesResult,
   PowerHistoryResult,
   PowerResult,
+  PowerScoresResult,
   SafetyResult,
   SendResult,
   StepResult,
@@ -330,6 +332,15 @@ export class GatewayClient {
       return result;
     }
     return { ok: true, history: result.value };
+  }
+
+  async powerScores(): Promise<PowerScoresResult> {
+    const result = await this.#api.request("GET", "/v1/power/scores", { schema: EngineScores, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, scores: result.value };
   }
 
   async addPower(units: unknown): Promise<PowerResult> {

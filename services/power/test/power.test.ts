@@ -173,6 +173,46 @@ describe("power", () => {
     ]);
   });
 
+  it("scores each model by the jobs it led, and lets a model go first only after enough jobs", async () => {
+    await power.grant({ email, units: 100_000, note: "Scores" });
+    await power.choose(device, uuidv7(), "turbo", everyEngine);
+    const haiku = "anthropic/claude-haiku-5.5";
+    const luna = "openai/gpt-6-luna";
+    const ended = async (status: "completed" | "failed" | "stopped", seconds: number, answers: readonly string[], engine: EngineId = "turbo") => {
+      const [task] = await owner<{ id: string }[]>`
+        insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status, title, created_at, updated_at)
+        values (${device.account_id}, ${device.id}, ${device.id}, 'download git', 'goal', ${status}, 'Download Git', clock_timestamp() - make_interval(secs => ${seconds}), clock_timestamp())
+        returning id
+      `;
+      for (const model of answers) {
+        await power.charge({ device, requestId: uuidv7(), engine, model, usage: usage(1_000), taskId: task?.id ?? null });
+      }
+    };
+    expect((await power.scores(device.account_id, "turbo")).models.map(({ model, jobs }) => ({ model, jobs }))).toEqual([
+      { model: haiku, jobs: 0 },
+      { model: luna, jobs: 0 },
+    ]);
+
+    for (let index = 0; index < 10; index += 1) {
+      await ended(index === 0 ? "failed" : "completed", 30, [luna]);
+    }
+    await ended("failed", 30, [haiku, luna, luna]);
+    await ended("completed", 40, [haiku]);
+    await ended("completed", 40, [haiku]);
+    await ended("stopped", 40, [haiku]);
+    await ended("completed", 40, [haiku], "comet");
+
+    expect(await power.scores(device.account_id, "turbo")).toEqual({
+      engine: "turbo",
+      needed: 10,
+      days: 30,
+      models: [
+        { model: luna, jobs: 11, finished: 9, moves: 0, seconds: 30, cost_micro_usd: 1_182 },
+        { model: haiku, jobs: 2, finished: 2, moves: 0, seconds: 40, cost_micro_usd: 1_000 },
+      ],
+    });
+  });
+
   it("lets only the owner add power, for free, and records it", async () => {
     const refused = await refusal(power.add(device, uuidv7(), 50_000));
     expect(refused.code).toBe("forbidden");

@@ -3,11 +3,14 @@ import {
   EngineId,
   EngineList,
   engines,
+  EngineScores,
   PowerHistory,
   powerHistoryLimit,
   PowerStatus,
   powerUnitMicroUsd,
   publicEngine,
+  rankScores,
+  scoreLimits,
   typicalAnswersPerJob,
   type EngineSpec,
   type TokenUsage,
@@ -51,6 +54,7 @@ export interface Power {
   charge(charge: Charge): Promise<PowerStatus>;
   grant(grant: Grant): Promise<Granted>;
   history(accountId: string): Promise<PowerHistory>;
+  scores(accountId: string, engine: EngineId): Promise<EngineScores>;
   add(device: DeviceRef, requestId: string, units: number): Promise<PowerStatus>;
   name(email: string): Promise<string>;
 }
@@ -71,6 +75,15 @@ interface LedgerRow {
   average: string | null;
   per_job: string | null;
   owner: boolean;
+}
+
+interface ScoreRow {
+  model: string;
+  jobs: string;
+  finished: string;
+  moves: string;
+  seconds: string;
+  cost: string;
 }
 
 interface SpendRow {
@@ -287,6 +300,40 @@ export function createPower({ sql, freeDailyAnswers = defaultFreeDailyAnswers }:
         spent_week: Math.max(0, Number(spent?.week ?? 0)),
         items: rows.map((row) => ({ kind: row.kind, title: row.title, engine: row.engine, answers: Number(row.answers), units: Number(row.units), at: row.at.toISOString() })),
       });
+    },
+
+    async scores(accountId, engine) {
+      const rows = await sql<ScoreRow[]>`
+        with used as (
+          select task_id, model, count(*) as answers, min(occurred_at) as first
+          from power_ledger
+          where account_id = ${accountId} and engine = ${engine} and kind = 'answer' and task_id is not null and model is not null
+            and occurred_at >= clock_timestamp() - make_interval(days => ${scoreLimits.days})
+          group by task_id, model
+        ),
+        led as (
+          select distinct on (task_id) task_id, model from used order by task_id, answers desc, first
+        )
+        select led.model,
+          count(*) as jobs,
+          count(*) filter (where tasks.status = 'completed') as finished,
+          avg((select count(*) from moves where moves.task_id = tasks.id and moves.status = 'done')) as moves,
+          avg(extract(epoch from tasks.updated_at - tasks.created_at)) as seconds,
+          avg((select coalesce(sum(spent.cost_micro_usd), 0) from power_ledger spent where spent.account_id = ${accountId} and spent.task_id = tasks.id)) as cost
+        from led
+        join tasks on tasks.id = led.task_id
+        where tasks.kind = 'goal' and tasks.status in ('completed', 'failed')
+        group by led.model
+      `;
+      const scores = rows.map((row) => ({
+        model: row.model,
+        jobs: Number(row.jobs),
+        finished: Number(row.finished),
+        moves: Math.round(Number(row.moves) * 10) / 10,
+        seconds: Math.round(Number(row.seconds)),
+        cost_micro_usd: Math.round(Number(row.cost)),
+      }));
+      return EngineScores.parse({ engine, models: rankScores(engines[engine].models, scores), needed: scoreLimits.needed, days: scoreLimits.days });
     },
 
     async add(device, requestId, units) {

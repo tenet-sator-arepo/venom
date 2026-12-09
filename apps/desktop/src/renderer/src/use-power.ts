@@ -1,4 +1,4 @@
-import type { Engine, EngineId, PowerHistory, PowerStatus } from "@venom/contracts";
+import type { Engine, EngineId, EngineScores, PowerHistory, PowerStatus } from "@venom/contracts";
 import { useCallback, useEffect, useState } from "react";
 import type { ConnectionState, VenomBridge } from "../../shared/bridge.ts";
 
@@ -8,9 +8,11 @@ export interface PowerState {
   readonly choosing: EngineId | null;
   readonly failure: string | null;
   readonly history: PowerHistory | null;
+  readonly scores: EngineScores | null;
   readonly adding: boolean;
   choose(engine: EngineId): Promise<void>;
   loadHistory(): Promise<void>;
+  loadScores(): Promise<void>;
   add(units: number): Promise<boolean>;
 }
 
@@ -20,6 +22,7 @@ export function usePower(bridge: VenomBridge, connection: ConnectionState): Powe
   const [choosing, setChoosing] = useState<EngineId | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [history, setHistory] = useState<PowerHistory | null>(null);
+  const [scores, setScores] = useState<EngineScores | null>(null);
   const [adding, setAdding] = useState(false);
 
   useEffect(() => {
@@ -74,6 +77,16 @@ export function usePower(bridge: VenomBridge, connection: ConnectionState): Powe
     }
   }, [bridge]);
 
+  const loadScores = useCallback(async () => {
+    const result = await bridge.powerScores();
+    if (result.ok) {
+      setScores(result.scores);
+      setFailure(null);
+    } else {
+      setFailure(result.reason);
+    }
+  }, [bridge]);
+
   const add = useCallback(
     async (units: number) => {
       setAdding(true);
@@ -90,5 +103,5 @@ export function usePower(bridge: VenomBridge, connection: ConnectionState): Powe
     [bridge],
   );
 
-  return { power, engines, choosing, failure, history, adding, choose, loadHistory, add };
+  return { power, engines, choosing, failure, history, scores, adding, choose, loadHistory, loadScores, add };
 }

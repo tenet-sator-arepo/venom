@@ -1,4 +1,4 @@
-import { LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { engines, LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
@@ -157,6 +157,7 @@ describe("Definition of done 1: a goal is reached one move at a time", () => {
       ["Open Notepad: done"],
       ["Open Notepad: done", "Type the shopping list into the text editor: done"],
     ]);
+    expect(gateway.brain.moves.slice(-3).map((request) => request.order)).toEqual(gateway.brain.moves.slice(-3).map((request) => engines[request.engine].models));
     const reports = near.events.filter(venom("report", "")).map((event) => event.message.text);
     expect(reports).toEqual([started.message.text, done.message.text]);
     const listed = await call(gateway.base, "GET", `/v1/tasks/${completed.task.id}/moves`, { token: here.device_token });

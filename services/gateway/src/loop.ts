@@ -169,6 +169,7 @@ interface Driving {
   readonly fetched: Set<string>;
   made: string | null;
   readonly still: Set<string>;
+  readonly orders: Map<EngineId, readonly string[]>;
 }
 
 interface Clicked {
@@ -419,7 +420,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set() };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map() };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -631,6 +632,7 @@ export class GoalLoop {
           request_id: turnId,
           account_id: driving.accountId,
           engine,
+          order: await this.#order(driving, engine),
           goal: driving.goal,
           resumed: driving.resumed,
           earlier: turn.earlier,
@@ -1191,6 +1193,19 @@ export class GoalLoop {
       await this.#end(driving, turn, "failed", goalPowerWords(turn.task, error.message), error.message);
       return null;
     }
+  }
+
+  async #order(driving: Driving, engine: EngineId): Promise<readonly string[]> {
+    const known = driving.orders.get(engine);
+    if (known !== undefined) {
+      return known;
+    }
+    const order = await this.#options.power.scores(driving.accountId, engine).then(
+      (scores) => scores.models.map(({ model }) => model),
+      () => engines[engine].models,
+    );
+    driving.orders.set(engine, order);
+    return order;
   }
 
   async #charge(turn: Turn, requestId: string, engine: EngineId, model: string | null, usage: TokenUsage): Promise<void> {

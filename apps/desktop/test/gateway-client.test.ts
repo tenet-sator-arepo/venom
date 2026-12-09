@@ -145,6 +145,7 @@ describe("gateway client in the main process", () => {
     const history = await client.powerHistory();
     expect(history.ok && history.history).toMatchObject({ spent_week: expect.any(Number) });
     expect(await client.addPower(50_000)).toMatchObject({ ok: false, code: "forbidden" });
+    expect(await client.powerScores()).toMatchObject({ ok: false, code: "forbidden" });
     expect(await client.addPower(0)).toMatchObject({ ok: false, reason: "Choose how much power to add." });
   });
 

@@ -151,6 +151,9 @@
       "$ref": "#/$defs/EngineList"
     },
     {
+      "$ref": "#/$defs/EngineScores"
+    },
+    {
       "$ref": "#/$defs/EngineSpec"
     },
     {
@@ -269,6 +272,9 @@
     },
     {
       "$ref": "#/$defs/MessageHistory"
+    },
+    {
+      "$ref": "#/$defs/ModelScore"
     },
     {
       "$ref": "#/$defs/MoveChosen"
@@ -2087,6 +2093,38 @@
       ],
       "additionalProperties": false
     },
+    "EngineScores": {
+      "type": "object",
+      "properties": {
+        "engine": {
+          "$ref": "#/$defs/EngineId"
+        },
+        "models": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelScore"
+          }
+        },
+        "needed": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "days": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "engine",
+        "models",
+        "needed",
+        "days"
+      ],
+      "additionalProperties": false
+    },
     "EngineSpec": {
       "type": "object",
       "properties": {
@@ -3634,6 +3672,45 @@
       "minLength": 1,
       "maxLength": 100
     },
+    "ModelScore": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "jobs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "finished": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "moves": {
+          "type": "number",
+          "minimum": 0
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cost_micro_usd": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "model",
+        "jobs",
+        "finished",
+        "moves",
+        "seconds",
+        "cost_micro_usd"
+      ],
+      "additionalProperties": false
+    },
     "MoveChoice": {
       "oneOf": [
         {
@@ -3815,6 +3892,14 @@
         },
         "engine": {
           "$ref": "#/$defs/EngineId"
+        },
+        "order": {
+          "default": [],
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelName"
+          }
         },
         "goal": {
           "$ref": "#/$defs/MessageText"
