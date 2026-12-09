@@ -28,6 +28,7 @@ const seen: Observation = {
   calm: true,
   open: [],
   downloads: null,
+  changed: null,
 };
 
 function move(chosen: ScreenMove, effects: readonly Effect[] = []): MakeMove {

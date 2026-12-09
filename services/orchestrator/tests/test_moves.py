@@ -53,6 +53,7 @@ def asked(
     calm: bool = True,
     open_windows: list[dict[str, str]] | None = None,
     downloads: dict[str, object] | None = None,
+    changed: list[str] | None = None,
     goal: str = "Write hello in Notepad",
     resumed: str | None = None,
 ) -> MoveRequest:
@@ -81,6 +82,7 @@ def asked(
                 calm=calm,
                 open=[OpenWindow.model_validate(item) for item in open_windows or []],
                 downloads=None if downloads is None else ScreenDownloads.model_validate(downloads),
+                changed=changed,
             ),
         }
     )
@@ -336,3 +338,10 @@ def test_shows_the_model_what_the_job_downloaded_so_it_never_clicks_a_download_a
     assert fetched[-2:] == ["VENOM's own record of the Downloads folder during this job:", "Finished files this job downloaded: \"node-v26.14.0-x64.msi\", \"odd 'name'.zip\"."]
     assert all("Downloads folder" not in line for line in briefing(asked(downloads={"started": 0, "going": 0, "finished": []}))[-1].text.splitlines())
     assert all("Downloads folder" not in line for line in briefing(asked())[-1].text.splitlines())
+
+
+def test_tells_the_model_first_what_its_last_move_changed() -> None:
+    told = briefing(asked(changed=["A new msiexec window opened.", 'New file in Downloads: "node.msi".']))[-1].text.splitlines()
+
+    assert told[1] == 'What your last move changed, from VENOM\'s own check of the computer: A new msiexec window opened. New file in Downloads: \'node.msi\'.'
+    assert all("What your last move changed" not in line for line in briefing(asked())[-1].text.splitlines())

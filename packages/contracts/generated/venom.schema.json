@@ -4093,6 +4093,23 @@
               "type": "null"
             }
           ]
+        },
+        "changed": {
+          "default": null,
+          "anyOf": [
+            {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

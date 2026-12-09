@@ -6,7 +6,7 @@ import type { CommandBody, CommandFrame, CommandReport, DeviceAction, Observatio
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
-import { downloadNames, downloadsBusy, Hands, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
+import { changesSince, downloadNames, downloadsBusy, Hands, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
 
 const server = newKeyPair();
 const deviceId = randomUUID();
@@ -223,6 +223,7 @@ const look: Observation = {
   calm: true,
   open: [],
   downloads: null,
+  changed: null,
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },
@@ -426,6 +427,38 @@ describe("the hands in VENOM's look, think, act loop", () => {
     hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "pause", seconds: 60, download: true }, confirmed: false }).frame);
     const [, , waited] = await answered(3);
     expect(waited).toMatchObject({ outcome: "done", detail: 'No download is running: "node-v26.14.0-x64.msi" already finished in the Downloads folder, so that download is done.' });
+  });
+
+  it("tells the look after a move what that move changed, and keeps telling it until the screen is calm", async () => {
+    const page: Observation = { ...look, window: "Download Node.js - Google Chrome", app: "Chrome", open: [{ app: "Chrome", title: "Download Node.js - Google Chrome" }] };
+    const opened: Observation = { ...page, window: "Node.js Setup", app: "msiexec", calm: false, open: [{ app: "msiexec", title: "Node.js Setup" }, ...page.open] };
+    const sights = [page, opened, { ...opened, calm: true }, { ...opened, calm: true }];
+    const { hands, answered } = bench(async (request) => (request.op === "observe" ? looked(4242, sights.shift() ?? page) : ok("Clicked mark 1 'Text editor'.", { window: 4242 })));
+    const task = randomUUID();
+    const observe = () => signed({ kind: "observe", task_id: task }).frame;
+    hands.receive(observe());
+    await answered(1);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: 1, point: null, double: false }, confirmed: false }).frame);
+    await answered(2);
+    hands.receive(observe());
+    hands.receive(observe());
+    hands.receive(observe());
+    const answers = await answered(5);
+    const told = ["The window in front is now msiexec \"Node.js Setup\"; before it was Chrome \"Download Node.js - Google Chrome\".", "A new msiexec window opened."];
+    expect(answers.map((sight) => (sight !== undefined && "observation" in sight ? sight.observation.changed : undefined))).toEqual([null, undefined, told, told, null]);
+  });
+
+  it("says plainly when nothing changed, when only the content changed, and which files and windows came and went", () => {
+    const before: Observation = { ...look, open: [{ app: "Chrome", title: "One" }, { app: "Notepad", title: "Notes" }], downloads: { started: 0, going: 0, finished: ["old.zip"] } };
+    expect(changesSince(before, before)).toEqual(["Nothing visible changed."]);
+    expect(changesSince(before, { ...before, focused: 2 })).toEqual(["The same window stayed in front, and what it shows changed."]);
+    expect(changesSince(before, { ...before, window: "Saved - Notepad" })).toEqual(['The window in front now reads "Saved - Notepad".']);
+    expect(changesSince(before, { ...before, open: [{ app: "Chrome", title: "One" }, { app: "Chrome", title: "Two" }], downloads: { started: 1, going: 0, finished: ["old.zip", "new.msi"] } })).toEqual([
+      "A new Chrome window opened.",
+      "A Notepad window closed.",
+      'New file in Downloads: "new.msi".',
+    ]);
+    expect(changesSince(before, { ...before, downloads: { started: 1, going: 1, finished: ["old.zip"] } })).toEqual(["A download started."]);
   });
 
   it("lists the downloads folder, and nothing when it is missing", async () => {

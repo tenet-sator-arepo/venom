@@ -11,6 +11,7 @@ import {
   type ObservationReport,
   type ObserveCommand,
   type RemoteCommand,
+  type OpenWindow,
   type RunStepCommand,
   type ScreenDownloads,
   type ScreenMove,
@@ -65,6 +66,62 @@ export async function downloadNames(folder: string): Promise<string[] | null> {
 
 export async function downloadsBusy(folder: string): Promise<boolean> {
   return ((await downloadNames(folder)) ?? []).some(partial);
+}
+
+const titleShown = 120;
+
+function shown(title: string): string {
+  const flat = title.replace(/\s+/g, " ").trim();
+  return flat.length > titleShown ? `${flat.slice(0, titleShown - 3)}...` : flat;
+}
+
+function windowNamed(app: string, title: string): string {
+  return title === "" && app === "" ? "the desktop" : `${app} "${shown(title)}"`.trim();
+}
+
+function counted(open: readonly OpenWindow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const window of open) {
+    counts.set(window.app, (counts.get(window.app) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function windowsWord(count: number): string {
+  return count === 1 ? "window" : "windows";
+}
+
+export function changesSince(before: Observation, after: Observation): string[] {
+  const lines: string[] = [];
+  if (after.app !== before.app) {
+    lines.push(`The window in front is now ${windowNamed(after.app, after.window)}; before it was ${windowNamed(before.app, before.window)}.`);
+  } else if (after.window !== before.window) {
+    lines.push(`The window in front now reads "${shown(after.window)}".`);
+  }
+  const was = counted(before.open);
+  const now = counted(after.open);
+  for (const [app, count] of now) {
+    const more = count - (was.get(app) ?? 0);
+    if (more > 0) {
+      lines.push(`${more === 1 ? "A new" : `${more} new`} ${app} ${windowsWord(more)} opened.`);
+    }
+  }
+  for (const [app, count] of was) {
+    const fewer = count - (now.get(app) ?? 0);
+    if (fewer > 0) {
+      lines.push(`${fewer === 1 ? "A" : fewer} ${app} ${windowsWord(fewer)} closed.`);
+    }
+  }
+  const files = (after.downloads?.finished ?? []).filter((name) => !(before.downloads?.finished ?? []).includes(name));
+  if ((after.downloads?.started ?? 0) > 0 && files.length === 0) {
+    lines.push("A download started.");
+  }
+  lines.push(...files.map((name) => `New file in Downloads: "${shown(name)}".`));
+  if (lines.length === 0) {
+    const same = after.focused === before.focused && JSON.stringify(after.marks) === JSON.stringify(before.marks);
+    lines.push(same ? "Nothing visible changed." : "The same window stayed in front, and what it shows changed.");
+  }
+  return lines.slice(0, screenLimits.changes).map((line) => line.slice(0, screenLimits.change));
 }
 
 interface Fetched {
@@ -312,6 +369,8 @@ export class Hands {
   readonly #looks = new Map<string, Seen>();
   readonly #spots = new Map<string, ReadSpot>();
   readonly #fetched = new Map<string, Fetched>();
+  readonly #lastLook = new Map<string, Observation>();
+  readonly #movedFrom = new Map<string, Observation>();
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
@@ -487,17 +546,28 @@ export class Hands {
     this.#forgetOldest(this.#looks);
     this.#spots.delete(task);
     this.#looked = task;
-    return { kind: "observed", observation: { ...seen.data, downloads: await this.#downloadsOf(task) } };
+    const looked: Observation = { ...seen.data, downloads: await this.#downloadsOf(task, seen.data.calm) };
+    const before = this.#movedFrom.get(task);
+    if (seen.data.calm) {
+      this.#movedFrom.delete(task);
+    }
+    const observation: Observation = before === undefined ? looked : { ...looked, changed: changesSince(before, looked) };
+    this.#lastLook.delete(task);
+    this.#lastLook.set(task, looked);
+    this.#forgetOldest(this.#lastLook);
+    return { kind: "observed", observation };
   }
 
-  async #downloadsOf(task: string): Promise<ScreenDownloads | null> {
+  async #downloadsOf(task: string, settled: boolean): Promise<ScreenDownloads | null> {
     const fetched = this.#fetched.get(task);
     const now = fetched === undefined ? null : await this.#options.downloads?.();
     if (fetched === undefined || now === null || now === undefined) {
       return null;
     }
     const seen = fetchedSince(now, fetched);
-    fetched.before = null;
+    if (settled) {
+      fetched.before = null;
+    }
     return seen;
   }
 
@@ -537,6 +607,11 @@ export class Hands {
   }
 
   async #move(worker: HandWorker, { task_id: task, move, confirmed }: MoveCommand, signal: AbortSignal): Promise<Sent> {
+    const last = this.#lastLook.get(task);
+    if (last !== undefined && !this.#movedFrom.has(task)) {
+      this.#movedFrom.set(task, last);
+      this.#forgetOldest(this.#movedFrom);
+    }
     if (move.name === "pause") {
       const downloading = this.#options.downloading;
       return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000, await this.#finishedOf(task)) : pause(move.seconds, signal);

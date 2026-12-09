@@ -209,6 +209,8 @@ def screen(seen: Observation) -> str:
     ]
     if not seen.calm:
         lines.insert(1, "The screen was still changing when VENOM looked, for example a page that is still loading.")
+    if seen.changed:
+        lines.insert(1, "What your last move changed, from VENOM's own check of the computer: " + " ".join(flat(line) for line in seen.changed))
     if seen.marks:
         lines.append("Marks (number, kind, name, notes, box as x,y,width,height):")
         lines.extend(mark(item, seen.focused) for item in seen.marks)

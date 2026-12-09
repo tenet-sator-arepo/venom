@@ -416,6 +416,12 @@ type Title1 = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
 type Focused = Annotated[int, Field(ge=1, le=60)]
 
 
+type ChangedItem = Annotated[str, Field(max_length=300, min_length=1)]
+
+
+type Changed = Annotated[list[ChangedItem], Field(max_length=8)]
+
+
 class ObserveCommand(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2148,6 +2154,7 @@ class Observation(BaseModel):
     calm: bool = True
     open: Annotated[list[OpenWindow], Field(max_length=15, validate_default=True)] = []
     downloads: ScreenDownloads | None = None
+    changed: Changed | None = None
 
 
 class ObservationReport(BaseModel):

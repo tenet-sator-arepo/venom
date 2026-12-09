@@ -16,6 +16,8 @@ export const screenLimits = {
   pauseSeconds: 10,
   downloadSeconds: 60,
   downloads: 10,
+  changes: 8,
+  change: 300,
   fileName: 260,
   intent: 200,
   seen: 1500,
@@ -104,6 +106,7 @@ export const Observation = z
     calm: z.boolean().default(true),
     open: z.array(OpenWindow).max(screenLimits.openWindows).default([]),
     downloads: ScreenDownloads.nullable().default(null),
+    changed: z.array(z.string().min(1).max(screenLimits.change)).max(screenLimits.changes).nullable().default(null),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
