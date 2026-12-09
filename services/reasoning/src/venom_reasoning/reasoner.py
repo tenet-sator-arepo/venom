@@ -289,7 +289,7 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
     for step in path:
         if isinstance(here, dict):
             passed.append(cast(dict[str, object], here))
-        if isinstance(here, dict) and step in here:
+        if isinstance(here, dict) and isinstance(cast(dict[str, object], here).get(cast(str, step)), (dict, list)):
             here = cast(dict[str, object], here)[cast(str, step)]
         elif isinstance(here, list) and isinstance(step, int) and step < len(cast(list[object], here)):
             here = cast(list[object], here)[step]

@@ -452,6 +452,18 @@ async def test_drops_fields_the_move_shape_does_not_have() -> None:
     assert [call.model for call in provider.calls] == ["primary"]
 
 
+async def test_drops_an_extra_field_from_a_key_move_even_though_key_is_also_the_move_name() -> None:
+    extra = '{"next": {"kind": "move", "intent": "Confirm the Git page is in front", "effects": [], "move": {"name": "key", "key": "escape", "mark": null}, "then": []}, "seen": "The Git for Windows page is open.", "on": 2, "steps": null, "title": null, "answer": null}'
+    provider = ScriptedProvider({"primary": [structured(extra, "primary")]})
+    events = await run(provider, request("Look", role="act", output=MOVE_OUTPUT, picture="QUJD"), ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    chosen = NextMove.model_validate_json(events[-1].text)
+    assert isinstance(chosen.next, MakeMove)
+    assert chosen.next.move.model_dump() == {"name": "key", "key": "escape"}
+    assert [call.model for call in provider.calls] == ["primary"]
+
+
 async def test_says_which_fields_broke_the_shape(caplog: pytest.LogCaptureFixture) -> None:
     provider = ScriptedProvider({"primary": [structured('{"seen": "Notepad.", "next": {"kind": "move", "intent": "Click it", "effects": [], "move": {"name": "click"}}}', "primary")]})
     ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
