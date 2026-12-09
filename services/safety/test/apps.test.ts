@@ -4,7 +4,7 @@ import { handsOff, handsOffWords } from "../src/index.ts";
 
 type Seen = Pick<Observation, "app" | "open">;
 
-const inCode: Seen = { app: "code", open: [{ number: 4, app: "code", title: "venom - Visual Studio Code" }, { number: 1, app: "chrome", title: "OpenRouter - Google Chrome" }, { number: 3, app: "claude", title: "Claude" }] };
+const inCode: Seen = { app: "code", open: [{ number: 4, app: "code", title: "venom - Visual Studio Code", tabs: [] }, { number: 1, app: "chrome", title: "OpenRouter - Google Chrome", tabs: [] }, { number: 3, app: "claude", title: "Claude", tabs: [] }] };
 const inChrome: Seen = { ...inCode, app: "chrome" };
 
 const click: ScreenMove = { name: "click", mark: 4, point: null, double: false };

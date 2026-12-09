@@ -12,6 +12,7 @@ export const screenLimits = {
   appName: 120,
   openWindows: 15,
   windowNumber: 999,
+  tabs: 20,
   typedText: 2000,
   scrollSteps: 10,
   pauseSeconds: 10,
@@ -85,8 +86,11 @@ export const OpenWindow = z
     number: z.int().min(1).max(screenLimits.windowNumber),
     app: z.string().max(screenLimits.appName),
     title: z.string().max(screenLimits.windowTitle),
+    tabs: z.array(z.string().min(1).max(screenLimits.markName)).max(screenLimits.tabs).default([]),
   })
   .register(contracts, { id: "OpenWindow" });
+
+export const nothingChanged = "Nothing visible changed.";
 
 export const ScreenDownloads = z
   .strictObject({

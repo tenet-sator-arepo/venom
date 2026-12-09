@@ -1,6 +1,6 @@
-import { Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
+import { nothingChanged, Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clickedKey, clicksAround, fetchedAgain, same, strongerEngine } from "../src/loop.ts";
+import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -118,5 +118,25 @@ describe("a stronger engine when the brain is not thinking well", () => {
     expect(same("  switch to TURBO and carry on ", "Switch to Turbo and carry on")).toBe(true);
     expect(same("Keep trying", null)).toBe(false);
     expect(same("Keep trying please", "Keep trying")).toBe(false);
+  });
+});
+
+describe("a move that changed nothing", () => {
+  it("is known again whatever order its parts come back in, and a pause is never held back", () => {
+    expect(sameMoveKey({ name: "click", mark: 3, point: null, double: false })).toBe(sameMoveKey(JSON.parse('{"double": false, "point": null, "mark": 3, "name": "click"}') as ScreenMove));
+    expect(sameMoveKey({ name: "key", key: "alt+left" })).not.toBe(sameMoveKey({ name: "key", key: "ctrl+tab" }));
+    expect(sameMoveKey({ name: "pause", seconds: 2 })).toBeNull();
+  });
+
+  it("is remembered while the screen stays the same, and forgotten once something changes", () => {
+    const still = new Set<string>();
+    const back = sameMoveKey({ name: "key", key: "alt+left" });
+    noteStill(back, [nothingChanged], still);
+    expect([...still]).toEqual([back]);
+    noteStill(null, null, still);
+    noteStill(null, [nothingChanged], still);
+    expect([...still]).toEqual([back]);
+    noteStill(sameMoveKey({ name: "key", key: "ctrl+t" }), ["A new Chrome window opened."], still);
+    expect(still.size).toBe(0);
   });
 });

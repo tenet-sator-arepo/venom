@@ -1,6 +1,7 @@
 import {
   engines,
   MoveRequest,
+  nothingChanged,
   pauseLimits,
   screenLimits,
   sureScreenMove,
@@ -82,6 +83,7 @@ import {
   startSeenWords,
   sureSeenWords,
   stepByStepWords,
+  stillWords,
   stillLockedWords,
   stopHereWords,
   timeUpWords,
@@ -165,6 +167,8 @@ interface Driving {
   woken: boolean;
   clicked: Clicked | null;
   readonly fetched: Set<string>;
+  made: string | null;
+  readonly still: Set<string>;
 }
 
 interface Clicked {
@@ -340,6 +344,21 @@ export function clickedKey(move: ScreenMove, observation: Observation): string |
   return name === "" ? null : `${observation.window}\n${name}`;
 }
 
+export function sameMoveKey(move: ScreenMove): string | null {
+  return move.name === "pause" ? null : JSON.stringify(move, (_, value: unknown) => (value !== null && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value));
+}
+
+export function noteStill(made: string | null, changed: readonly string[] | null, still: Set<string>): void {
+  if (changed === null) {
+    return;
+  }
+  if (!changed.includes(nothingChanged)) {
+    still.clear();
+  } else if (made !== null) {
+    still.add(made);
+  }
+}
+
 export function fetchedAgain(move: ScreenMove, observation: Observation, fetched: ReadonlySet<string>): string | null {
   const key = clickedKey(move, observation);
   return key !== null && fetched.has(key) ? fetchedAgainWords(observation.downloads?.finished ?? []) : null;
@@ -400,7 +419,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set() };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set() };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -576,6 +595,8 @@ export class GoalLoop {
     }
     const { observation } = looked;
     await this.#noteFetched(driving, turn, observation);
+    noteStill(driving.made, observation.changed, driving.still);
+    driving.made = null;
     const picture = thumbnailOf(observation.picture);
     const start = startable(turn.start, observation);
     turn.start = null;
@@ -703,7 +724,9 @@ export class GoalLoop {
     if (again !== null && files.length > 0) {
       return this.#fetchedDone(driving, turn, observation, picture, seen, choice, again, files);
     }
-    const circling = guarded === null ? (again ?? (await this.#circling(driving, choice.move, observation))) : null;
+    const made = sameMoveKey(choice.move);
+    const still = made !== null && driving.still.has(made) ? stillWords : null;
+    const circling = guarded === null ? (again ?? still ?? (await this.#circling(driving, choice.move, observation))) : null;
     const kept = guarded ?? circling;
     if (kept !== null) {
       return this.#heldBack(driving, turn, observation, picture, seen, choice, kept, circling !== null);
@@ -744,6 +767,7 @@ export class GoalLoop {
     const outcome: MoveOutcome = answer.kind === "report" ? finishedAs[answer.outcome] : "failed";
     const key = outcome === "done" ? clickedKey(choice.move, observation) : null;
     driving.clicked = key === null ? null : { key, move: proposed.move.id };
+    driving.made = outcome === "done" ? made : null;
     const detail = answer.kind === "report" || answer.kind === "lost" ? answer.detail : "The computer sent the wrong kind of answer.";
     const finished = await goals.finish(driving.accountId, proposed.move.id, outcome, detail, uuidv7());
     if (finished === null) {

@@ -228,6 +228,8 @@ export const rereadWords = "I already read this part and kept notes on it, so I 
 
 export const circleWords = "I clicked these same two places back and forth and it did not get me further, so I did not click again. I will try another way.";
 
+export const stillWords = "That same move changed nothing on the screen last time, so I did not make it again. I will try another way.";
+
 function filesNamed(files: readonly string[]): string {
   return files.map(quoted).join(", ");
 }

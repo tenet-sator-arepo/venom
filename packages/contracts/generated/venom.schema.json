@@ -4213,6 +4213,16 @@
         "title": {
           "type": "string",
           "maxLength": 300
+        },
+        "tabs": {
+          "default": [],
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
         }
       },
       "required": [

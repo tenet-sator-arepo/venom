@@ -1,4 +1,4 @@
-import { LaterList, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
@@ -917,6 +917,30 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     expect(held.move).toMatchObject({ number: 5, detail: "I clicked these same two places back and forth and it did not get me further, so I did not click again. I will try another way." });
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name === "click" && command.move.mark)).toEqual([1, 2, 1, 2]);
+  });
+
+  it("never makes the same move again after it changed nothing, and tells the brain why", async () => {
+    const changes = [null, ['The window in front now reads "Node.js — Run JavaScript Everywhere".'], [nothingChanged]];
+    let pressed = 0;
+    const chrome: Screen = {
+      look: () => Observation.parse({ picture: screenPicture, width: 1280, height: 800, window: "Node.js — Run JavaScript Everywhere - Google Chrome", app: "Chrome", marks: [], focused: null, changed: changes[Math.min(pressed, changes.length - 1)] }),
+      move: () => {
+        pressed += 1;
+        return { outcome: "done", detail: "Pressed alt+left in 'Node.js — Run JavaScript Everywhere - Google Chrome'." };
+      },
+    };
+    const back: NextMove = { seen: "The Node.js home page.", next: { kind: "move", intent: "Go back to the page before", effects: [], move: { name: "key", key: "alt+left" } } };
+    gateway.brain.mover = movesWith([back, back, back, finished]);
+    const { here, near } = await account(chrome);
+    const before = gateway.brain.moves.length;
+    await say(here, "go back to the git download page");
+
+    const held = (await near.until(moved("refused"))) as MoveEvent;
+    expect(held.move).toMatchObject({ number: 3, detail: "That same move changed nothing on the screen last time, so I did not make it again. I will try another way." });
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["key", "key"]);
+    expect(gateway.brain.moves.at(-1)?.moves.map((past) => past.outcome)).toEqual(["done", "done", "refused"]);
+    expect(gateway.brain.moves.length - before).toBe(4);
   });
 
   it("never clicks a download again once that click started it, and still lets the model wait when it wants to", async () => {

@@ -4,6 +4,7 @@ import {
   safetyLimits,
   screenLimits,
   ScreenSpot,
+  nothingChanged,
   type CommandFrame,
   type CommandReport,
   type DeviceAction,
@@ -119,7 +120,7 @@ export function changesSince(before: Observation, after: Observation): string[] 
   lines.push(...files.map((name) => `New file in Downloads: "${shown(name)}".`));
   if (lines.length === 0) {
     const same = after.focused === before.focused && JSON.stringify(after.marks) === JSON.stringify(before.marks);
-    lines.push(same ? "Nothing visible changed." : "The same window stayed in front, and what it shows changed.");
+    lines.push(same ? nothingChanged : "The same window stayed in front, and what it shows changed.");
   }
   return lines.slice(0, screenLimits.changes).map((line) => line.slice(0, screenLimits.change));
 }

@@ -887,8 +887,40 @@ function Get-Marks($Window, [double]$Scale, [int]$Width, [int]$Height) {
 $LastOpen = @()
 $OpenLimit = 15
 
+$TabLimit = 20
+$TabBudgetMs = 1200
+
+function Get-Tabs($Element, [System.Diagnostics.Stopwatch]$Clock) {
+    $found = New-Object System.Collections.ArrayList
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $level = @($Element)
+    for ($depth = 0; $depth -lt 8 -and $level.Length -gt 0 -and $found.Count -lt $TabLimit; $depth++) {
+        $next = New-Object System.Collections.ArrayList
+        foreach ($parent in $level) {
+            if ($Clock.ElapsedMilliseconds -gt $TabBudgetMs) { return $found.ToArray() }
+            try { $child = $walker.GetFirstChild($parent) } catch { $child = $null }
+            while ($null -ne $child) {
+                try {
+                    $type = $child.Current.ControlType.Id
+                    if ($type -eq $ControlType::TabItem.Id) {
+                        $name = ([string]$child.Current.Name -replace '\s+', ' ').Trim()
+                        if ($name.Length -gt 120) { $name = $name.Substring(0, 117) + '...' }
+                        if ($name.Length -gt 0 -and $found.Count -lt $TabLimit) { [void]$found.Add($name) }
+                    }
+                    elseif ($type -ne $ControlType::Document.Id) { [void]$next.Add($child) }
+                    $child = $walker.GetNextSibling($child)
+                }
+                catch { $child = $null }
+            }
+        }
+        $level = $next.ToArray()
+    }
+    return $found.ToArray()
+}
+
 function Get-OpenWindows($Tops, [long[]]$Own) {
     $found = New-Object System.Collections.ArrayList
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
     foreach ($window in $Tops) {
         if ($found.Count -ge $OpenLimit) { break }
         if ($Own -contains $window.Handle -or $ShellClasses -contains $window.Class -or $window.Process -eq 'searchhost') { continue }
@@ -897,7 +929,8 @@ function Get-OpenWindows($Tops, [long[]]$Own) {
         if ($title.Length -gt 300) { $title = $title.Substring(0, 297) + '...' }
         $app = [string]$window.Process
         if ($app.Length -gt 120) { $app = $app.Substring(0, 120) }
-        [void]$found.Add([pscustomobject]@{ Handle = $window.Handle; App = $app; Title = $title; Window = $window })
+        $tabs = @(Get-Tabs $window.Element $clock)
+        [void]$found.Add([pscustomobject]@{ Handle = $window.Handle; App = $app; Title = $title; Tabs = $tabs; Window = $window })
     }
     return $found.ToArray()
 }
@@ -913,9 +946,11 @@ function Invoke-BringForward([long]$Handle) {
         }
     }
     catch { }
+    $already = [Venom.Hands]::Foreground() -eq $entry.Handle
     $focused = [Venom.Hands]::Focus($entry.Handle)
     $filled = Expand-Window $entry.Window
     $data = @{ window = $entry.Handle; title = $entry.Title; app = $entry.App; reused = $true; focused = $focused; filled = $filled }
+    if ($already -and $focused) { return New-Result $true "'$($entry.Title)' was already in front, so this changed nothing. Use what it shows." $data }
     if (-not $focused) { return New-Result $false "Windows did not let me bring '$($entry.Title)' to the front." $data }
     return New-Result $true "Brought the open window '$($entry.Title)' to the front." $data
 }
@@ -982,7 +1017,7 @@ function Invoke-Observe($Request) {
     $observation = @{
         picture = $picture.Data; width = $picture.Width; height = $picture.Height
         window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm
-        open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title } })
+        open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title; tabs = [object[]]@($_.Tabs) } })
     }
     $handles = [object[]]@($opened | ForEach-Object { [long]$_.Handle })
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }

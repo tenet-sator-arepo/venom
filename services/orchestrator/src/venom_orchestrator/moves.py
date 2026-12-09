@@ -17,6 +17,7 @@ from venom_contracts.models import (
     MoveRequest,
     NextMove,
     Observation,
+    OpenWindow,
     PastMove,
     ReasoningDelta,
     ReasoningDone,
@@ -57,6 +58,8 @@ class MoveChooser:
     async def choose(self, asked: MoveRequest) -> MoveReply:
         started = perf_counter()
         context = {"request_id": str(asked.request_id)}
+        if asked.observation.changed:
+            log.info("the last move changed: %s", " ".join(asked.observation.changed), extra=context)
         models = self._catalogue.seeing_models(asked.engine)
         if not models:
             detail = blind(asked.engine, test_drive=self._catalogue.test_drive)
@@ -218,9 +221,14 @@ def screen(seen: Observation) -> str:
         lines.append("There are no marks in this window; point at the picture when you click.")
     if seen.open:
         lines.append("Windows already open on the computer, the one in front first (number, app, title); each window keeps its number for the whole job:")
-        lines.extend(f'{item.number}. {flat(item.app)} "{flat(item.title)}"' for item in seen.open)
+        lines.extend(opened(item) for item in seen.open)
     lines.extend(fetched(seen.downloads))
     return "\n".join(lines)
+
+
+def opened(window: OpenWindow) -> str:
+    line = f'{window.number}. {flat(window.app)} "{flat(window.title)}"'
+    return f"{line}, tabs: " + ", ".join(f'"{flat(tab)}"' for tab in window.tabs) if window.tabs else line
 
 
 def fetched(downloads: ScreenDownloads | None) -> list[str]:
