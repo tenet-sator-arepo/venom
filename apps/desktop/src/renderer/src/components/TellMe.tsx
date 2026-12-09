@@ -45,7 +45,7 @@ function Box({ value, placeholder, label, tall = false, busy, onChange, onSend }
   }
 
   return (
-    <div className={`flex gap-2 rounded-[22px] border border-green-400/30 bg-black/50 p-2 pl-4 shadow-[inset_0_1px_12px_rgba(0,0,0,0.6),0_0_30px_-18px_rgba(31,242,92,0.9)] transition-colors duration-200 ease-ui focus-within:border-green-400/60 ${tall ? "items-end" : "items-center"}`}>
+    <div className={`well flex gap-2 rounded-[24px] p-2 pl-4 transition-[border-color,box-shadow] duration-200 ease-ui focus-within:border-green-400/70 focus-within:shadow-glow ${tall ? "items-end" : "items-center"}`}>
       <textarea
         value={value}
         autoFocus
@@ -64,7 +64,7 @@ function Box({ value, placeholder, label, tall = false, busy, onChange, onSend }
 
 function Line({ line }: { readonly line: TaughtLine }) {
   if (line.speaker === "user") {
-    return <p className="ml-auto max-w-[85%] rounded-[18px] rounded-tr-md border border-line-strong bg-linear-to-br from-white/[0.07] to-white/[0.02] px-3.5 py-2.5 text-[14px] whitespace-pre-wrap break-words text-ink">{line.text}</p>;
+    return <p className="glass ml-auto max-w-[85%] rounded-[18px] rounded-tr-md px-3.5 py-2.5 text-[14.5px] whitespace-pre-wrap break-words text-ink">{line.text}</p>;
   }
   return (
     <div className="flex items-start gap-2.5">
@@ -81,7 +81,7 @@ function Path({ steps, faded }: { readonly steps: readonly TaughtStep[]; readonl
       {shown.map((step, index) => (
         <span key={`${index}-${step.said}`} className="flex items-center">
           {index > 0 && <span className="h-px w-3 bg-green-400/35 sm:w-4" />}
-          <span title={step.said} className="grid h-8 w-8 place-items-center rounded-full border border-green-400/40 bg-black/50 text-green-300/90 shadow-[0_0_14px_-4px_rgba(31,242,92,0.8)]">
+          <span title={step.said} className="tile-green grid h-8 w-8 place-items-center rounded-full">
             <Icon name={kindIcon[step.kind]} className="h-3.5 w-3.5" />
           </span>
         </span>

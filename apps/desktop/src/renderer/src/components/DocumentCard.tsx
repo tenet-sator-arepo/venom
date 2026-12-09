@@ -51,15 +51,16 @@ export function DocumentCard({ document, onOpenLink, onSave }: DocumentCardProps
   }
 
   return (
-    <section aria-label={`Document: ${document.title}`} className="mt-3 flex flex-col gap-3 rounded-control border border-line bg-surface-2 p-4">
-      <div className="flex min-w-0 items-center gap-2">
-        <Icon name="file" className="h-4 w-4 shrink-0 text-green-400" />
-        <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{document.title}</h3>
+    <section aria-label={`Document: ${document.title}`} className="glass mt-3 flex w-full max-w-[600px] flex-col gap-3 rounded-[18px] p-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="tile-green grid h-10 w-10 shrink-0 place-items-center rounded-[12px]">
+          <Icon name="file" className="h-5 w-5" />
+        </span>
+        <h3 className="min-w-0 flex-1 truncate text-[16px] font-bold text-ink">{document.title}</h3>
         <span className={mark.tag}>Document</span>
       </div>
-      <div className={`relative min-w-0 ${open || !longer ? "" : "max-h-48 overflow-hidden"}`}>
+      <div className={`well min-w-0 rounded-2xl px-4 py-3 ${open || !longer ? "" : "max-h-48 overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]"}`}>
         <Markdown source={shown} onOpenLink={onOpenLink} />
-        {!open && longer && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-surface-2 to-transparent" aria-hidden="true" />}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {longer && (
@@ -72,7 +73,7 @@ export function DocumentCard({ document, onOpenLink, onSave }: DocumentCardProps
           <Icon name={copied ? "check" : "copy"} />
           {copied ? "Copied" : "Copy"}
         </button>
-        <button type="button" onClick={() => void save()} disabled={saving} className={button.compact}>
+        <button type="button" onClick={() => void save()} disabled={saving} className={button.gateApprove}>
           <Icon name="down" />
           {saving ? "Saving…" : "Save as .md"}
         </button>

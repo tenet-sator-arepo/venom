@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
+import { mark } from "../ui.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
 const reach = 0.82;
@@ -6,23 +7,25 @@ const reach = 0.82;
 export type DecisionTone = "green" | "amber";
 
 const thumbTone: Record<DecisionTone, string> = {
-  green: "from-green-300 to-green-600 shadow-[0_0_0_1px_rgba(77,255,124,0.75),0_0_26px_-2px_rgba(31,242,92,0.95)]",
-  amber: "from-amber-200 to-amber-500 shadow-[0_0_0_1px_rgba(242,196,109,0.8),0_0_26px_-2px_rgba(242,196,109,0.9)]",
+  green: "glossy",
+  amber: "glossy-amber",
 };
 
 const fillTone: Record<DecisionTone, string> = {
-  green: "from-green-400/5 to-green-400/30",
-  amber: "from-amber-300/5 to-amber-300/30",
+  green: "from-green-400/5 to-green-400/35",
+  amber: "from-amber-300/5 to-amber-300/35",
 };
 
 const trackTone: Record<DecisionTone, string> = {
-  green: "border-green-400/30",
-  amber: "border-status-wait/40",
+  green: "shadow-[inset_0_2px_10px_rgba(0,0,0,0.55),0_0_0_1.5px_rgba(45,240,106,0.45)] light:shadow-[inset_0_2px_6px_rgba(20,60,35,0.15),0_0_0_1.5px_rgba(34,215,94,0.45)]",
+  amber: "shadow-[inset_0_2px_10px_rgba(0,0,0,0.55),0_0_0_1.5px_rgba(255,201,60,0.5)] light:shadow-[inset_0_2px_6px_rgba(90,60,0,0.15),0_0_0_1.5px_rgba(240,170,0,0.55)]",
 };
 
 const words: Record<DecisionTone, string> = {
-  green: "bg-[linear-gradient(90deg,rgba(255,255,255,0.35)_0%,#d9ffe3_45%,#4dff7c_50%,#d9ffe3_55%,rgba(255,255,255,0.35)_100%)]",
-  amber: "bg-[linear-gradient(90deg,rgba(255,255,255,0.35)_0%,#fff3d6_45%,#f2c46d_50%,#fff3d6_55%,rgba(255,255,255,0.35)_100%)]",
+  green:
+    "bg-[linear-gradient(90deg,rgba(255,255,255,0.45)_0%,#d9ffe3_45%,#4dff7c_50%,#d9ffe3_55%,rgba(255,255,255,0.45)_100%)] light:bg-[linear-gradient(90deg,#33473b_0%,#0b140f_45%,#13b94a_50%,#0b140f_55%,#33473b_100%)]",
+  amber:
+    "bg-[linear-gradient(90deg,rgba(255,255,255,0.45)_0%,#fff3d6_45%,#f2c46d_50%,#fff3d6_55%,rgba(255,255,255,0.45)_100%)] light:bg-[linear-gradient(90deg,#4a3a10_0%,#2a1c00_45%,#c98a00_50%,#2a1c00_55%,#4a3a10_100%)]",
 };
 
 export interface SlideProps {
@@ -100,7 +103,7 @@ export function SlideToConfirm({ label, busyLabel, icon, tone = "green", busy, d
   return (
     <div
       ref={track}
-      className={`relative isolate h-14 min-w-0 flex-1 overflow-hidden rounded-full border bg-black/60 shadow-[inset_0_1px_12px_rgba(0,0,0,0.6)] ${trackTone[tone]} ${disabled ? "opacity-45" : ""}`}
+      className={`relative isolate h-14 min-w-0 flex-1 overflow-hidden rounded-full bg-[#020604] light:bg-[#eef4f0] ${trackTone[tone]} ${disabled ? "opacity-45" : ""}`}
     >
       <span
         aria-hidden="true"
@@ -109,7 +112,7 @@ export function SlideToConfirm({ label, busyLabel, icon, tone = "green", busy, d
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 pl-12 text-[14px] font-semibold tracking-wide"
+        className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 pl-12 text-[15px] font-bold tracking-wide"
         style={{ opacity: Math.max(0, 1 - share * 1.6) }}
       >
         <span className={`animate-shimmer bg-[length:200%_100%] bg-clip-text text-transparent ${words[tone]}`}>{busy ? busyLabel : label}</span>
@@ -129,7 +132,7 @@ export function SlideToConfirm({ label, busyLabel, icon, tone = "green", busy, d
         onPointerUp={up}
         onPointerCancel={up}
         onKeyDown={key}
-        className={`absolute top-1 left-1 grid h-12 w-12 touch-none place-items-center rounded-full bg-linear-to-b text-on-accent ${thumbTone[tone]} ${held ? "" : "transition-transform duration-300 ease-ui"} ${nudge ? "animate-nudge" : ""} ${locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
+        className={`absolute top-1 left-1 grid h-12 w-12 touch-none place-items-center rounded-full ${thumbTone[tone]} ${held ? "" : "transition-transform duration-300 ease-ui"} ${nudge ? "animate-nudge" : ""} ${locked ? "cursor-default" : "cursor-grab active:cursor-grabbing"}`}
         style={{ transform: `translateX(${resting}px)` }}
       >
         {busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-black/25 border-t-black/80" /> : <Icon name={icon} className="h-5 w-5" />}
@@ -159,7 +162,7 @@ export function RefuseButton({
       onClick={onRefuse}
       aria-label={label}
       title={label}
-      className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-line-strong bg-white/[0.04] text-ink-muted transition-colors duration-200 ease-ui hover:border-red-400/50 hover:text-red-300 disabled:opacity-40"
+      className="glass grid h-14 w-14 shrink-0 place-items-center rounded-full text-ink transition-[color,transform] duration-200 ease-ui hover:text-red-400 active:scale-95 disabled:opacity-40"
     >
       <Icon name={icon} className="h-5 w-5" />
     </button>
@@ -204,20 +207,20 @@ const sweep: Record<DecisionTone, string> = {
 export function DecisionCard({ eyebrow, title, tone = "green", note = null, onSee, aside = null, details = null, dialog = false, children }: DecisionCardProps) {
   return (
     <section aria-label={eyebrow} className={`relative isolate w-full animate-rise overflow-hidden p-px ${dialog ? "max-w-[540px] rounded-t-[28px] shadow-[0_0_80px_-20px_rgba(242,196,109,0.55)] sm:rounded-[28px]" : "max-w-[560px] rounded-[24px] rounded-tl-md shadow-[0_0_50px_-22px_rgba(31,242,92,0.9)]"}`}>
-      <span aria-hidden="true" className="absolute inset-0 bg-white/[0.08]" />
+      <span aria-hidden="true" className="absolute inset-0 bg-[#ffffff14] light:bg-[#0b140f14]" />
       <span aria-hidden="true" className={`absolute top-1/2 left-1/2 aspect-square w-[160%] -translate-x-1/2 -translate-y-1/2 animate-sweep ${sweep[tone]}`} />
-      <div className={`relative flex flex-col gap-4 bg-[#050906]/[0.97] ${dialog ? "rounded-t-[27px] p-5 pb-[max(env(safe-area-inset-bottom),20px)] sm:rounded-[27px] sm:p-6" : "rounded-[23px] rounded-tl-[5px] p-4 sm:p-5"}`}>
-        <span aria-hidden="true" className="pointer-events-none absolute -top-16 -right-10 h-40 w-40 rounded-full bg-green-500/[0.12] blur-3xl" />
+      <div className={`relative flex flex-col gap-4 bg-[#060c08f7] light:bg-[#fbfefc] ${dialog ? "rounded-t-[27px] p-5 pb-[max(env(safe-area-inset-bottom),20px)] sm:rounded-[27px] sm:p-6" : "rounded-[23px] rounded-tl-[5px] p-4 sm:p-5"}`}>
+        <span aria-hidden="true" className={`pointer-events-none absolute -top-16 -right-10 h-40 w-40 rounded-full blur-3xl ${tone === "green" ? "bg-green-500/[0.14]" : "bg-amber-400/[0.12]"}`} />
         <div className="relative flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
-            <span className="hud flex items-center gap-2 text-[9.5px] text-status-wait">
+            <span className={`${tone === "green" ? mark.tag : mark.caution} self-start`}>
               <span className="relative flex h-2 w-2">
-                <span className="absolute inset-0 animate-ping rounded-full bg-status-wait/70" />
-                <span className="relative h-2 w-2 rounded-full bg-status-wait" />
+                <span className={`absolute inset-0 animate-ping rounded-full ${tone === "green" ? "bg-green-400/70" : "bg-status-wait/70"}`} />
+                <span className={`relative h-2 w-2 rounded-full ${tone === "green" ? "bg-green-400" : "bg-status-wait"}`} />
               </span>
               {eyebrow}
             </span>
-            <h3 className={`leading-snug font-semibold break-words text-ink ${dialog ? "text-[19px]" : "line-clamp-3 text-[17px]"}`}>{title}</h3>
+            <h3 className={`leading-snug font-bold break-words text-ink ${dialog ? "text-[20px]" : "line-clamp-3 text-[18px]"}`}>{title}</h3>
           </div>
           {onSee !== null && <EyeButton label="See everything" onSee={onSee} />}
           {aside}

@@ -3,6 +3,7 @@ import type { ScreenKey } from "@venom/contracts";
 import { followView, glide, pad, pictureBox, remoteKeys, spotIn, typedDiff, typedMark, type RemoteAction, type RemoteControl, type RemoteSpot } from "../remote.ts";
 import type { Pointing } from "../../../shared/bridge.ts";
 import { onPointer } from "../rtc-peer.ts";
+import { mark as marks } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
 
 type RingKind = "click" | "right";
@@ -44,10 +45,8 @@ export function RemoteSwitch({ remote }: { readonly remote: RemoteControl }) {
       onClick={remote.toggle}
       aria-pressed={remote.on}
       title={remote.on ? "Hand the computer back" : "Take control"}
-      className={`flex h-9 shrink-0 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold transition-[background-color,box-shadow,color] duration-200 ease-ui ${
-        remote.on
-          ? "bg-linear-to-b from-green-400 to-green-600 text-on-accent shadow-[0_0_0_1px_rgba(77,255,124,0.7),0_0_22px_-2px_rgba(31,242,92,0.85)]"
-          : "glass-strong text-ink hover:border-green-400/50 hover:text-green-300"
+      className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[14px] font-bold transition-[filter,color] duration-200 ease-ui ${
+        remote.on ? "glossy hover:brightness-110" : "glass-strong text-ink hover:text-green-300"
       }`}
     >
       <Icon name="tap" className="h-4 w-4" />
@@ -273,38 +272,26 @@ export function TouchPad({
       video={video}
       zoom={zoom}
       onAction={onAction}
-      className={`glass-strong relative isolate overflow-hidden ${className} rounded-overlay border border-green-400/20 bg-[radial-gradient(ellipse_at_50%_115%,rgba(31,242,92,0.13),transparent_62%)]`}
+      className={`glass relative isolate overflow-hidden rounded-panel ${className}`}
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(rgba(77,255,124,0.22)_1px,transparent_1.2px)] [background-size:18px_18px] [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_80%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_110%,rgba(34,229,95,0.16),transparent_62%)] light:bg-[radial-gradient(ellipse_at_50%_110%,rgba(34,229,95,0.12),transparent_62%)]"
       />
-      <span aria-hidden="true" className="pointer-events-none absolute inset-3 rounded-[18px] border border-dashed border-green-400/15" />
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-6">
-        <span className="hud text-[10px] tracking-[0.28em] text-green-300/70">Touchpad</span>
-        <div className="flex items-start justify-center gap-5 text-center">
-          <span className="flex w-16 flex-col items-center gap-1.5">
-            <span className="grid h-9 w-9 place-items-center rounded-full border border-green-400/25 bg-green-400/[0.06]">
-              <Icon name="tap" className="h-4 w-4 text-green-300" />
-            </span>
-            <span className="text-[10.5px] leading-tight text-ink-muted">Slide to move</span>
-          </span>
-          <span className="flex w-16 flex-col items-center gap-1.5">
-            <span className="grid h-9 w-9 place-items-center rounded-full border border-green-400/25 bg-green-400/[0.06]">
-              <span className="h-2.5 w-2.5 rounded-full bg-green-300 shadow-[0_0_10px_2px_rgba(31,242,92,0.8)]" />
-            </span>
-            <span className="text-[10.5px] leading-tight text-ink-muted">Tap to click</span>
-          </span>
-          <span className="flex w-16 flex-col items-center gap-1.5">
-            <span className="grid h-9 w-9 place-items-center gap-0.5 rounded-full border border-status-wait/30 bg-status-wait/[0.06]">
-              <span className="flex gap-1">
-                <span className="h-2 w-2 rounded-full bg-status-wait/90" />
-                <span className="h-2 w-2 rounded-full bg-status-wait/90" />
-              </span>
-            </span>
-            <span className="text-[10.5px] leading-tight text-ink-muted">Two fingers: right click, scroll</span>
-          </span>
-        </div>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-30 [background-image:radial-gradient(rgba(77,255,124,0.25)_1px,transparent_1.2px)] [background-size:20px_20px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_78%)]"
+      />
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+        <span className="tile-green mb-1.5 grid h-14 w-14 place-items-center rounded-[16px]">
+          <Icon name="tap" className="h-7 w-7" />
+        </span>
+        <span className="text-[19px] font-bold text-ink">Touchpad</span>
+        <span className="flex flex-col gap-1 text-[14px] leading-snug text-ink-muted">
+          <span>Slide to move</span>
+          <span>Tap to click</span>
+          <span>Two fingers: right click, scroll</span>
+        </span>
       </div>
     </RemoteSurface>
   );
@@ -391,10 +378,12 @@ export function PausedNote({ remote }: { readonly remote: RemoteControl }) {
     return null;
   }
   return (
-    <div className="glass-strong flex items-center gap-2 rounded-xl border border-status-wait/35 bg-status-wait/[0.07] py-1.5 pr-1.5 pl-3">
-      <Icon name="pause" className="h-3.5 w-3.5 shrink-0 text-status-wait" />
-      <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">VENOM paused for you</span>
-      <button type="button" onClick={remote.resume} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-green-400/15 px-2.5 py-1.5 text-[12px] font-semibold text-green-300 transition-colors duration-200 ease-ui hover:bg-green-400/25">
+    <div className="flex items-center gap-2" role="status">
+      <span className={`${marks.caution} min-w-0 py-1.5`}>
+        <Icon name="pause" className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">VENOM paused for you</span>
+      </span>
+      <button type="button" onClick={remote.resume} className="glossy ml-auto flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold transition-[filter] duration-200 ease-ui hover:brightness-110">
         <Icon name="play" className="h-3 w-3" />
         Carry on
       </button>
@@ -455,7 +444,7 @@ export function LiveTyping({
   }
 
   return (
-    <label className="flex min-w-0 items-center gap-2 rounded-xl border border-green-400/35 bg-black/60 py-1 pr-1 pl-3 shadow-[0_0_18px_-6px_rgba(31,242,92,0.6)]">
+    <label className="well flex min-w-0 items-center gap-2 rounded-2xl py-1 pr-1 pl-3.5 focus-within:border-green-400/70 focus-within:shadow-glow">
       <Icon name="keyboard" className="h-4 w-4 shrink-0 text-green-300" />
       <Echo said={said} />
       <input
@@ -489,7 +478,7 @@ function hold(event: ReactPointerEvent<HTMLButtonElement>) {
 }
 
 const keyLook =
-  "grid h-10 min-w-0 place-items-center rounded-xl border border-line bg-white/[0.04] px-1 text-[12px] font-semibold text-ink transition-colors duration-200 ease-ui hover:border-green-400/50 hover:text-green-300 active:bg-green-400/20";
+  "glass grid h-11 min-w-0 place-items-center rounded-2xl px-1 text-[12.5px] font-semibold sm:text-[13px] text-ink transition-[color,transform] duration-200 ease-ui hover:text-green-300 active:scale-95";
 
 function Toggle({ on, label, icon, onClick }: { readonly on: boolean; readonly label: string; readonly icon: "keyboard" | "search"; readonly onClick: () => void }) {
   return (
@@ -500,7 +489,7 @@ function Toggle({ on, label, icon, onClick }: { readonly on: boolean; readonly l
       aria-pressed={on}
       aria-label={label}
       title={label}
-      className={`grid h-10 min-w-0 place-items-center rounded-xl border transition-colors duration-200 ease-ui ${on ? "border-green-400/60 bg-green-400/15 text-green-300 shadow-[0_0_14px_-4px_rgba(31,242,92,0.8)]" : "border-line bg-white/[0.04] text-ink hover:text-green-300"}`}
+      className={`grid h-11 min-w-0 place-items-center rounded-2xl transition-[color,transform] duration-200 ease-ui active:scale-95 ${on ? "pill-on" : "glass text-ink hover:text-green-300"}`}
     >
       <Icon name={icon} className="h-[18px] w-[18px]" />
     </button>
@@ -540,7 +529,7 @@ export function KeyPad({
           type="button"
           onClick={onLeave}
           aria-label="Leave full screen"
-          className="col-span-2 flex h-10 items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-white/[0.06] text-[12.5px] font-semibold text-ink transition-colors duration-200 ease-ui hover:text-green-300"
+          className="glass col-span-2 flex h-11 items-center justify-center gap-1.5 rounded-2xl text-[13px] font-semibold text-ink transition-colors duration-200 ease-ui hover:text-green-300"
         >
           <Icon name="shrink" className="h-4 w-4" />
           Leave
@@ -550,10 +539,10 @@ export function KeyPad({
         type="button"
         onClick={remote.toggle}
         aria-label="Done, hand the computer back"
-        className={`flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-linear-to-b from-green-400 to-green-600 px-3 text-[13px] font-bold text-on-accent shadow-[0_0_0_1px_rgba(77,255,124,0.7),0_0_20px_-4px_rgba(31,242,92,0.9)] transition-[filter] duration-200 ease-ui hover:brightness-110 ${rail ? "col-span-2" : ""}`}
+        className={`glossy flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl px-3 text-[14px] sm:px-4 font-bold transition-[filter] duration-200 ease-ui hover:brightness-110 ${rail ? "col-span-2" : ""}`}
       >
         <Icon name="check" className="h-4 w-4" />
-        Done
+        Hand it back
       </button>
     </div>
   );

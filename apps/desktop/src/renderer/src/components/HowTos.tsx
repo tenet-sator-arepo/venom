@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { findHowTos, savedFrom } from "../howtos-state.ts";
 import { sinceWords } from "../move-words.ts";
 import type { HowTosState } from "../use-howtos.ts";
-import { button } from "../ui.ts";
+import { button, mark } from "../ui.ts";
 import { kindIcon, looksOf } from "./howto-looks.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { TellMe } from "./TellMe.tsx";
@@ -45,12 +45,18 @@ function StepSwitch({ on, onToggle }: { readonly on: boolean; readonly onToggle:
       aria-checked={on}
       onClick={onToggle}
       title={on ? "Step by step: VENOM asks before each step" : "Go step by step: VENOM asks before each step"}
-      className={`flex h-10 shrink-0 items-center gap-2 rounded-full border px-2.5 transition-colors duration-200 ease-ui ${on ? "border-green-400/55 bg-green-400/[0.1] text-green-300" : "border-line bg-black/35 text-ink-faint hover:text-ink"}`}
+      className={`flex h-11 shrink-0 items-center gap-2 rounded-full px-2.5 transition-colors duration-200 ease-ui ${on ? "pill-on" : "glass text-ink-muted hover:text-ink"}`}
     >
-      <span className={`relative h-4 w-7 rounded-full transition-colors duration-200 ${on ? "bg-green-400/70 shadow-[0_0_10px_-1px_rgba(31,242,92,0.8)]" : "bg-white/12"}`}>
-        <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-ink transition-[left] duration-200 ease-ui ${on ? "left-3.5" : "left-0.5"}`} />
+      <span
+        className={`relative h-5 w-9 rounded-full transition-[background] duration-300 ${
+          on
+            ? "bg-linear-to-b from-[#5dff95] to-[#13b94a] shadow-[inset_0_1px_1px_rgba(255,255,255,0.5)]"
+            : "bg-white/[0.1] shadow-[inset_0_2px_3px_rgba(0,0,0,0.45)] light:bg-[#0b140f]/[0.12] light:shadow-[inset_0_2px_3px_rgba(20,60,35,0.18)]"
+        }`}
+      >
+        <span className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-linear-to-b from-[#ffffff] to-[#dfe8e2] shadow-[0_1px_3px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-ui ${on ? "translate-x-4" : ""}`} />
       </span>
-      <span className="hud text-[9px]">Steps</span>
+      <span className="hud text-[9.5px]">Steps</span>
     </button>
   );
 }
@@ -71,7 +77,7 @@ function Path({ steps }: { readonly steps: readonly HowToStep[] }) {
       {shown.map((step, index) => (
         <span key={step.number} className="flex items-center">
           {index > 0 && <span className={`h-px w-3.5 ${shown[index - 1]?.note !== null || step.note !== null ? "bg-status-wait/50" : "bg-green-400/35"}`} />}
-          <span title={step.said} className={`grid h-7 w-7 place-items-center rounded-full border ${step.note !== null ? "border-status-wait/60 bg-status-wait/10 text-status-wait shadow-[0_0_12px_-2px_rgba(242,196,109,0.7)]" : "border-green-400/35 bg-black/50 text-green-300/90"}`}>
+          <span title={step.said} className={`grid h-7 w-7 place-items-center rounded-full border ${step.note !== null ? "border-status-wait/60 bg-status-wait/10 text-status-wait shadow-[0_0_12px_-2px_rgba(242,196,109,0.7)]" : "tile-green border-transparent"}`}>
             <Icon name={kindIcon[step.kind]} className="h-3 w-3" />
           </span>
         </span>
@@ -167,7 +173,7 @@ function NoteBox({ initial, onSave, onCancel }: { readonly initial: string; read
         rows={2}
         maxLength={300}
         placeholder="When you reach this step, do this instead…"
-        className="w-full resize-none rounded-[12px] border border-status-wait/45 bg-black/50 px-3 py-2 text-[12.5px] text-ink outline-none placeholder:text-ink-faint focus:border-status-wait/80"
+        className="well w-full resize-none rounded-[14px] px-3 py-2 text-[13.5px] text-ink outline-none placeholder:text-ink-muted focus:border-status-wait/80"
       />
       <div className="flex items-center gap-1.5">
         <button type="button" disabled={busy} onClick={() => void save(cleaned === "" ? null : cleaned)} className={button.gateApprove}>
@@ -210,8 +216,8 @@ function Sheet({ howto, state, run, onClose }: { readonly howto: HowTo; readonly
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-[2px]" onClick={onClose}>
-      <aside onClick={(event) => event.stopPropagation()} aria-label={howto.name} className="glass-strong m-3 flex w-full max-w-[460px] animate-rise flex-col gap-5 overflow-y-auto rounded-[24px] p-6">
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/50 backdrop-blur-[3px] light:bg-[#0b140f]/20" onClick={onClose}>
+      <aside onClick={(event) => event.stopPropagation()} aria-label={howto.name} className="m-3 flex border border-green-400/25 bg-[#050a07f5] shadow-[0_24px_60px_-20px_#000,0_0_40px_-12px_rgba(34,229,95,0.45)] light:border-[#0b140f]/10 light:bg-[#fbfefc] w-full max-w-[460px] animate-rise flex-col gap-5 overflow-y-auto rounded-[24px] p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-[14px] border border-white/10 bg-linear-to-br ${hue} text-ink`}>
@@ -234,7 +240,7 @@ function Sheet({ howto, state, run, onClose }: { readonly howto: HowTo; readonly
                       setNaming(false);
                     }
                   }}
-                  className="rounded-[8px] border border-green-400/50 bg-black/50 px-2 py-0.5 text-[17px] font-semibold text-ink outline-none"
+                  className="well rounded-[10px] px-2 py-0.5 text-[17px] font-semibold text-ink outline-none focus:border-green-400/70"
                 />
               ) : (
                 <button type="button" onClick={() => setNaming(true)} title="Rename" className="truncate text-left text-[18px] font-semibold text-ink hover:text-green-300">
@@ -252,7 +258,7 @@ function Sheet({ howto, state, run, onClose }: { readonly howto: HowTo; readonly
           {howto.steps.map((step, index) => (
             <li key={step.number} className="relative flex gap-3 pb-4 last:pb-0">
               {index < howto.steps.length - 1 && <span className="absolute top-9 bottom-0 left-[17px] w-px bg-linear-to-b from-green-400/45 to-green-400/5" />}
-              <span className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full border ${step.note !== null ? "border-status-wait/60 bg-status-wait/10 text-status-wait" : "border-green-400/40 bg-black/60 text-green-300"}`}>
+              <span className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-full border ${step.note !== null ? "border-status-wait/60 bg-status-wait/10 text-status-wait" : "tile-green border-transparent"}`}>
                 <Icon name={kindIcon[step.kind]} className="h-3.5 w-3.5" />
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1.5">
@@ -289,8 +295,8 @@ function Sheet({ howto, state, run, onClose }: { readonly howto: HowTo; readonly
               <button type="button" onClick={() => setForgetting(false)} className={button.gateCancel}>
                 Keep it
               </button>
-              <button type="button" onClick={() => void forget()} className={button.gateApprove}>
-                <Icon name="trash" className="h-3.5 w-3.5 text-status-wait" />
+              <button type="button" onClick={() => void forget()} className="glossy-red inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-bold transition-[filter] duration-200 ease-ui hover:brightness-110">
+                <Icon name="trash" className="h-4 w-4" />
                 Forget
               </button>
             </>
@@ -315,8 +321,8 @@ function Sheet({ howto, state, run, onClose }: { readonly howto: HowTo; readonly
 
 function Jobs({ jobs, state, now, onClose }: { readonly jobs: readonly Task[]; readonly state: HowTosState; readonly now: number; readonly onClose: () => void }) {
   return createPortal(
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40 backdrop-blur-[2px]" onClick={onClose}>
-      <aside onClick={(event) => event.stopPropagation()} aria-label="Save a job" className="glass-strong m-3 flex w-full max-w-[460px] animate-rise flex-col gap-4 overflow-y-auto rounded-[24px] p-6">
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/50 backdrop-blur-[3px] light:bg-[#0b140f]/20" onClick={onClose}>
+      <aside onClick={(event) => event.stopPropagation()} aria-label="Save a job" className="m-3 flex border border-green-400/25 bg-[#050a07f5] shadow-[0_24px_60px_-20px_#000,0_0_40px_-12px_rgba(34,229,95,0.45)] light:border-[#0b140f]/10 light:bg-[#fbfefc] w-full max-w-[460px] animate-rise flex-col gap-4 overflow-y-auto rounded-[24px] p-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex flex-col">
             <span className="hud text-[9px] text-green-300/80">Save a job</span>
@@ -335,8 +341,8 @@ function Jobs({ jobs, state, now, onClose }: { readonly jobs: readonly Task[]; r
               const saved = savedFrom(state.howtos, job.id);
               const saving = state.saving.has(job.id);
               return (
-                <li key={job.id} className="flex items-center gap-3 rounded-[14px] border border-line bg-black/35 p-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] border border-green-400/25 bg-green-400/[0.07] text-green-300">
+                <li key={job.id} className="glass flex items-center gap-3 rounded-[16px] p-3">
+                  <span className="tile-green grid h-10 w-10 shrink-0 place-items-center rounded-[12px]">
                     <Icon name="list" className="h-4 w-4" />
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col">
@@ -421,16 +427,16 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
             title={way.ready ? way.hint : `${way.hint}. Coming in the next updates.`}
             disabled={!way.ready}
             onClick={() => setTeaching(way.way)}
-            className={`group relative flex flex-col items-center gap-2.5 overflow-hidden rounded-[18px] border px-3 py-5 transition-[border-color,transform] duration-300 ease-ui ${
-              way.ready ? "glass-glow border-green-400/45 hover:-translate-y-0.5" : "glass cursor-default"
+            className={`group relative flex flex-col items-center gap-2.5 overflow-hidden rounded-[20px] px-3 py-5 transition-[transform] duration-300 ease-ui ${
+              way.ready ? "glass-glow hover:-translate-y-0.5" : "glass cursor-default opacity-70"
             }`}
           >
             {way.ready && <span className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(31,242,92,0.22),transparent_65%)]" />}
-            {!way.ready && <span className="hud absolute top-2.5 right-2.5 rounded-full border border-line px-1.5 py-0.5 text-[7.5px] text-ink-faint">soon</span>}
-            <span className={`relative grid h-12 w-12 place-items-center rounded-full border ${way.ready ? "ring-live border-green-400/60 bg-green-400/15 text-green-300 shadow-mark" : "border-line-strong bg-black/50 text-ink-faint"}`}>
-              <Icon name={way.icon} className="h-5 w-5" />
+            {!way.ready && <span className={`${mark.caution} absolute top-2.5 right-2.5 px-2 py-0.5 text-[9px]`}>Soon</span>}
+            <span className={`relative grid h-[52px] w-[52px] place-items-center rounded-[16px] ${way.ready ? "tile-green" : "glass text-ink-muted"}`}>
+              <Icon name={way.icon} className="h-6 w-6" />
             </span>
-            <span className={`relative text-[13.5px] font-semibold ${way.ready ? "text-ink" : "text-ink-muted"}`}>{way.title}</span>
+            <span className={`relative text-[15px] font-bold ${way.ready ? "text-ink" : "text-ink-muted"}`}>{way.title}</span>
           </button>
         ))}
       </section>
@@ -438,10 +444,10 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
       {state.howtos.length > 0 && (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a how-to" className="h-10 w-full rounded-[12px] border border-line bg-black/35 pr-3 pl-9 text-sm text-ink outline-none placeholder:text-ink-faint focus:border-green-400/60" />
+            <Icon name="search" className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-ink" />
+            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a how-to" className="well h-11 w-full rounded-full pr-4 pl-11 text-[14.5px] text-ink outline-none placeholder:text-ink-muted focus:border-green-400/70 focus:shadow-glow" />
           </div>
-          <span className="hud shrink-0 rounded-full border border-line bg-black/35 px-3 py-2 text-[9px] text-ink-faint">{state.howtos.length} learned</span>
+          <span className={`${mark.tag} py-1.5`}>{state.howtos.length} learned</span>
         </div>
       )}
       {state.loaded && state.howtos.length === 0 && (

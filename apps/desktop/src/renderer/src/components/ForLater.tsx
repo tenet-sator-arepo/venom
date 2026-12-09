@@ -26,8 +26,8 @@ function RemoveGate({ item, onCancel, onConfirm }: { readonly item: LaterItem; r
         <button ref={cancel} type="button" onClick={onCancel} className={button.gateCancel}>
           Cancel
         </button>
-        <button type="button" onClick={onConfirm} className={button.gateApprove}>
-          <Icon name="warning" className="h-3.5 w-3.5 text-status-wait" />
+        <button type="button" onClick={onConfirm} className="glossy-red inline-flex h-10 items-center justify-center gap-2 rounded-full px-4 text-[14px] font-bold transition-[filter] duration-200 ease-ui hover:brightness-110">
+          <Icon name="trash" className="h-4 w-4" />
           <span>Remove</span>
         </button>
       </div>
@@ -73,22 +73,27 @@ function LaterRow({ item, state, onOpenLink }: { readonly item: LaterItem; reado
 
   return (
     <li className={`flex flex-col gap-3 p-4 ${unseen ? surface.cardActive : surface.card}`}>
-      <div className="flex min-w-0 items-start gap-2">
-        <span className={`${mark.dot} mt-2 ${unseen ? "bg-status-ok" : "bg-transparent"}`} aria-hidden="true" />
+      <div className="flex min-w-0 items-center gap-3">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-[12px] ${unseen ? "tile-green" : "glass text-ink-muted"}`} aria-hidden="true">
+          <Icon name={item.task_id !== null ? "list" : "hourglass"} className="h-5 w-5" />
+        </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="break-words font-medium text-ink">{item.title}</span>
-          <span className={`${text.detail} text-ink-faint`}>
-            {unseen ? "New" : "Seen"} · kept {keptFormat.format(new Date(item.created_at))}
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="break-words text-[16px] font-bold text-ink">{item.title}</span>
+            {unseen && <span className={mark.tag}>New</span>}
+          </span>
+          <span className="text-[12.5px] text-ink-muted">
+            {unseen ? "Kept" : "Seen · kept"} {keptFormat.format(new Date(item.created_at))}
             {item.task_id !== null && " · from a job"}
           </span>
         </div>
       </div>
       {open ? (
-        <div className="min-w-0">
+        <div className="well min-w-0 rounded-2xl px-4 py-3">
           <Markdown source={item.body} onOpenLink={onOpenLink} />
         </div>
       ) : (
-        <p className={`line-clamp-2 break-words ${text.support}`}>{laterPreview(item.body)}</p>
+        <p className="line-clamp-2 break-words text-[14.5px] leading-normal text-ink">{laterPreview(item.body)}</p>
       )}
       {removing ? (
         <RemoveGate item={item} onCancel={() => setRemoving(false)} onConfirm={() => void remove()} />

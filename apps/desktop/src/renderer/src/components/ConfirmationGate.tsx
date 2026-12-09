@@ -79,7 +79,7 @@ export function ConfirmationGate({ queue, closed, deviceId, sending, onAnswer, o
           onAnswer(request, "decline");
         }
       }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-[6px] sm:items-center sm:p-6"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 backdrop-blur-[6px] sm:items-center sm:p-6 light:bg-[#0b140f]/25"
     >
       <DecisionCard
         dialog
