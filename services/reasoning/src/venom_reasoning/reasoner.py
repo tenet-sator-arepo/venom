@@ -87,7 +87,7 @@ class Reasoner:
         last = ReasoningError("internal", "The model could not answer.")
 
         tries = SHAPE_TRIES if shape is not None else 1
-        for model in self._awake(models):
+        for model in self._awake(models, request.role):
             call = ModelCall(
                 model=model,
                 system=instructions(prompt.text, request.memories, request.remembered, request.connectors),
@@ -108,6 +108,7 @@ class Reasoner:
                             case Completion():
                                 yield done(event, shape)
                     self._strikes.pop(model, None)
+                    self._strikes.pop(shaped(request.role, model), None)
                     return
                 except ReasoningError as error:
                     last = error
@@ -115,7 +116,7 @@ class Reasoner:
                     log.exception("reasoning failed unexpectedly", extra={"request_id": str(request.request_id), "model": model})
                     last = ReasoningError("internal", "Something unexpected went wrong while thinking.")
                 if last.retryable:
-                    self._strike(model)
+                    self._strike(shaped(request.role, model) if last.reason == "invalid_output" else model)
                 again = last.reason == "invalid_output" and attempt < tries and not emitted
                 log.warning(
                     "%s failed: %s (%s)%s",
@@ -133,19 +134,19 @@ class Reasoner:
 
         yield failed(last)
 
-    def _awake(self, models: Sequence[str]) -> Sequence[str]:
+    def _awake(self, models: Sequence[str], role: str) -> Sequence[str]:
         now = self._clock()
-        awake = [model for model in models if self._resting.get(model, now) <= now]
+        awake = [model for model in models if max(self._resting.get(model, now), self._resting.get(shaped(role, model), now)) <= now]
         return awake or models
 
-    def _strike(self, model: str) -> None:
-        strikes = self._strikes.get(model, 0) + 1
+    def _strike(self, key: str) -> None:
+        strikes = self._strikes.get(key, 0) + 1
         if strikes < STRIKES:
-            self._strikes[model] = strikes
+            self._strikes[key] = strikes
             return
-        self._strikes.pop(model, None)
-        self._resting[model] = self._clock() + REST_SECONDS
-        log.warning("%s failed %d times in a row, so VENOM skips it for %d minutes", model, STRIKES, int(REST_SECONDS // 60))
+        self._strikes.pop(key, None)
+        self._resting[key] = self._clock() + REST_SECONDS
+        log.warning("%s failed %d times in a row, so VENOM skips it for %d minutes", key, STRIKES, int(REST_SECONDS // 60))
 
     async def _attempt(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
         stream = self._provider.stream(call)
@@ -175,6 +176,10 @@ def structured_shape(output: ReasoningOutput) -> type[BaseModel] | None:
             return STRUCTURED[contract]
         case _:
             return None
+
+
+def shaped(role: str, model: str) -> str:
+    return f"{model} for {role} answers"
 
 
 def read_intent(text: str) -> Intent | None:
@@ -243,6 +248,11 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
         value: object = json.loads(text)
     except ValueError:
         raise first from None
+    if shape is NextMove and settled(value):
+        try:
+            return shape.model_validate_json(json.dumps(value))
+        except ValidationError as error:
+            first = error
     for _ in range(FILL_ROUNDS):
         faults = [(found["type"], found["loc"]) for found in first.errors()]
         if not faults or not all(repaired(value, kind, place) for kind, place in faults):
@@ -254,10 +264,31 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
     raise first
 
 
+def settled(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    answer = cast(dict[str, object], value)
+    chosen = answer.get("next")
+    if not isinstance(chosen, dict) or cast(dict[str, object], chosen).get("kind") != "done":
+        return False
+    finish = cast(dict[str, object], chosen)
+    filled = False
+    if not str(finish.get("answer") or "").strip():
+        finish["answer"] = "Done."
+        filled = True
+    if not str(answer.get("seen") or "").strip():
+        answer["seen"] = "The job is finished."
+        filled = True
+    return filled
+
+
 def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
     *path, last = place
     here = value
+    passed: list[dict[str, object]] = []
     for step in path:
+        if isinstance(here, dict):
+            passed.append(cast(dict[str, object], here))
         if isinstance(here, dict) and step in here:
             here = cast(dict[str, object], here)[cast(str, step)]
         elif isinstance(here, list) and isinstance(step, int) and step < len(cast(list[object], here)):
@@ -269,9 +300,11 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
     if kind == "missing" and name not in fields:
         fields[name] = None
         return True
-    if kind == "extra_forbidden" and name in fields:
-        del fields[name]
-        return True
+    if kind == "extra_forbidden":
+        holder = next((node for node in (fields, *reversed(passed)) if name in node), None)
+        if holder is not None:
+            del holder[name]
+            return True
     return False
 
 

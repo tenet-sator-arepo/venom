@@ -506,3 +506,35 @@ async def test_a_short_real_question_is_kept(question: str) -> None:
 
     assert isinstance(final, ReasoningDone)
     assert [call.model for call in provider.calls] == ["primary"]
+
+
+async def test_reads_a_done_with_an_empty_answer_and_no_seen_note() -> None:
+    provider = ScriptedProvider({"primary": [structured('{"next": {"kind": "done", "answer": ""}}', "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    answer = json.loads(events[-1].text)
+    assert (answer["seen"], answer["next"]) == ("The job is finished.", {"kind": "done", "answer": "Done."})
+
+
+async def test_drops_fields_written_beside_the_move_instead_of_inside_it() -> None:
+    beside = '{"next": {"kind": "move", "intent": "Open the Node.js download page", "effects": ["reaches_outside"], "move": {"name": "open", "app": "Chrome", "open": "https://nodejs.org/en/download"}, "profile": null, "window": null}, "seen": "VS Code is in front."}'
+    provider = ScriptedProvider({"primary": [structured(beside, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["next"]["move"]["open"] == "https://nodejs.org/en/download"
+
+
+async def test_a_model_that_breaks_one_kind_of_answer_still_answers_the_others() -> None:
+    broken = structured('{"next": {"kind": "wave"}}', "primary")
+    provider = ScriptedProvider({"primary": [broken, broken, answer("Understood.", "primary")], "fallback": [structured('{"seen": "A page.", "next": {"kind": "done", "answer": "All done here."}}', "fallback")]})
+    reasoner = Reasoner(provider, FAST, clock=lambda: 0.0)
+    move = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    assert isinstance([event async for event in reasoner.reason(move, ["primary", "fallback"])][-1], ReasoningDone)
+    final = [event async for event in reasoner.reason(request("Hello"), ["primary", "fallback"])][-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert [call.model for call in provider.calls] == ["primary", "primary", "fallback", "primary"]
