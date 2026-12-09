@@ -4,6 +4,7 @@ import { movesSoFar } from "../move-words.ts";
 import { isOpen } from "../tasks-state.ts";
 import { button, text } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
+import { Pipe } from "./Pipe.tsx";
 import { lookOfTask, routeTag } from "./StepList.tsx";
 
 export interface JobCardProps {
@@ -79,6 +80,7 @@ export function JobCard({ task, moves, loaded, deviceId, devices, stopping, onLo
           </span>
         )}
       </div>
+      {open && <Pipe steps={task.checklist} tone={working ? "green" : "amber"} />}
     </section>
   );
 }

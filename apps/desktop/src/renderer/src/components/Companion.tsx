@@ -1,4 +1,4 @@
-import { pauseLimits, type ChecklistStep, type Message, type PauseStage, type SafetySettings, type StuckBrain, type Task } from "@venom/contracts";
+import { pauseLimits, type Message, type PauseStage, type SafetySettings, type StuckBrain, type Task } from "@venom/contracts";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
@@ -9,6 +9,7 @@ import { movesOf } from "../tasks-state.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { Pipe } from "./Pipe.tsx";
 import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
 
 type Tone = "green" | "amber";
@@ -38,34 +39,6 @@ function useDeviceId(bridge: VenomBridge): string | null {
     };
   }, [bridge]);
   return deviceId;
-}
-
-function Checklist({ steps }: { readonly steps: readonly ChecklistStep[] }) {
-  if (steps.length === 0) {
-    return null;
-  }
-  return (
-    <ol className="relative flex flex-col gap-0.5 rounded-2xl border border-white/8 bg-white/[0.025] px-3.5 py-2">
-      {steps.map((step, index) => (
-        <li key={`${index}-${step.words}`} className="relative flex items-center gap-3 py-1.5">
-          {index < steps.length - 1 && <span className={`absolute top-[26px] left-[11px] h-[calc(100%-14px)] w-px ${step.state === "done" ? "bg-green-400/60" : "bg-white/10"}`} />}
-          {step.state === "done" && (
-            <span className="grid h-[23px] w-[23px] shrink-0 place-items-center rounded-full bg-green-400 text-black shadow-[0_0_14px_-2px_rgba(31,242,92,0.9)]">
-              <Icon name="check" className="h-3 w-3" />
-            </span>
-          )}
-          {step.state === "now" && (
-            <span className="relative grid h-[23px] w-[23px] shrink-0 place-items-center rounded-full border-2 border-status-wait">
-              <span className="absolute inset-0 animate-ping rounded-full border border-status-wait/60" />
-              <span className="h-2 w-2 rounded-full bg-status-wait" />
-            </span>
-          )}
-          {step.state === "next" && <span className="h-[23px] w-[23px] shrink-0 rounded-full border border-white/20" />}
-          <span className={`text-[14px] ${step.state === "done" ? "text-white/55 line-through decoration-white/25" : step.state === "now" ? "font-semibold text-white" : "text-white/45"}`}>{step.words}</span>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 function Shell({ tone, children }: { readonly tone: Tone; readonly children: ReactNode }) {
@@ -461,6 +434,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "ready" && (
         <Shell tone="green">
           <Head eyebrow="VENOM · Ready" title="What's next, buddy?" tone="green" onStop={null} onOpen={open} onHide={hide} />
+          {view.talk === null && view.last?.status === "completed" && <Pipe steps={view.last.checklist} done />}
           {view.talk !== null ? <Conversation talk={view.talk} onOpen={open} /> : view.last !== null && <Finished task={view.last} onOpen={open} />}
           <TellBar key="ready" placeholder="Ask anything, or tell me what to do" busy={saying} big onSay={(text) => void say(text)} />
         </Shell>
@@ -468,8 +442,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "working" && (
         <Shell tone="green">
           <Head eyebrow="VENOM · Working" title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
-          <Checklist steps={view.task.checklist} />
-          {view.doing !== null && <p className="relative -mt-1 line-clamp-2 text-[12.5px] text-white/45">{view.doing}</p>}
+          <Pipe steps={view.task.checklist} />
           <Said lines={said} />
           <TellBar key="working" placeholder="Add something while I work..." busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
@@ -477,7 +450,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "waiting" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM · Waiting" title="Waiting for you, buddy" tone="amber" onStop={stop} onOpen={open} onHide={hide} />
-          <Checklist steps={view.task.checklist} />
+          <Pipe steps={view.task.checklist} tone="amber" />
           <Said lines={said} />
           <TellBar key="waiting" placeholder="Say carry on, or anything else" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
@@ -485,7 +458,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "ask" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM needs you" title={view.question.question} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
-          <Checklist steps={view.task.checklist} />
+          <Pipe steps={view.task.checklist} tone="amber" />
           <Choices
             choices={view.question.choices}
             picked={picked}
@@ -500,7 +473,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "pause" && (
         <Shell tone={pauseLook[view.stage].tone}>
           <Head eyebrow={pauseLook[view.stage].eyebrow} title={view.question.question} tone={pauseLook[view.stage].tone} onStop={stop} onOpen={open} onHide={hide} />
-          <Checklist steps={view.task.checklist} />
+          <Pipe steps={view.task.checklist} tone={pauseLook[view.stage].tone} />
           <Pause
             stage={view.stage}
             choices={view.question.choices}
@@ -516,7 +489,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "stuck" && (
         <Shell tone="amber">
           <Head eyebrow={stuckLook(view.stuck).eyebrow} title={stuckLook(view.stuck).title} tone="amber" onStop={view.stuck.reason === "big_job" ? null : stop} onOpen={open} onHide={hide} />
-          {view.stuck.reason === "big_job" ? <Asked words={view.task.request_text} /> : <Checklist steps={view.task.checklist} />}
+          {view.stuck.reason === "big_job" ? <Asked words={view.task.request_text} /> : <Pipe steps={view.task.checklist} tone="amber" />}
           <Stuck
             stuck={view.stuck}
             choices={view.question.choices}
@@ -532,7 +505,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "confirm" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM needs you" title={view.title} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
-          <Checklist steps={view.task.checklist} />
+          <Pipe steps={view.task.checklist} tone="amber" />
           <div className="relative flex items-center gap-2.5">
             <button
               type="button"

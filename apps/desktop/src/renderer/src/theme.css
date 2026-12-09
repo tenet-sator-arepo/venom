@@ -65,6 +65,13 @@
   --animate-tap: tap 0.9s var(--ease-ui) forwards;
   --animate-nudge: nudge 0.5s ease-in-out;
   --animate-sweep: spin 5s linear infinite;
+  --animate-flow: flow 1.1s linear infinite;
+
+  @keyframes flow {
+    to {
+      background-position: 48px 0;
+    }
+  }
 
   @keyframes tap {
     from {

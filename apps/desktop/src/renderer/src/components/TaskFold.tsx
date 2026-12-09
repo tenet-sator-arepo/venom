@@ -1,10 +1,11 @@
-import type { ChecklistStep, Device, Message, Task, TaskStatus } from "@venom/contracts";
+import type { Device, Message, Task, TaskStatus } from "@venom/contracts";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { answerWords, foldTitle, jobTitle, tookWords } from "../chat-folds.ts";
 import { text } from "../ui.ts";
 import { EyeButton } from "./Decision.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { Pipe } from "./Pipe.tsx";
 import { routeTag } from "./StepList.tsx";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -137,29 +138,6 @@ export interface TaskFoldProps {
   readonly body: (message: Message) => ReactNode;
 }
 
-function Ticks({ steps, ok }: { readonly steps: readonly ChecklistStep[]; readonly ok: boolean }) {
-  return (
-    <ol className="flex flex-col gap-0.5 rounded-2xl border border-white/8 bg-white/[0.025] px-3.5 py-2">
-      {steps.map((step, index) => {
-        const finished = ok || step.state === "done";
-        return (
-          <li key={`${index}-${step.words}`} className="relative flex items-center gap-3 py-1.5">
-            {index < steps.length - 1 && <span aria-hidden="true" className={`absolute top-[26px] left-[11px] h-[calc(100%-14px)] w-px ${finished ? "bg-green-400/60" : "bg-white/10"}`} />}
-            {finished ? (
-              <span className="grid h-[23px] w-[23px] shrink-0 place-items-center rounded-full bg-green-400 text-black shadow-[0_0_14px_-2px_rgba(31,242,92,0.9)]">
-                <Icon name="check" className="h-3 w-3" />
-              </span>
-            ) : (
-              <span className="h-[23px] w-[23px] shrink-0 rounded-full border border-white/20" />
-            )}
-            <span className={`text-[14px] ${finished ? "text-white/60" : "text-white/45"}`}>{step.words}</span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 function SaidWhileWorking({ said }: { readonly said: readonly Message[] }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -200,7 +178,7 @@ export function TaskFold({ task, request, messages, said, deviceId, devices, bod
       {open && (
         <Popup title={title} subtitle={foldTitle(request)} chips={<TaskChips task={task} deviceId={deviceId} devices={devices} />} onClose={close}>
           <div className="flex flex-col gap-5">
-            {steps.length > 0 && <Ticks steps={steps} ok={task?.status === "completed"} />}
+            {steps.length > 0 && <Pipe steps={steps} tone="amber" done={task?.status === "completed"} />}
             {said.length > 0 && <SaidWhileWorking said={said} />}
             <Thread messages={messages} body={body} />
             {task !== null && (
