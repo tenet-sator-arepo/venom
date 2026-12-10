@@ -318,8 +318,9 @@ def done(completion: Completion, shape: type[BaseModel] | None) -> ReasoningDone
         if not text.strip():
             raise ReasoningError("invalid_output", "The model returned an empty answer.")
     else:
-        value = validated(text, shape)
+        value = pointed(validated(text, shape), completion.model)
         if not coherent(value):
+            log.warning("the answer of %s that contradicted itself began: %s", completion.model, " ".join(text.split())[:400])
             raise ReasoningError("invalid_output", "The model's answer contradicted itself.")
         if (junk := gibberish(value)) is not None:
             log.warning("%s wrote %r where a real sentence belongs", completion.model, junk)
@@ -336,6 +337,15 @@ def done(completion: Completion, shape: type[BaseModel] | None) -> ReasoningDone
             cost_micro_usd=completion.cost_micro_usd,
         ),
     )
+
+
+def pointed(value: BaseModel, model: str) -> BaseModel:
+    match value:
+        case NextMove(next=MakeMove(move=ScreenClick(mark=mark, point=point) as click) as made) if mark is not None and point is not None:
+            log.warning("%s gave a click both a mark and a point, so VENOM clicks the mark", model)
+            return value.model_copy(update={"next": made.model_copy(update={"move": click.model_copy(update={"point": None})})})
+        case _:
+            return value
 
 
 def coherent(value: BaseModel) -> bool:

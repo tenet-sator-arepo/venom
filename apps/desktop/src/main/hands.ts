@@ -42,6 +42,7 @@ export interface HandsOptions {
   readonly observed?: (report: ObservationReport) => Promise<unknown>;
   readonly spotted?: (report: SpotReport) => Promise<unknown>;
   readonly ownWindows?: () => readonly number[];
+  readonly stepAside?: (aside: boolean) => void;
   readonly refused?: (reason: string) => void;
   readonly worker?: HandWorker | null;
   readonly flushMs?: number;
@@ -683,7 +684,9 @@ export class Hands {
       await this.#beforeMove(task, listing);
     }
     const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: handle, task } : { op: "move", move: handMove(move) };
-    const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) });
+    const aside = request.op === "move" ? this.#options.stepAside : undefined;
+    aside?.(true);
+    const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) }).finally(() => aside?.(false));
     this.#remember(task, result);
     if (result.stopped) {
       return finished("stopped", "Stopped before it finished.");

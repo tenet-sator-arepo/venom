@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -312,6 +312,32 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const [, , again] = await answered(3);
     expect(again).toMatchObject({ outcome: "failed", detail: "VENOM must look at the screen again before this move, so it did nothing." });
     expect(calls.map((call) => [call.request.op, call.timeoutMs])).toEqual([["observe", 60_000], ["move", 25_400]]);
+  });
+
+  it("lets its moves pass through VENOM's own popup only while a move runs, even when the move fails", async () => {
+    const aside: boolean[] = [];
+    let during: boolean | null = null;
+    const { hands, answered } = bench(
+      async (request) => {
+        if (request.op === "observe") {
+          return looked(4242);
+        }
+        during = aside.at(-1) ?? null;
+        return { ok: false, stopped: false, detail: "Something else is covering mark 1 'Install', so I clicked nothing.", data: {} };
+      },
+      [],
+      undefined,
+      { stepAside: (on) => aside.push(on) },
+    );
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    expect(aside).toEqual([]);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: 1, point: null, double: false }, confirmed: false }).frame);
+    const [, failed] = await answered(2);
+    expect(failed).toMatchObject({ outcome: "failed" });
+    expect(during).toBe(true);
+    expect(aside).toEqual([true, false]);
   });
 
   it("refuses by itself a move that needs a yes, and never types into a password box", async () => {

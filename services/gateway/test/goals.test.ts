@@ -423,7 +423,8 @@ describe("gentle when the connection drops", () => {
     await say(here, "Open Notepad");
     const paused = (await near.until(venom("report", "Ooh, I am out of thinking power for now, buddy"))) as MessageEvent;
     expect(paused.message.text).toContain('I paused "Open Notepad" after 0 moves. Say carry on when you are ready, and I will pick it up from the screen.');
-    await near.until(goal("failed"));
+    const ended = (await near.until(goal("failed"))) as TaskEvent;
+    expect(ended.task.brief).toBe("Not enough power left");
     expect(gateway.brain.moves.filter((request) => request.goal === "Open Notepad")).toHaveLength(1);
   });
 });
@@ -869,6 +870,7 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
 
     const ended = (await near.until(goal("failed"))) as TaskEvent;
     expect(ended.task.result).toBe('That did not work. I keep my hands off the terminal unless you ask for it by name, so I did not touch it. I stopped working on "write my shopping list" after 0 moves.');
+    expect(ended.task.brief).toBe("I couldn't find another way");
     expect(near.moves).toHaveLength(0);
   });
 

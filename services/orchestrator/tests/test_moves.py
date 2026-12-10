@@ -151,14 +151,14 @@ async def test_falls_back_to_the_next_model_that_can_see() -> None:
     assert reply.model == LUNA
 
 
-async def test_refuses_a_click_that_names_both_a_mark_and_a_point() -> None:
+async def test_clicks_the_mark_when_a_click_names_both_a_mark_and_a_point() -> None:
     both = move_json('{"name": "click", "mark": 1, "point": {"x": 5, "y": 5}, "double": false}')
-    provider = ScriptedProvider({HAIKU: [structured(both, HAIKU)] * 2, LUNA: [structured(both, LUNA)] * 2})
+    provider = ScriptedProvider({HAIKU: [structured(both, HAIKU)], LUNA: [structured(both, LUNA)]})
     reply = await chooser(provider).choose(asked())
 
-    assert isinstance(reply, MoveFailed)
-    assert reply.reason == "invalid_output"
-    assert [call.model for call in provider.calls] == [HAIKU, HAIKU, LUNA, LUNA]
+    assert isinstance(reply, MoveChosen)
+    assert reply.next.next.model_dump()["move"] == {"name": "click", "mark": 1, "point": None, "double": False}
+    assert [call.model for call in provider.calls] == [HAIKU]
 
 
 @pytest.mark.parametrize(

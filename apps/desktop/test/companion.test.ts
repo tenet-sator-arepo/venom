@@ -134,6 +134,7 @@ function windows() {
     }),
     focus: vi.fn(),
     setBounds: vi.fn(),
+    setIgnoreMouseEvents: vi.fn(),
   };
   const main: MainWindow & { minimized: boolean } = {
     minimized: false,
@@ -182,6 +183,17 @@ describe("the companion window on the laptop", () => {
     control.follow(taskEvent(goal("completed")));
     expect(main.minimized).toBe(true);
     expect(companion.visible).toBe(true);
+  });
+
+  it("lets VENOM's own moves pass through the popup and takes them back after", () => {
+    const { control, companion } = controller();
+    control.stepAside(true);
+    expect(companion.setIgnoreMouseEvents).not.toHaveBeenCalled();
+    control.follow(taskEvent(goal("running")));
+    control.fit(424, 300, false);
+    control.stepAside(true);
+    control.stepAside(false);
+    expect(vi.mocked(companion.setIgnoreMouseEvents).mock.calls).toEqual([[true], [false]]);
   });
 
   it("hides in the tray, marks the tray when a job ends, comes back when clicked, and comes back by itself for a new job or a question", () => {

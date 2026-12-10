@@ -57,6 +57,8 @@ import {
   carryOnWords,
   circleWords,
   fetchedAgainWords,
+  endBriefs,
+  fetchedBrief,
   fetchedDoneAnswer,
   fetchedWords,
   doneAnswer,
@@ -552,7 +554,7 @@ export class GoalLoop {
     }
     while (await this.#open(driving, turn)) {
       if (Date.now() > turn.deadline) {
-        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)));
+        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)), endBriefs.time);
         return;
       }
       if (turn.task.moves >= turn.budget) {
@@ -663,7 +665,7 @@ export class GoalLoop {
         return this.#thinkAgain(driving, turn);
       }
       if (reply.reason === "refused") {
-        await this.#end(driving, turn, "failed", goalPowerWords(turn.task, reply.detail), reply.detail);
+        await this.#end(driving, turn, "failed", goalPowerWords(turn.task, reply.detail), endBriefs.power, reply.detail);
         return false;
       }
       return this.#stumbled(driving, turn);
@@ -678,10 +680,10 @@ export class GoalLoop {
     const { seen, next } = reply.next;
     switch (next.kind) {
       case "done":
-        await this.#end(driving, turn, "completed", goalDoneWords(turn.task, next.answer), `Done. ${doneAnswer(turn.task, next.answer)}`, next.brief);
+        await this.#end(driving, turn, "completed", goalDoneWords(turn.task, next.answer), next.brief, `Done. ${doneAnswer(turn.task, next.answer)}`);
         return false;
       case "cannot":
-        await this.#end(driving, turn, "failed", goalCannotWords(turn.task, next.reason), next.reason, next.brief);
+        await this.#end(driving, turn, "failed", goalCannotWords(turn.task, next.reason), next.brief, next.reason);
         return false;
       case "ask":
         return this.#listen(driving, turn, next.question, next.choices ?? []);
@@ -784,7 +786,7 @@ export class GoalLoop {
     }
     turn.failures = outcome === "done" ? 0 : turn.failures + 1;
     if (turn.failures >= this.#limits.failuresInARow) {
-      await this.#end(driving, turn, "failed", goalFailedWords(finished.task, `${this.#limits.failuresInARow} moves in a row did not work.`));
+      await this.#end(driving, turn, "failed", goalFailedWords(finished.task, `${this.#limits.failuresInARow} moves in a row did not work.`), endBriefs.failing);
       return false;
     }
     return true;
@@ -816,7 +818,7 @@ export class GoalLoop {
     }
     this.#publish(turn, proposed.task, proposed.move, picture);
     const answer = fetchedDoneAnswer(files);
-    await this.#end(driving, turn, "completed", goalDoneWords(proposed.task, answer), `Done. ${doneAnswer(proposed.task, answer)}`);
+    await this.#end(driving, turn, "completed", goalDoneWords(proposed.task, answer), fetchedBrief(files), `Done. ${doneAnswer(proposed.task, answer)}`);
     return false;
   }
 
@@ -851,7 +853,7 @@ export class GoalLoop {
     if (circling) {
       return this.#offer(driving, turn, "struggling", null);
     }
-    await this.#end(driving, turn, "failed", goalFailedWords(proposed.task, words));
+    await this.#end(driving, turn, "failed", goalFailedWords(proposed.task, words), endBriefs.held);
     return false;
   }
 
@@ -866,7 +868,7 @@ export class GoalLoop {
         return false;
       }
       if (!(await this.#pause(driving, turn.deadline - Date.now()))) {
-        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)));
+        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)), endBriefs.time);
         return false;
       }
     }
@@ -1009,7 +1011,7 @@ export class GoalLoop {
           continue;
         }
         if (Date.now() >= turn.deadline) {
-          await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)));
+          await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)), endBriefs.time);
           return false;
         }
         alone = quietMs !== null && !driving.interrupted;
@@ -1019,7 +1021,7 @@ export class GoalLoop {
     }
     const heard = heardFrom(driving);
     if (heard?.word === "no") {
-      await this.#end(driving, turn, "cancelled", null, "Cancelled because you said to stop.");
+      await this.#end(driving, turn, "cancelled", null, endBriefs.stopped, "Cancelled because you said to stop.");
       return false;
     }
     return heard;
@@ -1052,7 +1054,7 @@ export class GoalLoop {
       }
       const left = turn.deadline - Date.now();
       if (left <= 0) {
-        await this.#end(driving, turn, "failed", goneDeviceWords(turn.task, name));
+        await this.#end(driving, turn, "failed", goneDeviceWords(turn.task, name), endBriefs.gone);
         return false;
       }
       await this.#pause(driving, Math.min(left, this.#limits.recheckMs));
@@ -1071,7 +1073,7 @@ export class GoalLoop {
       }
       const left = turn.deadline - Date.now();
       if (left <= 0) {
-        await this.#end(driving, turn, "failed", stillLockedWords(turn.task, name));
+        await this.#end(driving, turn, "failed", stillLockedWords(turn.task, name), endBriefs.locked);
         return false;
       }
       await this.#pause(driving, Math.min(left, this.#limits.recheckMs));
@@ -1086,7 +1088,7 @@ export class GoalLoop {
     turn.hiccups += 1;
     const wait = Math.min(this.#limits.retryMs * turn.hiccups, longestThinkingWaitMs);
     if (Date.now() + wait > turn.deadline) {
-      await this.#end(driving, turn, "failed", goneThinkingWords(turn.task));
+      await this.#end(driving, turn, "failed", goneThinkingWords(turn.task), endBriefs.thinking);
       return false;
     }
     await this.#pause(driving, wait);
@@ -1190,7 +1192,7 @@ export class GoalLoop {
       if (!(error instanceof PowerError)) {
         throw error;
       }
-      await this.#end(driving, turn, "failed", goalPowerWords(turn.task, error.message), error.message);
+      await this.#end(driving, turn, "failed", goalPowerWords(turn.task, error.message), endBriefs.power, error.message);
       return null;
     }
   }
@@ -1234,7 +1236,7 @@ export class GoalLoop {
   async #failed(driving: Driving, turn: Turn, detail: string): Promise<boolean> {
     turn.failures += 1;
     if (turn.failures >= this.#limits.failuresInARow) {
-      await this.#end(driving, turn, "failed", goalFailedWords(turn.task, detail), detail);
+      await this.#end(driving, turn, "failed", goalFailedWords(turn.task, detail), endBriefs.failing, detail);
       return false;
     }
     return this.#pause(driving, this.#limits.retryMs).then(() => !driving.abort.signal.aborted);
@@ -1252,7 +1254,7 @@ export class GoalLoop {
     return true;
   }
 
-  async #end(driving: Driving, turn: Turn, status: "completed" | "failed" | "cancelled", words: string | null, result: string = words ?? "", brief: string | null = null): Promise<void> {
+  async #end(driving: Driving, turn: Turn, status: "completed" | "failed" | "cancelled", words: string | null, brief: string | null, result: string = words ?? ""): Promise<void> {
     const ended = await this.#options.goals.end(driving.accountId, driving.taskId, status, result.length > 0 ? result : status, uuidv7(), brief);
     if (ended === null) {
       return;

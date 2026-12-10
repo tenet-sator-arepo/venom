@@ -7,6 +7,7 @@ export interface CompanionWindow {
   hide(): void;
   focus(): void;
   setBounds(bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): void;
+  setIgnoreMouseEvents(ignore: boolean): void;
 }
 
 export interface MainWindow {
@@ -148,6 +149,10 @@ export class CompanionController {
 
   start(): void {
     this.#ensure();
+  }
+
+  stepAside(aside: boolean): void {
+    this.#current()?.setIgnoreMouseEvents(aside);
   }
 
   close(): void {

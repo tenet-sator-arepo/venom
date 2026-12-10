@@ -238,6 +238,21 @@ export function fetchedWords(files: readonly string[]): string {
   return files.length === 0 ? "This click started a download, and it is still going." : `This click downloaded ${filesNamed(files)}, finished in the Downloads folder.`;
 }
 
+export const endBriefs = {
+  failing: "My moves kept failing",
+  held: "I couldn't find another way",
+  time: "Ran out of time",
+  power: "Not enough power left",
+  stopped: "Stopped as you asked",
+  gone: "Lost touch with the computer",
+  locked: "The computer stayed locked",
+  thinking: "Couldn't reach my thinking",
+} as const;
+
+export function fetchedBrief(files: readonly string[]): string {
+  return `${files[0] ?? "Your download"} is in Downloads`;
+}
+
 export function fetchedDoneAnswer(files: readonly string[]): string {
   return `I downloaded ${filesNamed(files)}. ${files.length === 1 ? "It is" : "They are"} in your Downloads folder.`;
 }

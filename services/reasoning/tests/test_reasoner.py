@@ -375,6 +375,28 @@ async def test_logs_how_an_answer_in_the_wrong_shape_began(caplog: pytest.LogCap
     assert 'the answer that did not fit the NextMove shape began: {"seen": "Notepad.", "next": {"kind": "wave"}}' in caplog.text
 
 
+async def test_clicks_the_mark_when_a_click_names_both_a_mark_and_a_point(caplog: pytest.LogCaptureFixture) -> None:
+    both = '{"seen": "The Git page is open.", "next": {"kind": "move", "intent": "Open the Windows download page", "effects": [], "move": {"name": "click", "mark": 32, "point": {"x": 640, "y": 410}, "double": false}}}'
+    provider = ScriptedProvider({"primary": [structured(both, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["next"]["move"] == {"name": "click", "mark": 32, "point": None, "double": False}
+    assert "primary gave a click both a mark and a point, so VENOM clicks the mark" in caplog.text
+    assert len(provider.calls) == 1
+
+
+async def test_logs_a_click_that_names_neither_a_mark_nor_a_point(caplog: pytest.LogCaptureFixture) -> None:
+    neither = '{"seen": "The Git page is open.", "next": {"kind": "move", "intent": "Open the Windows download page", "effects": [], "move": {"name": "click", "mark": null, "point": null, "double": false}}}'
+    provider = ScriptedProvider({"primary": [structured(neither, "primary")] * 2})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningFailed)
+    assert 'the answer of primary that contradicted itself began: {"seen": "The Git page is open."' in caplog.text
+
+
 async def test_takes_a_move_that_leaves_out_a_field_that_may_be_empty() -> None:
     wrapped = '{"next": {"seen": "Claude is in front.", "kind": "move", "intent": "Open Chrome with Slasher", "effects": [], "move": {"name": "open", "app": "Google Chrome", "profile": "Slasher"}}}'
     provider = ScriptedProvider({"primary": [structured(wrapped, "primary")]})

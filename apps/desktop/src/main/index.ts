@@ -265,6 +265,7 @@ function wire(): void {
     observed: (report) => gateway.observed(report),
     spotted: (report) => gateway.spotted(report),
     ownWindows: () => BrowserWindow.getAllWindows().map(nativeHandle),
+    stepAside: (aside) => companion.stepAside(aside),
     refused: (reason) => console.warn(`[venom] ${reason}`),
     worker: helper,
     watch: attention,
