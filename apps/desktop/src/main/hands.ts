@@ -52,7 +52,7 @@ export interface HandsOptions {
   readonly downloads?: () => Promise<readonly string[] | null>;
 }
 
-const partialEndings = [".crdownload", ".part", ".partial"];
+const partialEndings = [".crdownload", ".part", ".partial", ".tmp"];
 
 function partial(name: string): boolean {
   return partialEndings.some((ending) => name.toLowerCase().endsWith(ending));

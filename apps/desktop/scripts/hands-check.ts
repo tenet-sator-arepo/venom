@@ -579,12 +579,14 @@ const checks: readonly Check[] = [
       const seen = Observed.safeParse(looked.data["observation"]);
       const open = seen.success ? seen.data.open : [];
       console.log(`      open windows: ${open.slice(0, 6).map((item) => `${item.app} "${item.title}"`).join(" | ")}`);
-      const number = open.findIndex((item, index) => index > 0 && item.app === "notepad") + 1;
-      if (number < 2) {
+      const handles = looked.data["opened"];
+      const index = open.findIndex((item, place) => place > 0 && item.app === "notepad");
+      const handle = Array.isArray(handles) && index > 0 ? handles[index] : null;
+      if (typeof handle !== "number") {
         console.log("      no Notepad window behind the front one");
         return "failed";
       }
-      const brought = await helper.send({ op: "open_app", app: "Notepad", open: null, profile: null, window: number, task });
+      const brought = await helper.send({ op: "open_app", app: "Notepad", open: null, profile: null, window: handle, task });
       say(brought);
       const front = await helper.send({ op: "front" });
       return brought.ok && windowOf(brought) !== null && front.data["window"] === windowOf(brought) ? "passed" : "failed";

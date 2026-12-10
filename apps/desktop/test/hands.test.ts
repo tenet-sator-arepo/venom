@@ -408,6 +408,9 @@ describe("the hands in VENOM's look, think, act loop", () => {
     expect(await downloadsBusy(folder)).toBe(false);
     await writeFile(join(folder, "Unconfirmed 4417.crdownload"), "part");
     expect(await downloadsBusy(folder)).toBe(true);
+    await rm(join(folder, "Unconfirmed 4417.crdownload"));
+    await writeFile(join(folder, "5628bf2b-8756-4bc6-a803-7073c27252f0.tmp"), "part");
+    expect(await downloadsBusy(folder)).toBe(true);
     expect(await downloadsBusy(join(folder, "missing"))).toBe(false);
   });
 

@@ -189,9 +189,17 @@ def read_intent(text: str) -> Intent | None:
     return Intent(kind="task" if named == {"task"} else "question")
 
 
+def joined(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    found: dict[str, object] = {}
+    for key, value in pairs:
+        if not (isinstance(found.get(key), dict) and not isinstance(value, dict)):
+            found[key] = value
+    return found
+
+
 def lifted(text: str) -> str:
     try:
-        value: object = json.loads(text)
+        value: object = json.loads(text, object_pairs_hook=joined)
     except ValueError:
         return text
     if not isinstance(value, dict):

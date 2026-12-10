@@ -279,6 +279,7 @@ namespace Venom
     public static class Hands
     {
         private const uint RootAncestor = 2;
+        private const uint RootOwnerAncestor = 3;
         private const uint KeyboardType = 1;
         private const uint MouseType = 0;
         private const uint KeyUp = 0x2;
@@ -325,6 +326,11 @@ namespace Venom
         private static IntPtr Root(IntPtr window)
         {
             return window == IntPtr.Zero ? IntPtr.Zero : Native.GetAncestor(window, RootAncestor);
+        }
+
+        private static bool Same(IntPtr window, IntPtr target)
+        {
+            return window != IntPtr.Zero && (Root(window) == target || Native.GetAncestor(window, RootOwnerAncestor) == target);
         }
 
         public static long Foreground()
@@ -379,7 +385,7 @@ namespace Venom
             }
             for (int attempt = 0; attempt < 4; attempt++)
             {
-                if (Root(Native.GetForegroundWindow()) == target)
+                if (Same(Native.GetForegroundWindow(), target))
                 {
                     return true;
                 }
@@ -406,7 +412,7 @@ namespace Venom
                 }
                 Thread.Sleep(150);
             }
-            return Root(Native.GetForegroundWindow()) == target;
+            return Same(Native.GetForegroundWindow(), target);
         }
 
         public static int Type(long window, string text, int delay)
@@ -416,7 +422,7 @@ namespace Venom
             IntPtr layout = Native.GetKeyboardLayout(Native.GetWindowThreadProcessId(target, out process));
             for (int index = 0; index < text.Length; index++)
             {
-                if (Root(Native.GetForegroundWindow()) != target)
+                if (!Same(Native.GetForegroundWindow(), target))
                 {
                     return index;
                 }
@@ -468,7 +474,7 @@ namespace Venom
             ScreenPoint point = new ScreenPoint();
             point.X = x;
             point.Y = y;
-            if (Root(Native.WindowFromPoint(point)) != target || Root(Native.GetForegroundWindow()) != target)
+            if (!Same(Native.WindowFromPoint(point), target) || !Same(Native.GetForegroundWindow(), target))
             {
                 return false;
             }
@@ -676,7 +682,7 @@ namespace Venom
         public static bool Chord(long window, int[] keys)
         {
             IntPtr target = new IntPtr(window);
-            if (Root(Native.GetForegroundWindow()) != target)
+            if (!Same(Native.GetForegroundWindow(), target))
             {
                 return false;
             }
@@ -712,7 +718,7 @@ namespace Venom
             ScreenPoint point = new ScreenPoint();
             point.X = x;
             point.Y = y;
-            return Root(Native.WindowFromPoint(point)) == target && Root(Native.GetForegroundWindow()) == target;
+            return Same(Native.WindowFromPoint(point), target) && Same(Native.GetForegroundWindow(), target);
         }
 
         public static int WakePages(long window)

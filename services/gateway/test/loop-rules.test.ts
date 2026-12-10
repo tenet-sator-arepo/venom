@@ -1,6 +1,6 @@
-import { nothingChanged, Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove } from "@venom/contracts";
+import { nothingChanged, Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine } from "../src/loop.ts";
+import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -138,5 +138,20 @@ describe("a move that changed nothing", () => {
     expect([...still]).toEqual([back]);
     noteStill(sameMoveKey({ name: "key", key: "ctrl+t" }), ["A new Chrome window opened."], still);
     expect(still.size).toBe(0);
+  });
+});
+
+describe("sure moves after a click", () => {
+  const address: ScreenMark = { id: 5, kind: "box", name: "Address and search bar", editable: true, password: false, box };
+  const brave = Observation.parse({ picture: "QUJD", width: 1280, height: 800, window: "about:blank - Brave", app: "Brave", marks: [...marks, address], focused: null });
+  const typing: SureMove = { intent: "Type the Python address", effects: [], name: "type", mark: null, text: "python.org/downloads", key: null, enter: true };
+
+  it("types into the box it just clicked, so the box's old text is replaced", () => {
+    expect(sureSteps([typing], brave, onMark(5)).map((step) => step.move)).toEqual([{ name: "type", text: "python.org/downloads", mark: 5, enter: true }]);
+  });
+
+  it("types where the keyboard is when the click was not on a box that takes text", () => {
+    expect(sureSteps([typing], brave, onMark(1)).map((step) => step.move)).toEqual([{ name: "type", text: "python.org/downloads", mark: null, enter: true }]);
+    expect(sureSteps([typing], brave, atPoint(40, 40)).map((step) => step.move)).toEqual([{ name: "type", text: "python.org/downloads", mark: null, enter: true }]);
   });
 });

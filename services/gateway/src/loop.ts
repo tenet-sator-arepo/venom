@@ -260,14 +260,24 @@ export function startable(start: ScreenOpen | null, observation: Observation): S
   return running ? null : start;
 }
 
-export function sureSteps(then: readonly SureMove[], observation: Observation): ReplayStep[] {
+function intoClicked(move: ScreenMove, before: ScreenMove, observation: Observation): ScreenMove {
+  if (move.name !== "type" || move.mark !== null || before.name !== "click" || before.mark === null) {
+    return move;
+  }
+  return observation.marks[before.mark - 1]?.editable === true ? { ...move, mark: before.mark } : move;
+}
+
+export function sureSteps(then: readonly SureMove[], observation: Observation, first: ScreenMove): ReplayStep[] {
   const steps: ReplayStep[] = [];
+  let before = first;
   for (const sure of then) {
-    const move = sureScreenMove(sure);
-    if (move === null) {
+    const made = sureScreenMove(sure);
+    if (made === null) {
       break;
     }
+    const move = intoClicked(made, before, observation);
     steps.push({ number: steps.length + 1, said: sure.intent, note: null, move, effects: sure.effects, target: targetOf(move, observation) });
+    before = move;
   }
   return steps;
 }
@@ -689,7 +699,7 @@ export class GoalLoop {
         return this.#listen(driving, turn, next.question, next.choices ?? []);
       case "move": {
         const carried = await this.#move(driving, turn, observation, picture, seen, next);
-        turn.sure = carried && turn.failures === 0 ? sureSteps(next.then, observation) : [];
+        turn.sure = carried && turn.failures === 0 ? sureSteps(next.then, observation, next.move) : [];
         turn.sureOf = turn.sure.length;
         return carried;
       }

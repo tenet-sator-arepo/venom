@@ -387,6 +387,17 @@ async def test_clicks_the_mark_when_a_click_names_both_a_mark_and_a_point(caplog
     assert len(provider.calls) == 1
 
 
+async def test_keeps_the_real_answer_when_it_is_repeated_later_as_an_empty_one() -> None:
+    twice = '{"next": {"kind": "done", "answer": "The Git installer finished downloading.", "brief": "Git 2.56.1 installer is in Downloads"}, "seen": "Git is in Downloads.", "on": 4, "steps": null, "title": null, "next": "null"}'
+    provider = ScriptedProvider({"primary": [structured(twice, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["next"] == {"kind": "done", "answer": "The Git installer finished downloading.", "brief": "Git 2.56.1 installer is in Downloads"}
+    assert len(provider.calls) == 1
+
+
 async def test_logs_a_click_that_names_neither_a_mark_nor_a_point(caplog: pytest.LogCaptureFixture) -> None:
     neither = '{"seen": "The Git page is open.", "next": {"kind": "move", "intent": "Open the Windows download page", "effects": [], "move": {"name": "click", "mark": null, "point": null, "double": false}}}'
     provider = ScriptedProvider({"primary": [structured(neither, "primary")] * 2})
