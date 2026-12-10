@@ -408,6 +408,13 @@ function Finished({ task, onOpen }: { readonly task: Task; readonly onOpen: () =
           <span className={`flex h-7 items-center gap-2 rounded-full border px-2.5 text-[10.5px] font-extrabold tracking-[0.08em] uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_14px_-8px_rgba(0,0,0,0.6)] ${ok ? "border-green-400/35 bg-green-400/[0.08] text-green-300 light:border-[#cdeed8] light:bg-[#ffffff] light:text-green-600" : "border-status-wait/40 bg-status-wait/[0.08] text-status-wait light:bg-[#ffffff]"}`}>
             <span className={`h-2 w-2 rounded-full ${ok ? "bg-green-400 shadow-[0_0_8px_#3dff7a]" : "bg-status-wait shadow-[0_0_8px_#ffc93c]"}`} />
             {ok ? "Done" : "Did not finish"}
+            {task.by_heart > 0 && (
+              <>
+                <span className="h-3 w-px bg-current opacity-40" />
+                <Icon name="bolt" className="h-3 w-3" />
+                By heart
+              </>
+            )}
             <span className="h-3 w-px bg-current opacity-40" />
             <Icon name="hourglass" className="h-3 w-3" />
             <span className="tabular-nums">{timeFormat.format(new Date(task.updated_at))}</span>
@@ -424,7 +431,10 @@ function Finished({ task, onOpen }: { readonly task: Task; readonly onOpen: () =
         <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border ${ok ? "border-green-400/35 bg-green-400/[0.1] text-green-300 light:border-[#cdeed8] light:bg-[#eafaf0] light:text-green-600" : "border-status-wait/40 bg-status-wait/[0.1] text-status-wait"}`}>
           <Icon name="eye" className="h-4 w-4" />
         </span>
-        <span className="max-w-[230px] truncate text-[14px] font-semibold text-ink-muted transition-colors group-hover:text-ink">{task.title ?? "See the whole job"}</span>
+        <span className="max-w-[230px] truncate text-[14px] font-semibold text-ink-muted transition-colors group-hover:text-ink">
+          {task.title ?? "See the whole job"}
+          {task.by_heart > 0 && task.moves > 0 && <span className="text-green-300 light:text-green-600">{` · ${Math.min(task.by_heart, task.moves)} of ${task.moves} by heart`}</span>}
+        </span>
         <span className={`grid h-6 w-6 place-items-center rounded-full border transition-transform group-hover:translate-x-0.5 ${ok ? "border-green-400/50 text-green-300 light:text-green-600" : "border-status-wait/50 text-status-wait"}`}>
           <Icon name="send" className="h-3 w-3" />
         </span>
@@ -566,7 +576,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       )}
       {view.kind === "working" && (
         <Shell tone="green">
-          <Head eyebrow="VENOM · Working" title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
+          <Head eyebrow={view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} />
           <Said lines={said} />
           <TellBar key="working" placeholder="Add something while I work..." busy={saying} big={false} onSay={(text) => void say(text)} />

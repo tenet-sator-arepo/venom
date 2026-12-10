@@ -621,6 +621,8 @@ export class GoalLoop {
       const carried = await this.#move(driving, turn, observation, picture, replaySeenWords(turn.replayed, turn.replay.length), known);
       if (turn.failures > 0) {
         turn.replay = [];
+      } else if (carried) {
+        await this.#byHeart(driving, turn);
       }
       return carried;
     }
@@ -1276,6 +1278,14 @@ export class GoalLoop {
     }
     if (status === "completed") {
       await this.#options.finished(ended);
+    }
+  }
+
+  async #byHeart(driving: Driving, turn: Turn): Promise<void> {
+    const counted = await this.#options.goals.byHeart(driving.accountId, driving.taskId).catch(() => null);
+    if (counted !== null) {
+      turn.task = counted;
+      this.#options.publishTask(driving.accountId, uuidv7(), counted);
     }
   }
 

@@ -125,9 +125,9 @@ describe("how-tos VENOM keeps", () => {
     await store.noteHowToStep({ device, requestId: uuidv7(), howtoId, number: 3, note: "Press Enter twice." });
     const taskId = await finishedGoal(device);
 
-    expect(await store.startHowTo({ device: stranger, requestId: uuidv7(), howtoId, taskId, stepByStep: false })).toBeNull();
+    expect(await store.startHowTo({ device: stranger, requestId: uuidv7(), howtoId, taskId, stepByStep: false, replay: true })).toBeNull();
     expect(await store.howTo(stranger.account_id, howtoId)).toBeNull();
-    const started = await store.startHowTo({ device, requestId: uuidv7(), howtoId, taskId, stepByStep: true });
+    const started = await store.startHowTo({ device, requestId: uuidv7(), howtoId, taskId, stepByStep: true, replay: true });
     expect(started).toMatchObject({ applied: 1, worked: 0 });
 
     const run = { accountId: device.account_id, taskId };
@@ -141,7 +141,7 @@ describe("how-tos VENOM keeps", () => {
     expect((await store.howTo(device.account_id, howtoId))?.worked).toBe(1);
 
     const entries = await owner<{ action: string; detail: unknown }[]>`select action, detail from audit_log where subject_id = ${howtoId} and action = 'howto.applied'`;
-    expect(entries).toEqual([{ action: "howto.applied", detail: { task_id: taskId, step_by_step: true } }]);
+    expect(entries).toEqual([{ action: "howto.applied", detail: { task_id: taskId, step_by_step: true, replay: true } }]);
 
     expect(await store.forgetHowTo({ device, requestId: uuidv7(), howtoId })).toBe(true);
     expect(await store.followedHowTo(run)).toBeNull();
@@ -167,7 +167,7 @@ describe("how-tos VENOM keeps", () => {
     await store.noteHowToStep({ device, requestId: uuidv7(), howtoId: saved.howto.id, number: 2, note: "Use the buttons." });
 
     const taskId = await finishedGoal(device);
-    await store.startHowTo({ device, requestId: uuidv7(), howtoId: saved.howto.id, taskId, stepByStep: false });
+    await store.startHowTo({ device, requestId: uuidv7(), howtoId: saved.howto.id, taskId, stepByStep: false, replay: true });
     expect(await store.howToReplay({ accountId: stranger.account_id, taskId })).toEqual([]);
     expect(await store.howToReplay({ accountId: device.account_id, taskId })).toEqual([
       { number: 1, said: "Open the Calculator app.", note: null, move: { name: "open", app: "Calculator", open: null, profile: null, window: null }, effects: [], target: null },
@@ -175,11 +175,43 @@ describe("how-tos VENOM keeps", () => {
       { number: 3, said: "Press Enter to see the total.", note: null, move: { name: "key", key: "enter" }, effects: [], target: { kind: null, name: null, window: "Calculator" } },
     ]);
 
+    const changedTask = await finishedGoal(device);
+    await store.startHowTo({ device, requestId: uuidv7(), howtoId: saved.howto.id, taskId: changedTask, stepByStep: false, replay: false });
+    expect(await store.howToReplay({ accountId: device.account_id, taskId: changedTask })).toEqual([]);
+
     const toldTask = await finishedGoal(device);
-    await store.startHowTo({ device, requestId: uuidv7(), howtoId: told.howto.id, taskId: toldTask, stepByStep: false });
+    await store.startHowTo({ device, requestId: uuidv7(), howtoId: told.howto.id, taskId: toldTask, stepByStep: false, replay: true });
     expect(await store.howToReplay({ accountId: device.account_id, taskId: toldTask })).toEqual([]);
 
     await moved(5, "done", { name: "pause", seconds: 1 }, null);
     expect(await store.howToReplay({ accountId: device.account_id, taskId })).toEqual([]);
+  });
+
+  it("learns the way of a finished job by itself, keeps one per job name, and never replaces her own how-to", async () => {
+    const device = await freshDevice();
+    const learn = (taskId: string, name: string, seconds: number) =>
+      store.learnHowTo({ accountId: device.account_id, deviceId: device.id, requestId: uuidv7(), taskId, name, app: "Calculator", seconds, steps });
+
+    const first = await learn(await finishedGoal(device), "Add numbers", 40);
+    if (first.kind !== "learned") {
+      throw new Error("should be learned");
+    }
+    expect(first.howto).toMatchObject({ name: "Add numbers", learned: "self", seconds: 40, applied: 0 });
+
+    const newer = await finishedGoal(device);
+    const again = await learn(newer, "add NUMBERS", 22);
+    expect(again).toMatchObject({ kind: "learned", howto: { id: first.howto.id, task_id: newer, seconds: 22, learned: "self" } });
+    expect((await store.howtos(device.account_id)).filter((howto) => howto.learned === "self")).toHaveLength(1);
+
+    const theirs = await save(device, null, "Weekly report");
+    expect(theirs.kind).toBe("saved");
+    expect(await learn(await finishedGoal(device), "Weekly report", 30)).toEqual({ kind: "theirs" });
+
+    const [logged] = await owner<{ actor: string; action: string }[]>`select actor, action from audit_log where subject_id = ${first.howto.id} order by id desc limit 1`;
+    expect(logged).toEqual({ actor: "venom", action: "howto.relearned" });
+
+    expect(await learn(newer, "Something else", 10)).toEqual({ kind: "theirs" });
+    const adopted = await save(device, newer, "My sums");
+    expect(adopted).toMatchObject({ kind: "saved", howto: { id: first.howto.id, name: "My sums", learned: "job", task_id: newer } });
   });
 });

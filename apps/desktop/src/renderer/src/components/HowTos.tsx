@@ -14,6 +14,7 @@ const learnedLook: Record<HowTo["learned"], { readonly icon: IconName; readonly 
   show: { icon: "eye", word: "Shown" },
   tell: { icon: "keyboard", word: "Told" },
   job: { icon: "list", word: "From a job" },
+  self: { icon: "sparkle", word: "Learned by itself" },
 };
 
 function lastedWords(seconds: number | null): string | null {
@@ -104,8 +105,13 @@ function Tile({ howto, now, run, onOpen, onPin }: { readonly howto: HowTo; reado
     <li className="group glass relative flex flex-col gap-4 overflow-hidden rounded-[20px] p-4 transition-[border-color,transform,box-shadow] duration-300 ease-ui hover:-translate-y-0.5 hover:border-green-400/40 hover:shadow-[0_0_40px_-16px_rgba(31,242,92,0.7)]">
       <div className={`pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-radial ${hue} opacity-70 blur-2xl`} />
       <div className="relative flex items-start justify-between gap-3">
-        <span className={`grid h-14 w-14 place-items-center rounded-[16px] border border-white/10 bg-linear-to-br ${hue} text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]`}>
+        <span className={`relative grid h-14 w-14 place-items-center rounded-[16px] border border-white/10 bg-linear-to-br ${hue} text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]`}>
           <Icon name={glyph} className="h-6 w-6" />
+          {howto.learned === "self" && (
+            <span title="VENOM learned this by itself" className="glossy absolute -right-1.5 -bottom-1.5 grid h-6 w-6 place-items-center rounded-full ring-2 ring-[#06110a] light:ring-[#ffffff]">
+              <Icon name="sparkle" className="h-3 w-3" />
+            </span>
+          )}
         </span>
         <div className="flex items-center gap-1">
           <button type="button" onClick={onPin} aria-pressed={howto.pinned} aria-label={howto.pinned ? "Unpin" : "Pin to the top"} className={`grid h-8 w-8 place-items-center rounded-full transition-colors ${howto.pinned ? "text-green-300" : "text-ink-faint hover:text-ink"}`}>
@@ -391,6 +397,7 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
   const now = Date.now();
   const open = state.howtos.find((howto) => howto.id === openId) ?? null;
   const shown = findHowTos(state.howtos, query);
+  const selfTaught = state.howtos.filter((howto) => howto.learned === "self").length;
 
   function run(howto: HowTo): Applying {
     const on = stepwise.has(howto.id);
@@ -448,6 +455,12 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a how-to" className="well h-11 w-full rounded-full pr-4 pl-11 text-[14.5px] text-ink outline-none placeholder:text-ink-muted focus:border-green-400/70 focus:shadow-glow" />
           </div>
           <span className={`${mark.tag} py-1.5`}>{state.howtos.length} learned</span>
+          {selfTaught > 0 && (
+            <span className="pill-on flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold">
+              <Icon name="sparkle" className="h-3 w-3" />
+              {selfTaught} by itself
+            </span>
+          )}
         </div>
       )}
       {state.loaded && state.howtos.length === 0 && (

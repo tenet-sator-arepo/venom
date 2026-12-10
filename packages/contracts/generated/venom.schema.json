@@ -2669,7 +2669,8 @@
       "enum": [
         "show",
         "tell",
-        "job"
+        "job",
+        "self"
       ]
     },
     "HowToList": {
@@ -2725,6 +2726,10 @@
           "maximum": 40
         },
         "step_by_step": {
+          "type": "boolean"
+        },
+        "changed": {
+          "default": false,
           "type": "boolean"
         }
       },
@@ -2879,6 +2884,10 @@
           ]
         },
         "step_by_step": {
+          "default": false,
+          "type": "boolean"
+        },
+        "changed": {
           "default": false,
           "type": "boolean"
         },
@@ -7223,6 +7232,12 @@
               "type": "null"
             }
           ]
+        },
+        "by_heart": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
         "created_at": {
           "type": "string",

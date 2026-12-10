@@ -20,7 +20,7 @@ export const howToLimits = {
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
 
 export const HowToLearned = z
-  .enum(["show", "tell", "job"])
+  .enum(["show", "tell", "job", "self"])
   .register(contracts, { id: "HowToLearned" });
 
 export const HowToStepKind = z
@@ -124,6 +124,7 @@ export const HowToPick = z
   .strictObject({
     number: z.int().min(1).max(howToLimits.offered),
     step_by_step: z.boolean(),
+    changed: z.boolean().default(false),
   })
   .register(contracts, { id: "HowToPick" });
 

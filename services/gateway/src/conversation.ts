@@ -209,11 +209,12 @@ async function planned({ tasks, identity, device, trace, onTask }: Exchange, ask
 interface Chosen {
   readonly howto: HowTo;
   readonly stepByStep: boolean;
+  readonly replay: boolean;
 }
 
 function chosen(offered: readonly HowTo[], pick: HowToPick | null): Chosen | null {
   const howto = pick === null ? undefined : offered[pick.number - 1];
-  return howto === undefined || pick === null ? null : { howto, stepByStep: pick.step_by_step };
+  return howto === undefined || pick === null ? null : { howto, stepByStep: pick.step_by_step, replay: !pick.changed };
 }
 
 async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null, resuming: Resumable | null): Promise<Reply> {
@@ -229,7 +230,7 @@ async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exch
       return { text: resumeStartWords(resuming.title ?? resuming.goal, target.name), taskId: task.id, kind: "report", started: { task, target } };
     }
     if (using !== null) {
-      const applied = await store.startHowTo({ device, requestId: trace.requestId, howtoId: using.howto.id, taskId: task.id, stepByStep: using.stepByStep });
+      const applied = await store.startHowTo({ device, requestId: trace.requestId, howtoId: using.howto.id, taskId: task.id, stepByStep: using.stepByStep, replay: using.replay });
       if (applied !== null) {
         onHowTo(applied, uuidv7());
         return { text: howToStartWords(applied.name, target.name, using.stepByStep), taskId: task.id, kind: "report", started: { task, target } };

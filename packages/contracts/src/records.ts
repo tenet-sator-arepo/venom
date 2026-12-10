@@ -355,6 +355,7 @@ export const Task = z
     asking: GoalQuestion.nullable().default(null),
     title: said(goalLimits.title).nullable().default(null),
     brief: said(goalLimits.brief).nullable().default(null),
+    by_heart: z.int().nonnegative().default(0),
     created_at: Timestamp,
     updated_at: Timestamp,
   })

@@ -1,4 +1,4 @@
-import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type MessageEvent, type MoveRequest, type TaskEvent } from "@venom/contracts";
+import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type HowToEvent, type MessageEvent, type MoveRequest, type TaskEvent, type TurnRequest } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { howToWords } from "../src/routes/howtos.ts";
@@ -239,6 +239,40 @@ describe("how-tos: she asks for one in her own words, or teaches one by typing",
       await near.until((event) => event.type === "howto" && event.howto.id === howto.id && event.howto.applied === 1);
       await near.until(completedTask(started.task.id));
       expect(gateway.brain.requests.at(-1)?.howtos.some((choice) => choice.name === howto.name && choice.app === "Calculator")).toBe(true);
+    } finally {
+      gateway.brain.script = handToLoop;
+    }
+  });
+
+  it("learns a job that went well by itself, then does the same job by heart, and follows it only as a guide when she changes it", async () => {
+    gateway.brain.mover = movesWith([opening, typing, pressing, finished]);
+    const first = "Open Calculator and find 1+2+3.";
+    expect((await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text: first } })).status).toBe(202);
+    const done = (await near.until((event) => completedGoal(event) && event.task.request_text === first)) as TaskEvent;
+    const kept = (await near.until((event) => event.type === "howto" && event.howto.task_id === done.task.id && event.howto.learned === "self")) as HowToEvent;
+    expect(kept.howto.steps.map((step) => step.kind)).toEqual(["open", "type", "key"]);
+
+    const pick = (changed: boolean) => (request: TurnRequest) => {
+      const offered = request.howtos.find((choice) => choice.name === kept.howto.name);
+      return [{ type: "done" as const, intent: "task" as const, text: request.text, document: null, plan: null, howto: offered === undefined ? undefined : { number: offered.number, step_by_step: false, changed }, model: null, usage: { input_tokens: 300, output_tokens: 8, cost_micro_usd: 400 } }];
+    };
+    try {
+      gateway.brain.script = pick(false);
+      const asked = recording([finished]);
+      const again = "find 1+2+3 in Calculator again";
+      expect((await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text: again } })).status).toBe(202);
+      const repeated = (await near.until((event) => completedGoal(event) && event.task.request_text === again)) as TaskEvent;
+      expect(repeated.task.by_heart).toBe(3);
+      expect(asked).toHaveLength(1);
+
+      gateway.brain.script = pick(true);
+      const guided = recording([opening, typing, pressing, finished]);
+      const changed = "find 4+5+6 in Calculator";
+      expect((await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text: changed } })).status).toBe(202);
+      const followed = (await near.until((event) => completedGoal(event) && event.task.request_text === changed)) as TaskEvent;
+      expect(followed.task.by_heart).toBe(0);
+      expect(guided).toHaveLength(4);
+      expect(guided[0]?.howto?.name).toBe(kept.howto.name);
     } finally {
       gateway.brain.script = handToLoop;
     }

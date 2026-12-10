@@ -61,6 +61,7 @@ export interface Goals {
   note(accountId: string, moveId: string, words: string): Promise<MoveChange | null>;
   hold(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
   track(accountId: string, taskId: string, checklist: readonly ChecklistStep[], title: string | null): Promise<Task | null>;
+  byHeart(accountId: string, taskId: string): Promise<Task | null>;
   ask(accountId: string, taskId: string, question: GoalQuestion | null): Promise<Task | null>;
   carryOn(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
   end(accountId: string, taskId: string, status: GoalEnd, result: string, requestId: string, brief?: string | null): Promise<Task | null>;
@@ -436,6 +437,17 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
         }
         await audit(tx, system(accountId), requestId, "system", "goal.carried_on", taskId);
         return settle(tx, accountId, taskId);
+      });
+    },
+
+    async byHeart(accountId, taskId) {
+      return sql.begin(async (tx) => {
+        const [row] = await tx<{ id: string }[]>`
+          update tasks set by_heart = by_heart + 1
+          where id = ${taskId} and account_id = ${accountId} and kind = 'goal' and status = any(${openTaskStatuses})
+          returning id
+        `;
+        return row === undefined ? null : settle(tx, accountId, taskId);
       });
     },
 

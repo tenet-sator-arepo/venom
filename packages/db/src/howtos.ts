@@ -15,6 +15,19 @@ export interface SaveHowToInput {
 
 export type Saved = { readonly kind: "saved"; readonly howto: HowTo } | { readonly kind: "exists" } | { readonly kind: "full" };
 
+export interface LearnHowToInput {
+  readonly accountId: string;
+  readonly deviceId: string;
+  readonly requestId: string;
+  readonly taskId: string;
+  readonly name: string;
+  readonly app: string | null;
+  readonly seconds: number;
+  readonly steps: readonly HowToStep[];
+}
+
+export type Learned = { readonly kind: "learned"; readonly howto: HowTo } | { readonly kind: "theirs" } | { readonly kind: "full" };
+
 export interface HowToTarget {
   readonly device: DeviceRef;
   readonly requestId: string;
@@ -36,6 +49,7 @@ export type Noted = { readonly kind: "noted"; readonly howto: HowTo } | { readon
 export interface HowToStart extends HowToTarget {
   readonly taskId: string;
   readonly stepByStep: boolean;
+  readonly replay: boolean;
 }
 
 export interface HowToRunRef {
@@ -54,6 +68,7 @@ export interface ReplayStep {
 
 export interface HowToStore {
   saveHowTo(input: SaveHowToInput): Promise<Saved>;
+  learnHowTo(input: LearnHowToInput): Promise<Learned>;
   howtos(accountId: string): Promise<HowTo[]>;
   changeHowTo(change: HowToChange): Promise<HowTo | null>;
   noteHowToStep(note: StepNote): Promise<Noted>;
@@ -108,9 +123,22 @@ export function howToStore(sql: Sql): HowToStore {
           return { kind: "full" };
         }
         if (taskId !== null) {
-          const [existing] = await tx`select 1 from howtos where account_id = ${device.account_id} and task_id = ${taskId}`;
-          if (existing !== undefined) {
+          const [existing] = await tx<{ id: string; learned: string }[]>`select id, learned from howtos where account_id = ${device.account_id} and task_id = ${taskId}`;
+          if (existing !== undefined && existing.learned !== "self") {
             return { kind: "exists" };
+          }
+          if (existing !== undefined) {
+            const [adopted] = await tx<HowToRow[]>`
+              update howtos set learned = ${learned}, name = ${name}, updated_at = clock_timestamp()
+              where id = ${existing.id} and account_id = ${device.account_id}
+              returning ${tx.unsafe(columns)}
+            `;
+            if (adopted === undefined) {
+              throw new Error("Keeping a learned how-to returned no row");
+            }
+            const howto = toHowTo(adopted);
+            await audit(tx, { device, requestId, howtoId: howto.id }, "howto.saved", { learned, steps: howto.steps.length, task_id: taskId });
+            return { kind: "saved", howto };
           }
         }
         const [row] = await tx<HowToRow[]>`
@@ -123,6 +151,51 @@ export function howToStore(sql: Sql): HowToStore {
         }
         await audit(tx, { device, requestId, howtoId: row.id }, "howto.saved", { learned, steps: steps.length, ...(taskId === null ? {} : { task_id: taskId }) });
         return { kind: "saved", howto: toHowTo(row) };
+      });
+    },
+
+    async learnHowTo({ accountId, deviceId, requestId, taskId, name, app, seconds, steps }) {
+      return sql.begin(async (tx): Promise<Learned> => {
+        await tx`select pg_advisory_xact_lock(hashtextextended(${`howtos:${accountId}`}, 0))`;
+        const [kept] = await tx`select 1 from howtos where account_id = ${accountId} and task_id = ${taskId}`;
+        if (kept !== undefined) {
+          return { kind: "theirs" };
+        }
+        const [same] = await tx<{ id: string; learned: string }[]>`
+          select id, learned from howtos
+          where account_id = ${accountId} and lower(name) = lower(${name})
+          order by updated_at desc
+          limit 1
+        `;
+        if (same !== undefined && same.learned !== "self") {
+          return { kind: "theirs" };
+        }
+        if (same === undefined) {
+          const [{ count } = { count: 0 }] = await tx<{ count: number }[]>`select count(*)::int as count from howtos where account_id = ${accountId}`;
+          if (count >= howToLimits.items) {
+            return { kind: "full" };
+          }
+        }
+        const [row] =
+          same === undefined
+            ? await tx<HowToRow[]>`
+                insert into howtos (account_id, device_id, task_id, name, app, learned, seconds, steps)
+                values (${accountId}, ${deviceId}, ${taskId}, ${name}, ${app}, 'self', ${seconds}, ${tx.json(stored(steps))})
+                returning ${tx.unsafe(columns)}
+              `
+            : await tx<HowToRow[]>`
+                update howtos set task_id = ${taskId}, app = ${app}, seconds = ${seconds}, steps = ${tx.json(stored(steps))}, updated_at = clock_timestamp()
+                where id = ${same.id} and account_id = ${accountId}
+                returning ${tx.unsafe(columns)}
+              `;
+        if (row === undefined) {
+          throw new Error("Learning a how-to returned no row");
+        }
+        await tx`
+          insert into audit_log (account_id, device_id, request_id, actor, action, subject_id, detail)
+          values (${accountId}, ${deviceId}, ${requestId}, 'venom', ${same === undefined ? "howto.learned" : "howto.relearned"}, ${row.id}, ${tx.json({ task_id: taskId, steps: steps.length })})
+        `;
+        return { kind: "learned", howto: toHowTo(row) };
       });
     },
 
@@ -179,7 +252,7 @@ export function howToStore(sql: Sql): HowToStore {
       return row === undefined ? null : toHowTo(row);
     },
 
-    async startHowTo({ device, requestId, howtoId, taskId, stepByStep }) {
+    async startHowTo({ device, requestId, howtoId, taskId, stepByStep, replay }) {
       return sql.begin(async (tx) => {
         const [row] = await tx.unsafe<HowToRow[]>(
           `update howtos set applied = applied + 1, updated_at = clock_timestamp()
@@ -191,10 +264,10 @@ export function howToStore(sql: Sql): HowToStore {
           return null;
         }
         await tx`
-          insert into howto_runs (task_id, account_id, howto_id, step_by_step)
-          values (${taskId}, ${device.account_id}, ${howtoId}, ${stepByStep})
+          insert into howto_runs (task_id, account_id, howto_id, step_by_step, replay)
+          values (${taskId}, ${device.account_id}, ${howtoId}, ${stepByStep}, ${replay})
         `;
-        await audit(tx, { device, requestId, howtoId }, "howto.applied", { task_id: taskId, step_by_step: stepByStep });
+        await audit(tx, { device, requestId, howtoId }, "howto.applied", { task_id: taskId, step_by_step: stepByStep, replay });
         return toHowTo(row);
       });
     },
@@ -210,7 +283,7 @@ export function howToStore(sql: Sql): HowToStore {
 
     async howToReplay({ accountId, taskId }) {
       const [howto] = await sql<{ source: string | null; steps: unknown }[]>`
-        select h.task_id as source, h.steps
+        select case when r.replay then h.task_id end as source, h.steps
         from howto_runs r join howtos h on h.id = r.howto_id
         where r.task_id = ${taskId} and r.account_id = ${accountId}
       `;

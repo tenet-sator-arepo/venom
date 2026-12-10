@@ -273,7 +273,7 @@ class HowToChoice(BaseModel):
     app: App | None
 
 
-type HowToLearned = Literal["show", "tell", "job"]
+type HowToLearned = Literal["show", "tell", "job", "self"]
 
 
 type Note = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
@@ -292,6 +292,7 @@ class HowToPick(BaseModel):
     )
     number: Annotated[int, Field(ge=1, le=40)]
     step_by_step: bool
+    changed: bool = False
 
 
 class HowToRemovedEvent(BaseModel):
@@ -1415,6 +1416,7 @@ class Intent(BaseModel):
     kind: IntentKind
     howto: Howto | None = None
     step_by_step: bool = False
+    changed: bool = False
     resume: Resume | None = None
     level: EngineLevel | None = None
     start: ScreenOpen | None = None
@@ -2339,6 +2341,7 @@ class Task(BaseModel):
     asking: GoalQuestion | None = None
     title: Title3 | None = None
     brief: Brief2 | None = None
+    by_heart: Annotated[int, Field(ge=0, le=9007199254740991)] = 0
     created_at: AwareDatetime
     updated_at: AwareDatetime
 

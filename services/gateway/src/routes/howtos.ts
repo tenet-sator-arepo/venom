@@ -155,7 +155,7 @@ export function howToRoutes(app: FastifyInstance, { store, tasks, goals, loop, p
       throw conflict(howToWords.noComputer);
     }
     const task = await loop.begin(device, howto.name, target, request.id);
-    const applied = (await store.startHowTo({ device, requestId: request.id, howtoId: howto.id, taskId: task.id, stepByStep: step_by_step })) ?? howto;
+    const applied = (await store.startHowTo({ device, requestId: request.id, howtoId: howto.id, taskId: task.id, stepByStep: step_by_step, replay: true })) ?? howto;
     broadcastTask(device.account_id, uuidv7(), task);
     broadcastHowTo(device.account_id, uuidv7(), applied);
     await say(task, "report", howToStartWords(applied.name, target.name, step_by_step), null);

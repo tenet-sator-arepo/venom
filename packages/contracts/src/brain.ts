@@ -57,6 +57,7 @@ export const Intent = z
     kind: IntentKind,
     howto: z.int().min(1).max(howToLimits.offered).nullable().default(null),
     step_by_step: z.boolean().default(false),
+    changed: z.boolean().default(false),
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
