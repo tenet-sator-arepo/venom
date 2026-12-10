@@ -49,7 +49,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { v7 as uuidv7 } from "uuid";
 import { BrainError, type Brain } from "./brain.ts";
 import type { LiveHub } from "./live-hub.ts";
-import { focusOnly, knownMove, targetOf } from "./replay.ts";
+import { focusOnly, knownMove, placeOf, targetOf } from "./replay.ts";
 import type { SaidKind } from "./runner.ts";
 import { thumbnailOf } from "./thumbnail.ts";
 import {
@@ -189,6 +189,7 @@ interface Turn {
   readonly howto: FollowHowTo | null;
   replay: readonly ReplayStep[];
   replayed: number;
+  onPath: boolean;
   start: ScreenOpen | null;
   sure: ReplayStep[];
   sureOf: number;
@@ -547,6 +548,7 @@ export class GoalLoop {
       howto,
       replay,
       replayed: 0,
+      onPath: true,
       start: carried === null && howto === null && replay.length === 0 ? start : null,
       sure: [],
       sureOf: 0,
@@ -723,13 +725,17 @@ export class GoalLoop {
       turn.replayed += 1;
     }
     const step = turn.replay[turn.replayed];
-    const known = step === undefined || driving.guidance.length > 0 ? null : knownMove(step, observation);
-    if (known === null) {
+    if (step === undefined || step.note !== null || driving.guidance.length > 0) {
       turn.replay = [];
       return null;
     }
-    turn.replayed += 1;
-    return known;
+    const place = placeOf(turn.replay, turn.replayed, observation, turn.onPath);
+    turn.onPath = place !== null;
+    if (place === null) {
+      return null;
+    }
+    turn.replayed = place.at + 1;
+    return place.move;
   }
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {

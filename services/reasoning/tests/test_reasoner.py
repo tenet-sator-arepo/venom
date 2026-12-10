@@ -485,6 +485,18 @@ async def test_drops_fields_the_move_shape_does_not_have() -> None:
     assert [call.model for call in provider.calls] == ["primary"]
 
 
+async def test_forgets_a_checklist_place_beyond_the_checklist_and_keeps_the_move() -> None:
+    beyond = '{"next": {"kind": "move", "intent": "Open the first repository in the Top repositories list", "effects": [], "move": {"name": "click", "mark": 58, "point": null, "double": false}}, "seen": "The GitHub dashboard lists Slasher-42/investment_ready first.", "on": 9, "steps": null, "title": null}'
+    provider = ScriptedProvider({"primary": [structured(beyond, "primary")]})
+    events = await run(provider, request("Look", role="act", output=MOVE_OUTPUT, picture="QUJD"), ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    chosen = NextMove.model_validate_json(events[-1].text)
+    assert isinstance(chosen.next, MakeMove)
+    assert (chosen.on, chosen.next.move.model_dump()["mark"]) == (None, 58)
+    assert [call.model for call in provider.calls] == ["primary"]
+
+
 async def test_drops_an_extra_field_from_a_key_move_even_though_key_is_also_the_move_name() -> None:
     extra = '{"next": {"kind": "move", "intent": "Confirm the Git page is in front", "effects": [], "move": {"name": "key", "key": "escape", "mark": null}, "then": []}, "seen": "The Git for Windows page is open.", "on": 2, "steps": null, "title": null, "answer": null}'
     provider = ScriptedProvider({"primary": [structured(extra, "primary")]})

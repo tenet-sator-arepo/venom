@@ -89,9 +89,11 @@ describe("how-tos made from a finished job", () => {
       { number: 1, kind: "open", label: "Calculator", said: "Open Calculator", note: null },
       { number: 2, kind: "key", label: "Enter", said: "Press Enter", note: null },
     ]);
-    expect(howToChoices([{ name: "Morning news", app: "Chrome" }, { name: "Sum", app: null }])).toEqual([
-      { number: 1, name: "Morning news", app: "Chrome" },
-      { number: 2, name: "Sum", app: null },
+    const news = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e81";
+    const learned = new Map([[news, "  open chrome with slasher\n and read the   news "]]);
+    expect(howToChoices([{ id: news, name: "Morning news", app: "Chrome" }, { id: "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e82", name: "Sum", app: null }], learned)).toEqual([
+      { number: 1, name: "Morning news", app: "Chrome", asked: "open chrome with slasher and read the news" },
+      { number: 2, name: "Sum", app: null, asked: null },
     ]);
     expect(Intent.parse({ kind: "task" })).toEqual({ kind: "task", howto: null, step_by_step: false, changed: false, resume: null, level: null, start: null });
   });

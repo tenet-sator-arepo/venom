@@ -96,12 +96,13 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
   const { store, brain, memory, loop, engine, trace, device, signal } = exchange;
   const asked = question.message;
   const remembered = await remember(exchange, question);
-  const [history, recall, target, howtos, resumable] = await Promise.all([
+  const [history, recall, target, howtos, resumable, learnedFrom] = await Promise.all([
     store.conversationBefore(device.account_id, asked.id, historyLimit),
     memory.recall(device.account_id, asked.text, trace.requestId),
     loop.target(device),
     store.howtos(device.account_id),
     loop.resumable(device.account_id).catch(() => []),
+    store.howToWords(device.account_id).catch(() => new Map<string, string>()),
   ]);
   const offered = target === null ? [] : howtos.slice(0, howToLimits.offered);
   const jobs = target === null ? [] : resumable;
@@ -115,7 +116,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
     remembered: remembered?.context ?? null,
     connectors: [],
     task_mode: target === null ? "plan" : "loop",
-    howtos: howToChoices(offered),
+    howtos: howToChoices(offered, learnedFrom),
     jobs: jobs.map((job, index) => ({ number: index + 1, title: job.title, goal: job.goal })),
     text: withoutLaterAsk(asked.text),
   });

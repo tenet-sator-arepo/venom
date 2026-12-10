@@ -996,16 +996,20 @@ describe("Definition of done 4: guidance while it works reaches every move after
     let release = () => {};
     gateway.brain.mover = once([waiting, waiting, finished], new Promise<void>((resolve) => (release = resolve)));
     const { here, near } = await account();
+    const before = gateway.brain.moves.length;
     await say(here, "Find the search box");
     await near.until((event) => event.type === "task" && event.task.kind === "goal");
-    while (gateway.brain.moves.length === 0 || near.looks.length === 0) {
+    while (gateway.brain.moves.length === before || near.looks.length === 0) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
+    const asked = gateway.brain.moves.length;
     const guided = await say(here, "use the search box instead");
     expect(((await near.until(answered(guided))) as MessageEvent).message.text).toBe("Got it. I will use that in my next move.");
     release();
     await near.until(goal("completed"));
-    expect(gateway.brain.moves.slice(-3).map((request) => request.guidance)).toEqual([[], ["use the search box instead"], ["use the search box instead"]]);
+    expect(gateway.brain.moves[asked - 1]?.guidance).toEqual([]);
+    expect(gateway.brain.moves.length).toBeGreaterThanOrEqual(asked + 2);
+    expect(gateway.brain.moves.slice(asked).map((request) => request.guidance)).toEqual(gateway.brain.moves.slice(asked).map(() => ["use the search box instead"]));
   });
 
   it("passes on her answer when VENOM asks her something", async () => {

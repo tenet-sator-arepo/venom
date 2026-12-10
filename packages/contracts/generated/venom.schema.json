@@ -2622,6 +2622,20 @@
               "type": "null"
             }
           ]
+        },
+        "asked": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

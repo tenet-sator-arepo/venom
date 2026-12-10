@@ -264,6 +264,9 @@ type App = Annotated[str, Field(max_length=80, min_length=1, pattern="\\S")]
 type Seconds = Annotated[int, Field(ge=0, le=9007199254740991)]
 
 
+type Asked = Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
+
+
 class HowToChoice(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -271,6 +274,7 @@ class HowToChoice(BaseModel):
     number: Annotated[int, Field(ge=1, le=40)]
     name: Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
     app: App | None
+    asked: Asked | None = None
 
 
 type HowToLearned = Literal["show", "tell", "job", "self"]

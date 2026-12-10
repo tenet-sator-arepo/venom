@@ -68,6 +68,36 @@ export function focusOnly(step: ReplayStep, next: ReplayStep | undefined, seen: 
   return typed && sameWindow(step.target, seen) && sameWindow(next.target, seen);
 }
 
+const lookAhead = 6;
+
+function anchored({ move, target }: ReplayStep): boolean {
+  const named = (target?.name?.trim() ?? "") !== "" && (target?.window?.trim() ?? "") !== "";
+  return named && (move.name === "click" || move.name === "type" || move.name === "scroll") && move.mark !== null;
+}
+
+export interface Place {
+  readonly at: number;
+  readonly move: MakeMove;
+}
+
+export function placeOf(steps: readonly ReplayStep[], from: number, seen: Observation, onPath: boolean): Place | null {
+  const end = Math.min(steps.length, from + lookAhead);
+  for (let at = from; at < end; at += 1) {
+    const step = steps[at];
+    if (step === undefined || step.note !== null) {
+      return null;
+    }
+    if (!anchored(step) && (at > from || !onPath)) {
+      continue;
+    }
+    const move = knownMove(step, seen);
+    if (move !== null) {
+      return { at, move };
+    }
+  }
+  return null;
+}
+
 export function knownMove(step: ReplayStep, seen: Observation): MakeMove | null {
   if (step.note !== null) {
     return null;

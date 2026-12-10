@@ -53,6 +53,7 @@ REAL_WORDS = 2
 REAL_LETTERS = 5
 
 LIFTED = ("seen", "steps", "on", "title")
+UNPLACED = frozenset({"less_than_equal", "greater_than_equal", "int_type", "int_parsing", "int_from_float"})
 FILL_ROUNDS = 4
 
 SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Calendar"}
@@ -305,6 +306,9 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
         return False
     fields = cast(dict[str, object], here)
     name = cast(str, last)
+    if name == "on" and kind in UNPLACED:
+        fields[name] = None
+        return True
     if kind == "missing" and name not in fields:
         fields[name] = None
         return True

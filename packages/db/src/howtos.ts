@@ -70,6 +70,7 @@ export interface HowToStore {
   saveHowTo(input: SaveHowToInput): Promise<Saved>;
   learnHowTo(input: LearnHowToInput): Promise<Learned>;
   howtos(accountId: string): Promise<HowTo[]>;
+  howToWords(accountId: string): Promise<Map<string, string>>;
   changeHowTo(change: HowToChange): Promise<HowTo | null>;
   noteHowToStep(note: StepNote): Promise<Noted>;
   forgetHowTo(target: HowToTarget): Promise<boolean>;
@@ -205,6 +206,15 @@ export function howToStore(sql: Sql): HowToStore {
         [accountId, howToLimits.items],
       );
       return rows.map(toHowTo);
+    },
+
+    async howToWords(accountId) {
+      const rows = await sql<{ id: string; asked: string }[]>`
+        select h.id, t.request_text as asked
+        from howtos h join tasks t on t.id = h.task_id and t.account_id = h.account_id
+        where h.account_id = ${accountId}
+      `;
+      return new Map(rows.map((row) => [row.id, row.asked]));
     },
 
     async changeHowTo({ device, requestId, howtoId, name, pinned }) {

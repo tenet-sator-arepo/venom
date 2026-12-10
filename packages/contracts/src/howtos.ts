@@ -15,6 +15,7 @@ export const howToLimits = {
   told: 2000,
   lines: 12,
   question: 300,
+  asked: 200,
 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
@@ -117,6 +118,7 @@ export const HowToChoice = z
     number: z.int().min(1).max(howToLimits.offered),
     name: said(howToLimits.name),
     app: said(howToLimits.app).nullable(),
+    asked: said(howToLimits.asked).nullable().default(null),
   })
   .register(contracts, { id: "HowToChoice" });
 
@@ -263,8 +265,11 @@ export function taughtSteps(steps: readonly TaughtStep[]): HowToStep[] {
   return steps.slice(0, howToLimits.steps).map((step, index) => ({ number: index + 1, ...step, note: null }));
 }
 
-export function howToChoices(howtos: readonly Pick<HowTo, "name" | "app">[]): HowToChoice[] {
-  return howtos.slice(0, howToLimits.offered).map(({ name, app }, index) => ({ number: index + 1, name, app }));
+export function howToChoices(howtos: readonly Pick<HowTo, "id" | "name" | "app">[], asked: ReadonlyMap<string, string> = new Map()): HowToChoice[] {
+  return howtos.slice(0, howToLimits.offered).map(({ id, name, app }, index) => {
+    const words = asked.get(id)?.replace(/\s+/gu, " ").trim() ?? "";
+    return { number: index + 1, name, app, asked: words === "" ? null : shortened(words, howToLimits.asked) };
+  });
 }
 
 export function howToName(text: string): string {

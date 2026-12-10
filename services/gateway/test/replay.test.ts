@@ -1,7 +1,7 @@
 import { Observation, type ScreenMark } from "@venom/contracts";
 import type { ReplayStep } from "@venom/db";
 import { describe, expect, it } from "vitest";
-import { focusOnly, knownMove, replayed, targetOf } from "../src/replay.ts";
+import { focusOnly, knownMove, placeOf, replayed, targetOf } from "../src/replay.ts";
 
 function mark(id: number, name: string, kind: ScreenMark["kind"] = "button", password = false): ScreenMark {
   return { id, kind, name, editable: kind === "box", password, box: { x: id * 10, y: 10, width: 8, height: 8 } };
@@ -71,5 +71,40 @@ describe("replay: known steps are made exactly, without thinking", () => {
     expect(knownMove(step(open, null, "Use the scientific mode."), screen([]))).toBeNull();
     expect(knownMove(step(open, null), screen([]))).toEqual({ kind: "move", intent: "Press the button.", effects: [], move: open, then: [] });
     expect(knownMove(step({ ...open, window: 2 }, null), screen([]))).toBeNull();
+  });
+});
+
+describe("replay finds its place in a remembered way", () => {
+  const github = "GitHub - Google Chrome";
+  const open = step({ name: "open", app: "Google Chrome", open: "github.com", profile: "slasher", window: null }, null);
+  const signIn = step({ name: "click", mark: 4, point: null, double: false }, { kind: "link", name: "Sign in", window: github });
+  const google = step({ name: "click", mark: 6, point: null, double: false }, { kind: "button", name: "Continue with Google", window: "Sign in to GitHub - Google Chrome" });
+  const settle = step({ name: "pause", seconds: 2 }, null);
+  const repo = step({ name: "click", mark: 9, point: null, double: false }, { kind: "link", name: "Slasher-42/investment_ready", window: github });
+  const way = [open, signIn, google, settle, repo];
+  const dashboard = screen([mark(1, "Dashboard", "link"), mark(2, "Slasher-42/investment_ready", "link")], github);
+
+  it("skips the steps that are already done, like signing in, and goes to the step the screen shows", () => {
+    expect(placeOf(way, 1, dashboard, true)).toEqual({ at: 4, move: { kind: "move", intent: "Press the button.", effects: [], move: { name: "click", mark: 2, point: null, double: false }, then: [] } });
+  });
+
+  it("makes the next step as before when it fits, even one with no button to find", () => {
+    expect(placeOf(way, 0, screen([]), true)?.at).toBe(0);
+    expect(placeOf(way, 3, screen([]), true)?.at).toBe(3);
+  });
+
+  it("never jumps to an app, a wait or a key out of order, and after its own thinking only to a named button", () => {
+    expect(placeOf(way, 0, screen([]), false)).toBeNull();
+    expect(placeOf([open, settle], 0, screen([]), true)?.at).toBe(0);
+    expect(placeOf([signIn, settle], 0, screen([]), true)).toBeNull();
+    expect(placeOf(way, 3, dashboard, false)?.at).toBe(4);
+  });
+
+  it("stops at a step she wrote a note on, and does not look further than six steps ahead", () => {
+    const noted = step({ name: "click", mark: 3, point: null, double: false }, { kind: "button", name: "Fork", window: github }, "Never fork it.");
+    expect(placeOf([signIn, noted, repo], 0, dashboard, true)).toBeNull();
+    const far = [signIn, signIn, signIn, signIn, signIn, signIn, repo];
+    expect(placeOf(far, 0, dashboard, true)).toBeNull();
+    expect(placeOf(far, 1, dashboard, true)?.at).toBe(6);
   });
 });
