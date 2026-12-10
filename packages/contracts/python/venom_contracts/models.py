@@ -14,6 +14,9 @@ class AddPower(BaseModel):
     units: Annotated[int, Field(ge=1, le=1000000)]
 
 
+type AllowedApp = Literal["terminal", "code_editor", "ai_chat"]
+
+
 class AnswerEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1179,6 +1182,7 @@ class AnswerJudgement(BaseModel):
     )
     kind: AnswerKind
     engine: EngineId | None = None
+    allows: Annotated[list[AllowedApp], Field(max_length=3)] = []
 
 
 class ApiError(BaseModel):
@@ -1432,6 +1436,7 @@ class Intent(BaseModel):
     resume: Resume | None = None
     level: EngineLevel | None = None
     start: ScreenOpen | None = None
+    allows: Annotated[list[AllowedApp], Field(max_length=3)] = []
 
 
 class JudgeDone(BaseModel):
@@ -1441,6 +1446,7 @@ class JudgeDone(BaseModel):
     type: Literal["judged"]
     kind: AnswerKind
     engine: EngineId | None = None
+    allows: Annotated[list[AllowedApp], Field(max_length=3)] = []
     model: ModelName
     usage: TokenUsage
 
@@ -2392,6 +2398,7 @@ class TurnDone(BaseModel):
     resume: Resume | None = None
     level: EngineLevel | None = None
     start: ScreenOpen | None = None
+    allows: Annotated[list[AllowedApp], Field(max_length=3)] = []
     model: ModelName | None
     usage: TokenUsage
 

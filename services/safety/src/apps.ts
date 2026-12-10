@@ -1,33 +1,36 @@
-import type { Observation, ScreenKey, ScreenMove } from "@venom/contracts";
+import type { AllowedApp, Observation, ScreenKey, ScreenMove } from "@venom/contracts";
 
 interface GuardedApp {
   readonly name: string;
+  readonly kind: AllowedApp | null;
   readonly processes: readonly string[];
-  readonly said: readonly string[];
+  readonly names: readonly string[];
 }
 
 const guardedApps: readonly GuardedApp[] = [
-  { name: "VS Code", processes: ["code", "code - insiders", "vscodium"], said: ["vs code", "vscode", "visual studio code", "vscodium"] },
-  { name: "Visual Studio", processes: ["devenv"], said: ["visual studio"] },
-  { name: "Cursor", processes: ["cursor"], said: ["cursor app", "cursor editor", "cursor ide"] },
-  { name: "Windsurf", processes: ["windsurf"], said: ["windsurf"] },
-  { name: "Zed", processes: ["zed"], said: ["zed app", "zed editor"] },
-  { name: "Sublime Text", processes: ["sublime_text"], said: ["sublime", "sublime text"] },
+  { name: "VS Code", kind: "code_editor", processes: ["code", "code - insiders", "vscodium"], names: ["vs code", "vscode", "visual studio code", "vscodium"] },
+  { name: "Visual Studio", kind: "code_editor", processes: ["devenv"], names: ["visual studio"] },
+  { name: "Cursor", kind: "code_editor", processes: ["cursor"], names: ["cursor"] },
+  { name: "Windsurf", kind: "code_editor", processes: ["windsurf"], names: ["windsurf"] },
+  { name: "Zed", kind: "code_editor", processes: ["zed"], names: ["zed"] },
+  { name: "Sublime Text", kind: "code_editor", processes: ["sublime_text"], names: ["sublime", "sublime text"] },
   {
     name: "this code editor",
+    kind: "code_editor",
     processes: ["idea64", "pycharm64", "webstorm64", "rider64", "clion64", "goland64", "phpstorm64", "rubymine64", "datagrip64", "studio64"],
-    said: ["intellij", "pycharm", "webstorm", "rider", "clion", "goland", "phpstorm", "rubymine", "datagrip", "android studio"],
+    names: ["intellij", "pycharm", "webstorm", "rider", "clion", "goland", "phpstorm", "rubymine", "datagrip", "android studio"],
   },
   {
     name: "the terminal",
+    kind: "terminal",
     processes: ["windowsterminal", "openconsole", "conhost", "cmd", "powershell", "pwsh", "powershell_ise", "wsl", "bash", "mintty", "alacritty", "wezterm-gui", "warp"],
-    said: ["terminal", "powershell", "command prompt", "cmd", "wsl"],
+    names: ["terminal", "windows terminal", "powershell", "command prompt", "cmd", "wsl"],
   },
-  { name: "the Claude app", processes: ["claude"], said: ["claude"] },
-  { name: "ChatGPT", processes: ["chatgpt"], said: ["chatgpt", "chat gpt"] },
-  { name: "Copilot", processes: ["copilot", "m365copilot"], said: ["copilot"] },
-  { name: "Perplexity", processes: ["perplexity"], said: ["perplexity"] },
-  { name: "VENOM itself", processes: ["venom", "electron"], said: [] },
+  { name: "the Claude app", kind: "ai_chat", processes: ["claude"], names: ["claude"] },
+  { name: "ChatGPT", kind: "ai_chat", processes: ["chatgpt"], names: ["chatgpt"] },
+  { name: "Copilot", kind: "ai_chat", processes: ["copilot", "m365copilot"], names: ["copilot"] },
+  { name: "Perplexity", kind: "ai_chat", processes: ["perplexity"], names: ["perplexity"] },
+  { name: "VENOM itself", kind: null, processes: ["venom", "electron"], names: [] },
 ];
 
 const freeKeys: ReadonlySet<ScreenKey> = new Set(["win", "win+d", "alt+tab"]);
@@ -36,21 +39,13 @@ function plain(words: string): string {
   return words.toLowerCase().replace(/\.exe$/, "").replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
 }
 
-function mentions(words: string, phrase: string): boolean {
-  return ` ${plain(words)} `.includes(` ${plain(phrase)} `);
-}
-
 function byProcess(app: string): GuardedApp | null {
   const process = app.toLowerCase().replace(/\.exe$/, "").trim();
   return guardedApps.find((guarded) => guarded.processes.includes(process)) ?? null;
 }
 
 function byName(app: string): GuardedApp | null {
-  return byProcess(app) ?? guardedApps.find((guarded) => guarded.said.some((phrase) => plain(app) === plain(phrase))) ?? null;
-}
-
-function named(guarded: GuardedApp, said: readonly string[]): boolean {
-  return guarded.said.some((phrase) => said.some((words) => mentions(words, phrase)));
+  return byProcess(app) ?? guardedApps.find((guarded) => guarded.names.some((name) => plain(app) === plain(name))) ?? null;
 }
 
 function reached(move: ScreenMove, seen: Pick<Observation, "app" | "open">): GuardedApp | null {
@@ -72,10 +67,10 @@ function reached(move: ScreenMove, seen: Pick<Observation, "app" | "open">): Gua
 }
 
 export function handsOffWords(app: string): string {
-  return `I keep my hands off ${app} unless you ask for it by name, so I did not touch it.`;
+  return `I keep my hands off ${app} unless you tell me I can use it, so I did not touch it.`;
 }
 
-export function handsOff(move: ScreenMove, seen: Pick<Observation, "app" | "open">, said: readonly string[]): string | null {
+export function handsOff(move: ScreenMove, seen: Pick<Observation, "app" | "open">, allowed: ReadonlySet<AllowedApp>): string | null {
   const guarded = reached(move, seen);
-  return guarded === null || named(guarded, said) ? null : handsOffWords(guarded.name);
+  return guarded === null || (guarded.kind !== null && allowed.has(guarded.kind)) ? null : handsOffWords(guarded.name);
 }

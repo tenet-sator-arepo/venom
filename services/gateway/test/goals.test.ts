@@ -3,7 +3,7 @@ import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { youFirstWords } from "../src/words.ts";
-import { handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { handToLoop, handToLoopAllowing, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -889,11 +889,11 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     await say(here, "okay now you can finish the task of the ai models");
 
     const kept = (await near.until(moved("refused"))) as MoveEvent;
-    expect(kept.move).toMatchObject({ number: 1, detail: "I keep my hands off VS Code unless you ask for it by name, so I did not touch it." });
+    expect(kept.move).toMatchObject({ number: 1, detail: "I keep my hands off VS Code unless you tell me I can use it, so I did not touch it." });
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["open"]);
     expect(near.events.some(venom("question", "Quick check, buddy."))).toBe(false);
-    expect(gateway.brain.moves.slice(before)[1]?.moves[0]).toMatchObject({ outcome: "refused", detail: "I keep my hands off VS Code unless you ask for it by name, so I did not touch it." });
+    expect(gateway.brain.moves.slice(before)[1]?.moves[0]).toMatchObject({ outcome: "refused", detail: "I keep my hands off VS Code unless you tell me I can use it, so I did not touch it." });
   });
 
   it("stops kindly when the brain keeps reaching into a guarded app", async () => {
@@ -903,9 +903,45 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     await say(here, "write my shopping list");
 
     const ended = (await near.until(goal("failed"))) as TaskEvent;
-    expect(ended.task.result).toBe('That did not work. I keep my hands off the terminal unless you ask for it by name, so I did not touch it. I stopped working on "write my shopping list" after 0 moves.');
+    expect(ended.task.result).toBe('That did not work. I keep my hands off the terminal unless you tell me I can use it, so I did not touch it. I stopped working on "write my shopping list" after 0 moves.');
     expect(ended.task.brief).toBe("I couldn't find another way");
     expect(near.moves).toHaveLength(0);
+  });
+
+  it("works in the terminal once the understanding heard her allow it in her own words, and only that kind of app", async () => {
+    const inTerminal: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "Command Prompt", app: "cmd" }) };
+    const inCode: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "venom - Visual Studio Code", app: "code" }) };
+    gateway.brain.script = handToLoopAllowing(["terminal"]);
+    gateway.brain.mover = movesWith([typing, finished]);
+    const allowed = await account(inTerminal);
+    await say(allowed.here, "tell me this computer public ip, you can use command line");
+    await allowed.near.until(goal("completed"));
+    expect(allowed.near.moves.map((command) => command.move.name)).toEqual(["type"]);
+
+    gateway.brain.mover = movesWith([typing, typing, typing, finished]);
+    const other = await account(inCode);
+    await say(other.here, "tell me this computer public ip, you can use command line");
+    expect(((await other.near.until(goal("failed"))) as TaskEvent).task.result).toContain("I keep my hands off VS Code");
+    expect(other.near.moves).toHaveLength(0);
+  });
+
+  it("works in the terminal from the moment her words during the job allow it", async () => {
+    const inTerminal: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "Command Prompt", app: "cmd" }) };
+    let release = () => {};
+    gateway.brain.mover = once([typing, finished], new Promise<void>((resolve) => (release = resolve)));
+    gateway.brain.hearing = hearAs("words", null, scriptedUsage, ["terminal"]);
+    const { here, near } = await account(inTerminal);
+    const before = gateway.brain.moves.length;
+    await say(here, "tell me this computer public ip");
+    await near.until(goal("running"));
+    while (gateway.brain.moves.length === before) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const allowing = await say(here, "the black command window is fine for this");
+    await near.until(answered(allowing));
+    release();
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
   });
 
   it("reads a spot before clicking it, and clicks without asking when nothing there spends money", async () => {

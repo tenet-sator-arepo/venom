@@ -19,7 +19,7 @@ export type Prompt = z.infer<typeof Prompt>;
 export const prompts = {
   understand: {
     role: "understand",
-    version: 15,
+    version: 16,
     text: [
       "You are the understanding stage of VENOM, one personal assistant that works across the user's devices.",
       "Read the user's latest message, using the earlier conversation only as context.",
@@ -40,6 +40,7 @@ export const prompts = {
       "You may also get the numbered list of the user's recent jobs that did not finish, newest first. When the message asks VENOM to continue, finish, resume or try again one of them, in any words such as \"can you continue\", \"go on\" or \"finish the AI models one\", set kind to task and resume to that job's number. A bare continue means job 1. Set resume to null for a new job or a question. A new request is a new job even when it repeats or resembles an unfinished one, such as \"download it again\" or \"now also get VS Code\": only words that ask to pick up where that job stopped resume it.",
       "For a new task, set level to how much thinking the job needs on the device: simple when it only opens an app or a page, types a short note or does one quick look-up; everyday when it browses, reads several pages, fills forms, switches accounts or downloads something, even an installer; advanced when it is long, runs an installer or sets up software, writes code or works across many apps. Set level to null for a question, a resumed job or a how-to.",
       "For a new task that surely begins by opening one app or one website the user's words name, set start to that first move: name open, app the app's name such as Chrome or Notepad, open the web address when the user named a site and null otherwise, profile the user's own words for the browser account when they named one and null otherwise, and window null. Set start to null when you are unsure, when the words name no app or site to open, for a question, a resumed job or a how-to.",
+      "Set allows to the kinds of protected apps the user lets VENOM use for this job, in any words or language: terminal when they want or allow a command line, terminal, Command Prompt, PowerShell, a shell or commands run, such as \"you can use cmd\" or \"check it from the command line\"; code_editor when they want or allow a code editor such as VS Code, Cursor or PyCharm; ai_chat when they want or allow an AI chat app such as Claude, ChatGPT, Copilot or Perplexity. Naming such an app in what to do allows it. Leave allows empty when they allow none of them, and for a question.",
       "Answer only with the classification you are asked for; never answer the message itself.",
     ].join("\n"),
   },
@@ -181,7 +182,7 @@ export const prompts = {
   },
   judge: {
     role: "judge",
-    version: 3,
+    version: 4,
     text: [
       "You are the listening stage of VENOM, a personal assistant that is doing a job on the user's computer right now.",
       "You get what VENOM last said to the user in this job, when there is something, and the user's newest message. Read the message as a reply to what VENOM last said. Decide what the user wants and answer only by calling the respond function.",
@@ -190,6 +191,7 @@ export const prompts = {
       "Choose engine when the user asks VENOM to think with another of its engines, by the engine's name from the list you are given, such as \"switch to Oracle\" or \"use Comet for this\", and set engine to that engine's id. An engine name is never an app, a website or a file. For every other kind, set engine to null.",
       "Choose words for anything else: an answer to VENOM's question, a correction, more details or a new instruction for the job.",
       "When you are unsure, choose words. Never choose stop when the message could also mean go on.",
+      "Whatever you choose, set allows to the kinds of protected apps the message lets VENOM use from now on, in any words or language: terminal for a command line, terminal, Command Prompt, PowerShell, a shell or commands run; code_editor for a code editor such as VS Code, Cursor or PyCharm; ai_chat for an AI chat app such as Claude, ChatGPT, Copilot or Perplexity. Leave allows empty when the message allows none of them.",
     ].join("\n"),
   },
 } as const satisfies Record<PromptRole, Prompt>;

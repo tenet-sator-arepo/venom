@@ -178,6 +178,15 @@ async def test_hands_the_gateway_the_first_move_the_words_already_name() -> None
     assert (final.start.app, final.start.profile, final.start.open) == ("Chrome", "work", None)
 
 
+async def test_hands_the_gateway_the_protected_apps_her_words_allow_in_any_words() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "allows": ["terminal"]}', "quick"), structured('{"kind": "task"}', "quick")]})
+    allowed = (await run(provider, turn("tell me this computer public ip, you can use command line", task_mode="loop")))[-1]
+    plain = (await run(provider, turn("tell me this computer public ip", task_mode="loop")))[-1]
+
+    assert isinstance(allowed, TurnDone) and isinstance(plain, TurnDone)
+    assert (allowed.allows, plain.allows) == (["terminal"], [])
+
+
 async def test_says_in_the_log_when_a_job_starts_by_opening_an_app_straight_away(caplog: pytest.LogCaptureFixture) -> None:
     understood = '{"kind": "task", "start": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}}'
     provider = ScriptedProvider({"quick": [structured(understood, "quick")]})
@@ -415,6 +424,14 @@ async def test_hears_an_engine_name_as_a_switch_with_every_engine_named_and_neve
     assert [(switch.kind, switch.engine), (unnamed.kind, unnamed.engine)] == [("engine", "oracle"), ("words", None)]
     assert provider.calls[0].turns[0].text.startswith("VENOM's engines: ")
     assert "Oracle (oracle)" in provider.calls[0].turns[0].text
+
+
+async def test_hears_her_words_during_a_job_allow_a_protected_app_whatever_else_they_say() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "words", "allows": ["terminal"]}', "quick")]})
+    reply = await judge_with(provider).judge(judged("the black command window is fine for this"))
+
+    assert isinstance(reply, JudgeDone)
+    assert (reply.kind, reply.allows) == ("words", ["terminal"])
 
 
 async def test_says_plainly_when_it_could_not_judge_the_words() -> None:

@@ -1,4 +1,4 @@
-import { SafetySettings, goalLimits, type ConfirmDecision, type Effect, type SkippableEffect } from "@venom/contracts";
+import { SafetySettings, goalLimits, type AllowedApp, type ConfirmDecision, type Effect, type SkippableEffect } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { Goals, Tasks } from "@venom/tasks";
 import { v7 as uuidv7 } from "uuid";
@@ -11,7 +11,7 @@ export type Command =
   | { readonly kind: "stop" }
   | { readonly kind: "answer"; readonly taskId: string; readonly stepId: string; readonly decision: ConfirmDecision }
   | { readonly kind: "answer_move"; readonly taskId: string; readonly moveId: string; readonly decision: ConfirmDecision }
-  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null; readonly chosen: boolean }
+  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null; readonly chosen: boolean; readonly allows?: readonly AllowedApp[] }
   | { readonly kind: "run"; readonly taskId: string }
   | { readonly kind: "asking"; readonly ask: boolean; readonly effect: Effect | null }
   | { readonly kind: "say"; readonly text: string };
@@ -91,7 +91,7 @@ export async function obey(context: GatewayContext, device: DeviceRef, requestId
       return move.status === "running" ? "Okay, doing it now." : goalDeclinedWords(task);
     }
     case "guide":
-      return context.loop.hear(command.taskId, command.text, command.word);
+      return context.loop.hear(command.taskId, command.text, command.word, command.allows);
     case "run": {
       const task = await acting.run(device, command.taskId, requestId);
       return `On it. I am starting ${quoted(task.request_text)} now.`;

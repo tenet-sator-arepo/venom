@@ -148,7 +148,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
           await keep(exchange, question.requestId, asked.text, text, document);
         }
         if (started !== undefined) {
-          loop.run(started.task, started.target, trace.requestId, event.level, event.start);
+          loop.run(started.task, started.target, trace.requestId, event.level, event.start, event.allows);
         }
         await charge(exchange, event, spentBeforeAnswer);
         trace.completed();
