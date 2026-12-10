@@ -22,6 +22,9 @@
     "@venom/contracts": "workspace:*",
     "@venom/identity": "workspace:*",
     "@venom/safety": "workspace:*",
+    "exceljs": "4.4.0",
+    "mammoth": "1.13.1",
+    "unpdf": "3.0.0",
     "zod": "4.6.5"
   },
   "devDependencies": {

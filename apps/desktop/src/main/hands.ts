@@ -8,6 +8,7 @@ import {
   type CommandFrame,
   type CommandReport,
   type DeviceAction,
+  type FileReading,
   type MoveCommand,
   type ObservationReport,
   type ObserveCommand,
@@ -23,6 +24,7 @@ import {
 } from "@venom/contracts";
 import { CommandGuard, refusalWords, refusesMove, refusesUnconfirmed, unconfirmedScriptWords, type Seen } from "@venom/safety/device";
 import { readdir } from "node:fs/promises";
+import { homePlaces, readNamed, type FileRead } from "./files.ts";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
 import type { DeviceTrust } from "./session-manager.ts";
 
@@ -51,6 +53,7 @@ export interface HandsOptions {
   readonly downloading?: () => Promise<boolean>;
   readonly downloadCheckMs?: number;
   readonly downloads?: () => Promise<readonly string[] | null>;
+  readonly readFile?: (file: string) => Promise<FileRead>;
 }
 
 const partialEndings = [".crdownload", ".part", ".partial", ".tmp"];
@@ -236,7 +239,7 @@ function finished(outcome: CommandReport["outcome"], detail: string): Sent {
   return { kind: "finished", finished: { outcome, detail, output: null } };
 }
 
-function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" }>): HandMove {
+function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" | "read" }>): HandMove {
   switch (move.name) {
     case "click":
       return { kind: "click", mark: move.mark, point: move.point, double: move.double };
@@ -257,6 +260,7 @@ function moveTimeMs(move: ScreenMove): number {
       return 40_000;
     case "pause":
       return move.seconds * 1000;
+    case "read":
     case "click":
     case "key":
     case "scroll":
@@ -406,6 +410,7 @@ export class Hands {
   readonly #lastLook = new Map<string, Observation>();
   readonly #movedFrom = new Map<string, Observation>();
   readonly #numbers = new Map<string, WindowNumbers>();
+  readonly #readings = new Map<string, FileReading>();
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
@@ -600,7 +605,9 @@ export class Hands {
     this.#forgetOldest(this.#looks);
     this.#spots.delete(task);
     this.#looked = task;
-    const looked: Observation = { ...seen.data, downloads: await this.#downloadsOf(task, seen.data.calm) };
+    const reading = this.#readings.get(task) ?? null;
+    this.#readings.delete(task);
+    const looked: Observation = { ...seen.data, downloads: await this.#downloadsOf(task, seen.data.calm), reading };
     const before = this.#movedFrom.get(task);
     if (seen.data.calm) {
       this.#movedFrom.delete(task);
@@ -686,6 +693,15 @@ export class Hands {
     if (move.name === "pause") {
       const downloading = this.#options.downloading;
       return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000, await this.#finishedOf(task)) : pause(move.seconds, signal);
+    }
+    if (move.name === "read") {
+      const opened = await (this.#options.readFile ?? ((file: string) => readNamed(file, homePlaces())))(move.file);
+      if (opened.kind === "unread") {
+        return finished("failed", opened.detail);
+      }
+      this.#readings.set(task, opened.reading);
+      this.#forgetOldest(this.#readings);
+      return finished("done", opened.summary);
     }
     const read = this.#spots.get(task);
     const spot = move.name === "click" && move.point !== null && read !== undefined && read.point.x === move.point.x && read.point.y === move.point.y ? read.spot : null;

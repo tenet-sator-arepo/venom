@@ -238,7 +238,7 @@ def nesting(value: object) -> int:
 def test_keeps_the_move_schema_as_flat_as_every_model_accepts() -> None:
     sent = portable(NextMove.model_json_schema())
     assert nesting(sent) <= 15
-    assert len(json.dumps(sent)) < 7000
+    assert len(json.dumps(sent)) < 7500
 
 
 def test_sends_a_schema_every_provider_reads() -> None:

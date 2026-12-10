@@ -215,6 +215,15 @@ type EngineLevel = Literal["simple", "everyday", "advanced"]
 type FailurePolicy = Literal["abort", "retry", "reroute"]
 
 
+class FileReading(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    file: Annotated[str, Field(max_length=260, min_length=1)]
+    text: Annotated[str, Field(max_length=60000)]
+    cut: bool
+
+
 class ForgottenEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -300,7 +309,7 @@ class HowToRemovedEvent(BaseModel):
     howto_id: UUID
 
 
-type HowToStepKind = Literal["click", "type", "key", "scroll", "open", "pause"]
+type HowToStepKind = Literal["click", "type", "key", "scroll", "open", "pause", "read"]
 
 
 type Howto = Annotated[int, Field(ge=1, le=40)]
@@ -769,6 +778,14 @@ class ScreenPoint(BaseModel):
     )
     x: Annotated[int, Field(ge=0, le=4096)]
     y: Annotated[int, Field(ge=0, le=4096)]
+
+
+class ScreenRead(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Literal["read"]
+    file: Annotated[str, Field(max_length=260, min_length=1, pattern="\\S")]
 
 
 class ScreenRefused(BaseModel):
@@ -1777,7 +1794,7 @@ class ScreenMark(BaseModel):
 
 
 type ScreenMove = Annotated[
-    ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause,
+    ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause | ScreenRead,
     Field(discriminator="name"),
 ]
 
@@ -2188,6 +2205,7 @@ class Observation(BaseModel):
     open: Annotated[list[OpenWindow], Field(max_length=15, validate_default=True)] = []
     downloads: ScreenDownloads | None = None
     changed: Changed | None = None
+    reading: FileReading | None = None
 
 
 class ObservationReport(BaseModel):
@@ -2495,7 +2513,7 @@ class StopReceipt(BaseModel):
 
 
 type Contract = Annotated[
-    Account | AccountSettings | AddPower | AnswerEvent | AnswerJudgement | ApiError | ApiIssue | ApplyHowTo | AskUser | AttachChallenge | AttachConfirm | AttachProve | AttachProven | AttachStart | AvailableEngines | CallConnectorAction | Capabilities | CapabilityReport | ChangeHowTo | ChatDocument | ChecklistStep | ChooseEngine | ClickAction | CommandFrame | CommandPayload | CommandReport | ConfirmAnswer | ConfirmationAnswered | ConfirmationEvent | ConfirmRequest | Connector | ConnectorTarget | ConversationEntry | Device | DeviceInfo | DeviceKey | DeviceKeyEnrolled | DeviceList | DeviceSession | DevicesEvent | DeviceTarget | DiscardPlan | DraftStep | EarlierGoal | EmbeddingFailure | EmbeddingRequest | Embeddings | Engine | EngineList | EngineScores | EngineSpec | FollowHowTo | ForgottenEvent | GoalCannot | GoalDone | GoalQuestion | HaltEvent | HowTo | HowToApplied | HowToChoice | HowToEvent | HowToList | HowToNote | HowToPick | HowToRemovedEvent | HowToStep | HowToTaught | IgnoreStep | Intent | JudgeDone | JudgeFailed | JudgeRequest | KeepTaughtHowTo | LaterEvent | LaterItem | LaterList | LaterRemovedEvent | LiveChallenge | LiveEvent | LockReport | MakeMove | MemoryContext | MemoryDraft | MemoryEvent | MemoryForgotten | MemoryItem | MemoryList | Message | MessageEvent | MessageHistory | ModelScore | MoveChosen | MoveCommand | MoveEvent | MoveFailed | MoveRequest | MoveTarget | NextMove | Observation | ObservationReport | ObserveCommand | OpenAppAction | OpenWindow | PastMove | PendingAnswer | PlanDraft | PowerEvent | PowerHistory | PowerSpend | PowerStatus | Proficiency | Prompt | QuestionRef | ReasoningDelta | ReasoningDone | ReasoningFailed | ReasoningRequest | RemoteClick | RemoteCommand | RemoteDouble | RemoteEvent | RemoteKey | RemoteMove | RemoteRight | RemoteScroll | RemoteSession | RemoteSpot | RemoteType | RequestEvent | RestoreStep | ResumableJob | ResumeTask | RetryAnswer | RetryStep | RouteDecision | RunPlan | RunScriptAction | RunStepCommand | SafetySettings | SaveHowTo | ScreenAnswer | ScreenBox | ScreenCandidate | ScreenClick | ScreenDownloads | ScreenKeyPress | ScreenLeave | ScreenMark | ScreenOffer | ScreenOpen | ScreenPause | ScreenPoint | ScreenRefused | ScreenScroll | ScreenSignalEvent | ScreenSpot | ScreenType | ScreenWatch | SecretWordRegistration | SecretWordRegistrationResponse | SendMessage | SendMessageAccepted | SendRemote | SendScreenSignal | Session | SignedCommand | SignupFinish | SignupStart | SignupStarted | SignupVerify | Skill | SkipStep | SpotCommand | SpotReport | Step | StepOutputChunk | StepOutputEvent | StepTemplate | StopAll | StopCommand | StopDevice | StopReceipt | StopRequest | StopSignal | StopTask | StructuredOutput | StuckBrain | StuckEngine | SureMove | TakeScreenshotAction | Task | TaskDrill | TaskEvent | TaskList | TaskMove | TaskMoves | TaskProgress | TaughtHowTo | TaughtLine | TaughtStep | TeachDone | TeachFailed | TeachHowTo | TeachRequest | TextOutput | TokenUsage | TurnDelta | TurnDone | TurnFailed | TurnRequest | TypeTextAction | WaitAction,
+    Account | AccountSettings | AddPower | AnswerEvent | AnswerJudgement | ApiError | ApiIssue | ApplyHowTo | AskUser | AttachChallenge | AttachConfirm | AttachProve | AttachProven | AttachStart | AvailableEngines | CallConnectorAction | Capabilities | CapabilityReport | ChangeHowTo | ChatDocument | ChecklistStep | ChooseEngine | ClickAction | CommandFrame | CommandPayload | CommandReport | ConfirmAnswer | ConfirmationAnswered | ConfirmationEvent | ConfirmRequest | Connector | ConnectorTarget | ConversationEntry | Device | DeviceInfo | DeviceKey | DeviceKeyEnrolled | DeviceList | DeviceSession | DevicesEvent | DeviceTarget | DiscardPlan | DraftStep | EarlierGoal | EmbeddingFailure | EmbeddingRequest | Embeddings | Engine | EngineList | EngineScores | EngineSpec | FileReading | FollowHowTo | ForgottenEvent | GoalCannot | GoalDone | GoalQuestion | HaltEvent | HowTo | HowToApplied | HowToChoice | HowToEvent | HowToList | HowToNote | HowToPick | HowToRemovedEvent | HowToStep | HowToTaught | IgnoreStep | Intent | JudgeDone | JudgeFailed | JudgeRequest | KeepTaughtHowTo | LaterEvent | LaterItem | LaterList | LaterRemovedEvent | LiveChallenge | LiveEvent | LockReport | MakeMove | MemoryContext | MemoryDraft | MemoryEvent | MemoryForgotten | MemoryItem | MemoryList | Message | MessageEvent | MessageHistory | ModelScore | MoveChosen | MoveCommand | MoveEvent | MoveFailed | MoveRequest | MoveTarget | NextMove | Observation | ObservationReport | ObserveCommand | OpenAppAction | OpenWindow | PastMove | PendingAnswer | PlanDraft | PowerEvent | PowerHistory | PowerSpend | PowerStatus | Proficiency | Prompt | QuestionRef | ReasoningDelta | ReasoningDone | ReasoningFailed | ReasoningRequest | RemoteClick | RemoteCommand | RemoteDouble | RemoteEvent | RemoteKey | RemoteMove | RemoteRight | RemoteScroll | RemoteSession | RemoteSpot | RemoteType | RequestEvent | RestoreStep | ResumableJob | ResumeTask | RetryAnswer | RetryStep | RouteDecision | RunPlan | RunScriptAction | RunStepCommand | SafetySettings | SaveHowTo | ScreenAnswer | ScreenBox | ScreenCandidate | ScreenClick | ScreenDownloads | ScreenKeyPress | ScreenLeave | ScreenMark | ScreenOffer | ScreenOpen | ScreenPause | ScreenPoint | ScreenRead | ScreenRefused | ScreenScroll | ScreenSignalEvent | ScreenSpot | ScreenType | ScreenWatch | SecretWordRegistration | SecretWordRegistrationResponse | SendMessage | SendMessageAccepted | SendRemote | SendScreenSignal | Session | SignedCommand | SignupFinish | SignupStart | SignupStarted | SignupVerify | Skill | SkipStep | SpotCommand | SpotReport | Step | StepOutputChunk | StepOutputEvent | StepTemplate | StopAll | StopCommand | StopDevice | StopReceipt | StopRequest | StopSignal | StopTask | StructuredOutput | StuckBrain | StuckEngine | SureMove | TakeScreenshotAction | Task | TaskDrill | TaskEvent | TaskList | TaskMove | TaskMoves | TaskProgress | TaughtHowTo | TaughtLine | TaughtStep | TeachDone | TeachFailed | TeachHowTo | TeachRequest | TextOutput | TokenUsage | TurnDelta | TurnDone | TurnFailed | TurnRequest | TypeTextAction | WaitAction,
     Field(title="Contract"),
 ]
 

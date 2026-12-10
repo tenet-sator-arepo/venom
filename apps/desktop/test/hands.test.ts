@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -224,6 +224,7 @@ const look: Observation = {
   open: [],
   downloads: null,
   changed: null,
+  reading: null,
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },
@@ -345,6 +346,37 @@ describe("the hands in VENOM's look, think, act loop", () => {
       ["failed", null],
     ]);
     expect(calls.map((call) => call.request.op)).toEqual(["observe", "move", "observe", "move", "observe", "move"]);
+  });
+
+  it("reads a file without touching the screen, hands its text to the very next look only, and says when it cannot", async () => {
+    const asked: string[] = [];
+    const { hands, calls, answered } = bench(async () => looked(4242), [], undefined, {
+      lookAfterMoves: true,
+      readFile: async (file) => {
+        asked.push(file);
+        return file === "Participants_BIC"
+          ? { kind: "read", reading: { file: "C:\\Users\\her\\Downloads\\Participants_BIC.xlsx", text: "1: Umwalimu SACCO", cut: false }, summary: 'Read "Participants_BIC.xlsx" straight from the disk: 1 sheet, 1 row.' }
+          : { kind: "unread", detail: 'I could not find a file named "budget" in Downloads, Documents or Desktop.' };
+      },
+    });
+    const task = randomUUID();
+    const reading = (file: string) => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "read", file }, confirmed: false } as const).frame;
+    hands.receive(reading("Participants_BIC"));
+    const [first] = await answered(1);
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    const [, again] = await answered(2);
+    hands.receive(reading("budget"));
+    const [, , missing] = await answered(3);
+
+    expect(first !== undefined && "outcome" in first && [first.outcome, first.detail, first.observation?.reading]).toEqual([
+      "done",
+      'Read "Participants_BIC.xlsx" straight from the disk: 1 sheet, 1 row.',
+      { file: "C:\\Users\\her\\Downloads\\Participants_BIC.xlsx", text: "1: Umwalimu SACCO", cut: false },
+    ]);
+    expect(again !== undefined && "observation" in again && again.observation?.reading).toBeNull();
+    expect(missing).toMatchObject({ outcome: "failed", detail: 'I could not find a file named "budget" in Downloads, Documents or Desktop.' });
+    expect(asked).toEqual(["Participants_BIC", "budget"]);
+    expect(calls.map((call) => call.request.op)).toEqual(["observe", "observe"]);
   });
 
   it("lets its moves pass through VENOM's own popup only while a move runs, even when the move fails", async () => {

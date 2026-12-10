@@ -8,6 +8,7 @@ export const kindIcon: Record<HowToStepKind, IconName> = {
   scroll: "scroll",
   open: "app",
   pause: "pause",
+  read: "file",
 };
 
 const hues = [

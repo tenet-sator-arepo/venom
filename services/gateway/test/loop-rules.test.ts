@@ -1,6 +1,6 @@
 import { nothingChanged, Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps } from "../src/loop.ts";
+import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, worksSameBox } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -29,6 +29,30 @@ function clicked(mark: number, outcome: PastMove["outcome"] = "done"): PastMove 
 function pointed(x: number, y: number): PastMove {
   return { intent: "Click it", move: atPoint(x, y), outcome: "done", detail: `Clicked at ${x},${y}.`, seen: null };
 }
+
+function typed(mark: number, text: string): PastMove {
+  return { intent: "Type it", move: { name: "type", text, mark, enter: false }, outcome: "done", detail: `Typed ${text.length} characters into mark ${mark} '${marks[mark - 1]?.name ?? ""}' and checked that it arrived.`, seen: null };
+}
+
+function pressed(): PastMove {
+  return { intent: "Clear it", move: { name: "key", key: "backspace" }, outcome: "done", detail: "Pressed backspace.", seen: null };
+}
+
+describe("working the same box again and again", () => {
+  const typing: ScreenMove = { name: "type", text: "11000", mark: 2, enter: false };
+
+  it("stops a fifth try on the same box after four tries in a row that typed into it, whatever was typed and whatever keys came between", () => {
+    expect(worksSameBox(typing, seen, [typed(2, "11"), clicked(2), pressed(), typed(2, "110"), clicked(2)])).toBe(true);
+    expect(worksSameBox(onMark(2), seen, [typed(2, "1"), typed(2, "11"), typed(2, "110"), typed(2, "1100")])).toBe(true);
+  });
+
+  it("lets a box be worked on when the tries are fewer, broken by another box, or only clicks that changed the screen", () => {
+    expect(worksSameBox(typing, seen, [typed(2, "11"), clicked(2), typed(2, "110")])).toBe(false);
+    expect(worksSameBox(typing, seen, [typed(2, "11"), clicked(2), clicked(1), typed(2, "110"), clicked(2)])).toBe(false);
+    expect(worksSameBox(onMark(2), seen, [clicked(2), clicked(2), clicked(2), clicked(2)])).toBe(false);
+    expect(worksSameBox(typing, seen, [typed(4, "a"), typed(4, "b"), typed(4, "c"), typed(4, "d")])).toBe(false);
+  });
+});
 
 describe("clicking back and forth", () => {
   it("stops a fifth click that goes back to the same place again and again", () => {

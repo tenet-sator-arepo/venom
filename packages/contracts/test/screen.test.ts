@@ -50,7 +50,10 @@ describe("a move", () => {
 
   it("comes only from the fixed menu", () => {
     const named = ScreenMove.options.map((option) => option.shape.name.value).sort();
-    expect(named).toEqual(["click", "key", "open", "pause", "scroll", "type"]);
+    expect(named).toEqual(["click", "key", "open", "pause", "read", "scroll", "type"]);
+    expect(ScreenMove.safeParse({ name: "read", file: "Participants_BIC" }).success).toBe(true);
+    expect(ScreenMove.safeParse({ name: "read", file: " " }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "read", file: "notes.txt", text: "write this" }).success).toBe(false);
     expect([...ScreenKey.options]).toEqual([...screenKeys]);
     expect(ScreenKey.safeParse("alt+f4").success).toBe(false);
   });

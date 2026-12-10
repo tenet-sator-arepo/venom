@@ -132,6 +132,24 @@ async def test_skips_a_model_that_failed_twice_for_ten_minutes() -> None:
     assert await ask() == ["primary"]
 
 
+async def test_rests_a_model_for_ten_minutes_after_one_answer_that_took_too_long() -> None:
+    now = [0.0]
+    stuck: list[Step] = [Pause(5.0)]
+    provider = ScriptedProvider({"primary": [stuck, answer("Back.", "primary")], "fallback": [answer(f"Here {number}.", "fallback") for number in range(2)]})
+    reasoner = Reasoner(provider, FAST, clock=lambda: now[0])
+
+    async def ask() -> list[str]:
+        start = len(provider.calls)
+        events = [event async for event in reasoner.reason(request("Hello"), PLANNERS)]
+        assert isinstance(events[-1], ReasoningDone)
+        return [call.model for call in provider.calls[start:]]
+
+    assert await ask() == ["primary", "fallback"]
+    assert await ask() == ["fallback"]
+    now[0] = 600.0
+    assert await ask() == ["primary"]
+
+
 async def test_a_resting_model_is_still_asked_when_no_other_model_is_left() -> None:
     down: list[Step] = [ReasoningError("unavailable", "down")]
     provider = ScriptedProvider({"quick": [down, down, answer("Still here.", "quick")]})

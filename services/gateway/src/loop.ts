@@ -56,6 +56,7 @@ import {
   answeredWords,
   carryOnWords,
   circleWords,
+  sameBoxWords,
   fetchedAgainWords,
   endBriefs,
   fetchedBrief,
@@ -252,6 +253,7 @@ export function moveMs(move: ScreenMove): number {
     case "click":
     case "key":
     case "scroll":
+    case "read":
       return 30_000;
   }
 }
@@ -358,6 +360,42 @@ export function clicksAround(move: ScreenMove, observation: Observation, past: r
   const next = move.point !== null ? `${move.point.x},${move.point.y}` : move.mark === null ? null : observation.marks[move.mark - 1]?.name || null;
   const [first, second, third, fourth] = last.map(clickedAt);
   return next !== null && first === next && third === next && second !== null && fourth !== null && second !== next && fourth !== next;
+}
+
+export const sameBoxTries = 4;
+
+function boxOf(made: PastMove): string | null | undefined {
+  if (made.move.name === "key" || made.outcome === "refused" || made.outcome === "declined" || made.outcome === "stopped") {
+    return undefined;
+  }
+  if ((made.move.name !== "click" && made.move.name !== "type") || made.move.mark === null) {
+    return null;
+  }
+  return clickedName.exec(made.detail)?.[1]?.trim().toLowerCase() || null;
+}
+
+export function worksSameBox(move: ScreenMove, observation: Observation, past: readonly PastMove[]): boolean {
+  if ((move.name !== "click" && move.name !== "type") || move.mark === null) {
+    return false;
+  }
+  const name = observation.marks[move.mark - 1]?.name.trim().toLowerCase() ?? "";
+  let tries = 0;
+  let typed = move.name === "type";
+  for (const made of past.toReversed()) {
+    const box = boxOf(made);
+    if (box === undefined) {
+      continue;
+    }
+    if (name === "" || box !== name) {
+      return false;
+    }
+    tries += 1;
+    typed ||= made.move.name === "type";
+    if (tries >= sameBoxTries) {
+      return typed;
+    }
+  }
+  return false;
 }
 
 export function clickedKey(move: ScreenMove, observation: Observation): string | null {
@@ -850,11 +888,11 @@ export class GoalLoop {
   }
 
   async #circling(driving: Driving, move: ScreenMove, observation: Observation): Promise<string | null> {
-    if (move.name !== "scroll" && move.name !== "click") {
+    if (move.name !== "scroll" && move.name !== "click" && move.name !== "type") {
       return null;
     }
     const past = await this.#options.goals.history(driving.accountId, driving.taskId);
-    return scrollsBack(move, past) ? rereadWords : clicksAround(move, observation, past) ? circleWords : null;
+    return scrollsBack(move, past) ? rereadWords : clicksAround(move, observation, past) ? circleWords : worksSameBox(move, observation, past) ? sameBoxWords : null;
   }
 
   #wishes(driving: Driving): string[] {

@@ -157,6 +157,9 @@
       "$ref": "#/$defs/EngineSpec"
     },
     {
+      "$ref": "#/$defs/FileReading"
+    },
+    {
       "$ref": "#/$defs/FollowHowTo"
     },
     {
@@ -458,6 +461,9 @@
     },
     {
       "$ref": "#/$defs/ScreenPoint"
+    },
+    {
+      "$ref": "#/$defs/ScreenRead"
     },
     {
       "$ref": "#/$defs/ScreenRefused"
@@ -2199,6 +2205,29 @@
         "reroute"
       ]
     },
+    "FileReading": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "cut": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "file",
+        "text",
+        "cut"
+      ],
+      "additionalProperties": false
+    },
     "FollowHowTo": {
       "type": "object",
       "properties": {
@@ -2856,7 +2885,8 @@
         "key",
         "scroll",
         "open",
-        "pause"
+        "pause",
+        "read"
       ]
     },
     "HowToTaught": {
@@ -4267,6 +4297,17 @@
                 "minLength": 1,
                 "maxLength": 300
               }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reading": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FileReading"
             },
             {
               "type": "null"
@@ -5897,6 +5938,9 @@
         },
         {
           "$ref": "#/$defs/ScreenPause"
+        },
+        {
+          "$ref": "#/$defs/ScreenRead"
         }
       ],
       "discriminator": {
@@ -6022,6 +6066,26 @@
       "required": [
         "x",
         "y"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenRead": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "read"
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "name",
+        "file"
       ],
       "additionalProperties": false
     },

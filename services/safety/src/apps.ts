@@ -64,6 +64,7 @@ function reached(move: ScreenMove, seen: Pick<Observation, "app" | "open">): Gua
       const window = move.window === null ? undefined : seen.open.find(({ number }) => number === move.window);
       return (window === undefined ? null : byProcess(window.app)) ?? byName(move.app);
     }
+    case "read":
     case "scroll":
     case "pause":
       return null;

@@ -146,6 +146,7 @@ export function judgeMove(
       }
       break;
     case "scroll":
+    case "read":
     case "pause":
       break;
   }

@@ -51,6 +51,8 @@ export function moveIcon(move: TaskMove): IconName {
       return "app";
     case "pause":
       return "pause";
+    case "read":
+      return "file";
   }
 }
 

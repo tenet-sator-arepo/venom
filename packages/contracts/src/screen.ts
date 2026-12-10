@@ -32,6 +32,7 @@ export const screenLimits = {
   guidance: 10,
   thumbnail: 200_000,
   thumbnailWidth: 480,
+  readText: 60_000,
 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
@@ -101,6 +102,14 @@ export const ScreenDownloads = z
   })
   .register(contracts, { id: "ScreenDownloads" });
 
+export const FileReading = z
+  .strictObject({
+    file: z.string().min(1).max(screenLimits.fileName),
+    text: z.string().max(screenLimits.readText),
+    cut: z.boolean(),
+  })
+  .register(contracts, { id: "FileReading" });
+
 export const Observation = z
   .strictObject({
     picture: z.string().min(1).max(screenLimits.pictureCharacters).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -114,6 +123,7 @@ export const Observation = z
     open: z.array(OpenWindow).max(screenLimits.openWindows).default([]),
     downloads: ScreenDownloads.nullable().default(null),
     changed: z.array(z.string().min(1).max(screenLimits.change)).max(screenLimits.changes).nullable().default(null),
+    reading: FileReading.nullable().default(null),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
@@ -193,8 +203,15 @@ export const ScreenPause = z
   .refine((pause) => pause.download === true || pause.seconds <= screenLimits.pauseSeconds, { message: `A pause that is not for a download lasts at most ${screenLimits.pauseSeconds} seconds.`, path: ["seconds"] })
   .register(contracts, { id: "ScreenPause" });
 
+export const ScreenRead = z
+  .strictObject({
+    name: z.literal("read"),
+    file: said(screenLimits.fileName),
+  })
+  .register(contracts, { id: "ScreenRead" });
+
 export const ScreenMove = z
-  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause])
+  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead])
   .register(contracts, { id: "ScreenMove" });
 
 export const MoveOutcome = z
@@ -323,6 +340,8 @@ export type ScreenKeyPress = z.infer<typeof ScreenKeyPress>;
 export type ScreenScroll = z.infer<typeof ScreenScroll>;
 export type ScreenOpen = z.infer<typeof ScreenOpen>;
 export type ScreenPause = z.infer<typeof ScreenPause>;
+export type ScreenRead = z.infer<typeof ScreenRead>;
+export type FileReading = z.infer<typeof FileReading>;
 export type ScreenMove = z.infer<typeof ScreenMove>;
 export type MoveOutcome = z.infer<typeof MoveOutcome>;
 export type MoveStatus = z.infer<typeof MoveStatus>;

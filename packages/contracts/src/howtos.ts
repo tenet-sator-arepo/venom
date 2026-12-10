@@ -25,7 +25,7 @@ export const HowToLearned = z
   .register(contracts, { id: "HowToLearned" });
 
 export const HowToStepKind = z
-  .enum(["click", "type", "key", "scroll", "open", "pause"])
+  .enum(["click", "type", "key", "scroll", "open", "pause", "read"])
   .register(contracts, { id: "HowToStepKind" });
 
 export const HowToStep = z
@@ -242,6 +242,8 @@ export function moveLabel(move: Pick<TaskMove, "move" | "detail">): string {
       return shortened(step.app, 18);
     case "pause":
       return `${step.seconds} s`;
+    case "read":
+      return shortened(step.file, 18);
   }
 }
 

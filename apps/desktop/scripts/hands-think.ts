@@ -33,6 +33,8 @@ function described(move: ScreenMove, seen: Observation): string {
       return `press ${move.key}`;
     case "scroll":
       return `scroll ${move.direction} ${move.steps} steps${move.mark !== null ? ` over ${named(move.mark)}` : ""}`;
+    case "read":
+      return `read the file ${JSON.stringify(move.file)}`;
     case "open":
       return `open ${move.app}${move.open !== null ? ` with ${move.open}` : ""}`;
     case "pause":
