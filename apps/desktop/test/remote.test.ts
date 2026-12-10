@@ -20,6 +20,7 @@ const job: Task = {
   checklist: [],
   asking: null,
   title: null,
+  brief: null,
   created_at: "2026-11-28T10:00:00.000Z",
   updated_at: "2026-11-28T10:00:05.000Z",
 };

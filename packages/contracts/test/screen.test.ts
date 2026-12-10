@@ -59,4 +59,10 @@ describe("a move", () => {
     expect(NextMove.safeParse(fixture("NextMove.json")).success).toBe(true);
     expect(NextMove.safeParse({ ...fixture<NextMove>("NextMove.json"), seen: " " }).success).toBe(false);
   });
+
+  it("ends a goal with a short headline when the brain writes one, and with none when it does not", () => {
+    expect(MoveChoice.parse({ kind: "done", answer: "I downloaded it.", brief: "Node.js installer is in Downloads" })).toEqual({ kind: "done", answer: "I downloaded it.", brief: "Node.js installer is in Downloads" });
+    expect(MoveChoice.parse({ kind: "cannot", reason: "The page did not load." })).toEqual({ kind: "cannot", reason: "The page did not load.", brief: null });
+    expect(MoveChoice.safeParse({ kind: "done", answer: "I downloaded it.", brief: "x".repeat(screenLimits.brief + 1) }).success).toBe(false);
+  });
 });

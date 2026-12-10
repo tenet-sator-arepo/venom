@@ -69,9 +69,19 @@ describe("a goal is reached one counted move at a time", () => {
     expect(await goals.note(here.account_id, second?.move.id ?? "", "Never added.")).toBeNull();
     expect(await goals.note((await device()).account_id, first?.move.id ?? "", "Never added.")).toBeNull();
 
-    const ended = await goals.end(here.account_id, task.id, "completed", "Done. The list is in Notepad.", uuidv7());
-    expect(ended).toMatchObject({ status: "completed", moves: 1, result: "Done. The list is in Notepad." });
+    const ended = await goals.end(here.account_id, task.id, "completed", "Done. The list is in Notepad.", uuidv7(), "  The list is in Notepad.  ");
+    expect(ended).toMatchObject({ status: "completed", moves: 1, result: "Done. The list is in Notepad.", brief: "The list is in Notepad" });
     expect(await goals.open(here.account_id)).toBeNull();
+  });
+
+  it("keeps a short headline of how a goal ended, cut to 70 characters, and none when the brain gave none", async () => {
+    const here = await device();
+    const long = await goals.begin(here, here.id, "Download Node.js", uuidv7());
+    const told = await goals.end(here.account_id, long.id, "completed", "Done. It is in Downloads.", uuidv7(), "The Node.js 26.15 Windows installer for 64-bit computers is now saved in your Downloads folder!");
+    expect(told?.brief).toHaveLength(70);
+    expect(told?.brief?.endsWith("…")).toBe(true);
+    const quiet = await goals.begin(here, here.id, "Open Notepad", uuidv7());
+    expect((await goals.end(here.account_id, quiet.id, "failed", "Notepad would not open.", uuidv7()))?.brief).toBeNull();
   });
 
   it("waits for a yes before a sensitive move, and a no cancels the goal", async () => {

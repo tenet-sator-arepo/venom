@@ -192,6 +192,7 @@ function createWindow(): BrowserWindow {
     backgroundColor: "#020503",
     icon: appIcon,
     autoHideMenuBar: true,
+    titleBarStyle: "hidden",
     webPreferences: securePreferences,
   });
   mainWindow = window;
@@ -199,6 +200,8 @@ function createWindow(): BrowserWindow {
   window.on("restore", () => mainChanged());
   window.on("show", () => mainChanged());
   window.on("hide", () => mainChanged());
+  window.on("maximize", () => window.webContents.send(channels.frameChanged, true));
+  window.on("unmaximize", () => window.webContents.send(channels.frameChanged, false));
   window.on("closed", () => {
     if (mainWindow === window) {
       mainWindow = null;
@@ -428,6 +431,10 @@ function wire(): void {
   handle(channels.companionFit, (width, height, focus) => companion.fit(width, height, focus));
   handle(channels.companionOpen, () => companion.open());
   handle(channels.companionHide, () => companion.tuck());
+  handle(channels.frameMinimize, () => mainWindow?.minimize());
+  handle(channels.frameToggle, () => (mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow?.maximize()));
+  handle(channels.frameClose, () => mainWindow?.close());
+  handle(channels.frameMaximized, () => mainWindow?.isMaximized() ?? false);
 
   if (!globalShortcut.register(haltShortcut, () => {
     if (sessions.view.kind === "signed_in") {

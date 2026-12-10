@@ -237,12 +237,16 @@ class ForgottenEvent(BaseModel):
     message_ids: list[UUID]
 
 
+type Brief = Annotated[str, Field(max_length=120, min_length=1, pattern="\\S")]
+
+
 class GoalCannot(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
     kind: Literal["cannot"]
     reason: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+    brief: Brief | None = None
 
 
 class GoalDone(BaseModel):
@@ -251,6 +255,7 @@ class GoalDone(BaseModel):
     )
     kind: Literal["done"]
     answer: Annotated[str, Field(max_length=4000, min_length=1, pattern="\\S")]
+    brief: Brief | None = None
 
 
 type App = Annotated[str, Field(max_length=80, min_length=1, pattern="\\S")]
@@ -1022,6 +1027,9 @@ class TakeScreenshotAction(BaseModel):
 
 
 type Title3 = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
+
+
+type Brief2 = Annotated[str, Field(max_length=70, min_length=1, pattern="\\S")]
 
 
 class TaskDrill(BaseModel):
@@ -2330,6 +2338,7 @@ class Task(BaseModel):
     ] = []
     asking: GoalQuestion | None = None
     title: Title3 | None = None
+    brief: Brief2 | None = None
     created_at: AwareDatetime
     updated_at: AwareDatetime
 

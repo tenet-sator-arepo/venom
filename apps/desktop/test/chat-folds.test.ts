@@ -1,6 +1,6 @@
 import type { Message, Task } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { foldTasks, foldTitle, isSettled, shortName } from "../src/renderer/src/chat-folds.ts";
+import { briefWords, foldTasks, foldTitle, isSettled, shortName } from "../src/renderer/src/chat-folds.ts";
 
 const account = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const laptop = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -23,6 +23,7 @@ function task(id: string, status: Task["status"], request = "open notepad and ty
     checklist: [],
     asking: null,
     title: null,
+    brief: null,
     created_at: "2026-11-29T09:00:00Z",
     updated_at: "2026-11-29T09:01:00Z",
   };
@@ -109,5 +110,12 @@ describe("finished jobs fold into one box in the chat", () => {
     expect(shortName("Delete the old report from my Desktop")).toBe("Desktop cleanup");
     expect(shortName("book a table for two")).toBe("Book task");
     expect(foldTitle('  "can you   open notepad\nand type sed '.concat('"'))).toBe("Can you open notepad and type sed");
+  });
+
+  it("gives the popup a short headline: the brain's own, or the first sentence of the answer for older jobs", () => {
+    expect(briefWords({ ...task(done, "completed"), brief: "Node.js 26.15 installer is in Downloads" })).toBe("Node.js 26.15 installer is in Downloads");
+    expect(briefWords({ ...task(done, "completed"), result: "Done. I opened Notepad and typed sed. It is still open." })).toBe("I opened Notepad and typed sed");
+    expect(briefWords({ ...task(done, "completed"), result: `Done. ${"word ".repeat(40)}` })).toHaveLength(90);
+    expect(briefWords({ ...task(done, "completed"), result: null })).toBeNull();
   });
 });

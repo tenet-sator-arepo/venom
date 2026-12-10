@@ -119,7 +119,16 @@ export interface Pointing extends RemoteSpot {
   readonly caret: RemoteSpot | null;
 }
 
+export interface FrameBridge {
+  minimize(): void;
+  toggle(): void;
+  close(): void;
+  maximized(): Promise<boolean>;
+  onMaximized(listener: (maximized: boolean) => void): () => void;
+}
+
 export interface VenomBridge {
+  readonly frame?: FrameBridge;
   auth(): Promise<AuthView>;
   onAuth(listener: (view: AuthView) => void): () => void;
   readonly signup: SignupBridge;
@@ -241,6 +250,11 @@ export const channels = {
   companionFit: "venom:companion-fit",
   companionOpen: "venom:companion-open",
   companionHide: "venom:companion-hide",
+  frameMinimize: "venom:frame-minimize",
+  frameToggle: "venom:frame-toggle",
+  frameClose: "venom:frame-close",
+  frameMaximized: "venom:frame-maximized",
+  frameChanged: "venom:frame-changed",
   connection: "venom:connection",
   event: "venom:event",
   connectionChanged: "venom:connection-changed",

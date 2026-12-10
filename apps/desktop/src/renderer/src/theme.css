@@ -534,3 +534,10 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@utility drag {
+  -webkit-app-region: drag;
+  & :is(button, input, textarea, select, a, label, [role="dialog"], [role="menu"], [role="listbox"], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+  }
+}

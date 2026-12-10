@@ -2327,6 +2327,20 @@
           "minLength": 1,
           "maxLength": 300,
           "pattern": "\\S"
+        },
+        "brief": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2347,6 +2361,20 @@
           "minLength": 1,
           "maxLength": 4000,
           "pattern": "\\S"
+        },
+        "brief": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -7175,6 +7203,20 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 60,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "brief": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 70,
               "pattern": "\\S"
             },
             {

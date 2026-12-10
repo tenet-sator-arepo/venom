@@ -63,7 +63,7 @@ export interface Goals {
   track(accountId: string, taskId: string, checklist: readonly ChecklistStep[], title: string | null): Promise<Task | null>;
   ask(accountId: string, taskId: string, question: GoalQuestion | null): Promise<Task | null>;
   carryOn(accountId: string, taskId: string, requestId: string): Promise<Task | null>;
-  end(accountId: string, taskId: string, status: GoalEnd, result: string, requestId: string): Promise<Task | null>;
+  end(accountId: string, taskId: string, status: GoalEnd, result: string, requestId: string, brief?: string | null): Promise<Task | null>;
 }
 
 interface MoveRow {
@@ -84,6 +84,7 @@ const moveColumns = "id, task_id, number, intent, seen, move, effects, status, d
 
 const resultLimit = 600;
 const titleLimit = 60;
+const briefLimit = 70;
 
 const earlierMinutes = 15;
 
@@ -438,10 +439,11 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
       });
     },
 
-    async end(accountId, taskId, status, result, requestId) {
+    async end(accountId, taskId, status, result, requestId, brief = null) {
+      const headline = brief === null || brief.trim().length === 0 ? null : clip(brief.trim().replace(/[.!]+$/u, ""), briefLimit);
       return sql.begin(async (tx) => {
         const [row] = await tx<{ id: string }[]>`
-          update tasks set status = ${status}, result = ${clip(result, resultLimit)}, asking = null, updated_at = clock_timestamp()
+          update tasks set status = ${status}, result = ${clip(result, resultLimit)}, brief = ${headline}, asking = null, updated_at = clock_timestamp()
           where id = ${taskId} and account_id = ${accountId} and kind = 'goal' and status = any(${openTaskStatuses})
           returning id
         `;

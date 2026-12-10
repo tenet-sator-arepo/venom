@@ -678,10 +678,10 @@ export class GoalLoop {
     const { seen, next } = reply.next;
     switch (next.kind) {
       case "done":
-        await this.#end(driving, turn, "completed", goalDoneWords(turn.task, next.answer), `Done. ${doneAnswer(turn.task, next.answer)}`);
+        await this.#end(driving, turn, "completed", goalDoneWords(turn.task, next.answer), `Done. ${doneAnswer(turn.task, next.answer)}`, next.brief);
         return false;
       case "cannot":
-        await this.#end(driving, turn, "failed", goalCannotWords(turn.task, next.reason), next.reason);
+        await this.#end(driving, turn, "failed", goalCannotWords(turn.task, next.reason), next.reason, next.brief);
         return false;
       case "ask":
         return this.#listen(driving, turn, next.question, next.choices ?? []);
@@ -1252,8 +1252,8 @@ export class GoalLoop {
     return true;
   }
 
-  async #end(driving: Driving, turn: Turn, status: "completed" | "failed" | "cancelled", words: string | null, result: string = words ?? ""): Promise<void> {
-    const ended = await this.#options.goals.end(driving.accountId, driving.taskId, status, result.length > 0 ? result : status, uuidv7());
+  async #end(driving: Driving, turn: Turn, status: "completed" | "failed" | "cancelled", words: string | null, result: string = words ?? "", brief: string | null = null): Promise<void> {
+    const ended = await this.#options.goals.end(driving.accountId, driving.taskId, status, result.length > 0 ? result : status, uuidv7(), brief);
     if (ended === null) {
       return;
     }

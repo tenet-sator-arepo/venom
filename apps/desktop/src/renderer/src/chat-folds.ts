@@ -121,6 +121,18 @@ export function answerWords(task: Task | null): string | null {
   return result.length === 0 ? null : result;
 }
 
+export function briefWords(task: Task): string | null {
+  if (task.brief !== null) {
+    return task.brief;
+  }
+  const answer = answerWords(task);
+  if (answer === null) {
+    return null;
+  }
+  const first = answer.split(/(?<=[.!?])\s/u)[0] ?? answer;
+  return first.length <= 90 ? first.replace(/[.!]$/u, "") : `${first.slice(0, 87).trimEnd()}...`;
+}
+
 export function jobTitle(task: Task | null, request: string): string {
   return task?.title ?? shortName(request);
 }

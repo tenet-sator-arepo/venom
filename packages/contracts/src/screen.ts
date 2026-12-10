@@ -26,6 +26,7 @@ export const screenLimits = {
   question: 500,
   answer: 4000,
   reason: 300,
+  brief: 120,
   detail: 300,
   moves: 40,
   guidance: 10,
@@ -258,11 +259,11 @@ export const AskUser = z
   .register(contracts, { id: "AskUser" });
 
 export const GoalDone = z
-  .strictObject({ kind: z.literal("done"), answer: said(screenLimits.answer) })
+  .strictObject({ kind: z.literal("done"), answer: said(screenLimits.answer), brief: said(screenLimits.brief).nullable().default(null) })
   .register(contracts, { id: "GoalDone" });
 
 export const GoalCannot = z
-  .strictObject({ kind: z.literal("cannot"), reason: said(screenLimits.reason) })
+  .strictObject({ kind: z.literal("cannot"), reason: said(screenLimits.reason), brief: said(screenLimits.brief).nullable().default(null) })
   .register(contracts, { id: "GoalCannot" });
 
 export const MoveChoice = z

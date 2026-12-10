@@ -1,8 +1,8 @@
 import { pauseLimits, type Message, type PauseStage, type SafetySettings, type StuckBrain, type Task } from "@venom/contracts";
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
-import { answerWords, jobTitle, tookWords } from "../chat-folds.ts";
+import { briefWords, jobTitle } from "../chat-folds.ts";
 import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
@@ -73,6 +73,20 @@ function Round({ icon, label, onClick, danger = false }: { readonly icon: IconNa
   );
 }
 
+function Close({ onClick }: { readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="Close"
+      title="Close (I stay near the clock)"
+      className="group glossy-red grid h-10 w-10 shrink-0 place-items-center rounded-full transition-[transform,filter,box-shadow] duration-200 hover:brightness-110 hover:shadow-[inset_0_2px_2px_rgba(255,255,255,0.5),0_0_28px_-2px_rgba(240,58,58,1)] active:scale-90"
+    >
+      <Icon name="cross" className="h-4 w-4 transition-transform duration-200 group-hover:rotate-90" />
+    </button>
+  );
+}
+
 interface HeadProps {
   readonly eyebrow: string;
   readonly title: string;
@@ -99,7 +113,7 @@ function Head({ eyebrow, title, tone, onStop, onOpen, onHide }: HeadProps) {
         <h1 className="line-clamp-3 text-[18.5px] leading-snug font-bold text-ink">{title}</h1>
       </div>
       {onStop !== null && <Round icon="stop" label="Stop" onClick={onStop} danger />}
-      <Round icon="down" label="Hide in the tray" onClick={onHide} />
+      <Close onClick={onHide} />
     </div>
   );
 }
@@ -296,19 +310,130 @@ function Stuck({ stuck, choices, picked, onPick, onStop }: StuckProps) {
   );
 }
 
+function Orb({ ok }: { readonly ok: boolean }) {
+  const id = useId().replace(/:/gu, "");
+  const glow = ok ? "#3dff7a" : "#ffc93c";
+  return (
+    <span className="relative grid h-[84px] w-[84px] shrink-0 place-items-center">
+      <span className={`absolute inset-1 rounded-full blur-2xl ${ok ? "bg-green-400/55" : "bg-status-wait/50"}`} />
+      <span className={`absolute inset-[7px] rounded-full border ${ok ? "border-green-300/40 bg-green-400/[0.08]" : "border-status-wait/40 bg-status-wait/[0.08]"}`} />
+      <span className={`relative grid h-[54px] w-[54px] place-items-center rounded-full ${ok ? "glossy shadow-[0_0_0_3px_rgba(255,255,255,0.12),0_0_30px_-4px_rgba(61,255,122,0.95)]" : "glossy-amber shadow-[0_0_0_3px_rgba(255,255,255,0.12),0_0_30px_-4px_rgba(255,201,60,0.95)]"}`}>
+        <span className={`grid h-[40px] w-[40px] place-items-center rounded-full ${ok ? "bg-[radial-gradient(circle_at_40%_30%,#1f7a3d,#063517_70%)]" : "bg-[radial-gradient(circle_at_40%_30%,#8a5c00,#3d2600_70%)]"} shadow-[inset_0_2px_4px_rgba(0,0,0,0.55)]`}>
+          <Icon name={ok ? "check" : "warning"} className={`h-6 w-6 ${ok ? "text-[#d9ffe4]" : "text-[#fff1c4]"} drop-shadow-[0_0_6px_rgba(255,255,255,0.7)]`} />
+        </span>
+      </span>
+      <svg viewBox="0 0 84 84" className="pointer-events-none absolute -inset-3 h-[108px] w-[108px] overflow-visible" aria-hidden="true">
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stopColor={glow} stopOpacity="0" />
+            <stop offset="0.35" stopColor={glow} />
+            <stop offset="0.7" stopColor="#ffffff" />
+            <stop offset="1" stopColor={glow} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <ellipse cx="42" cy="42" rx="46" ry="13" transform="rotate(-24 42 42)" fill="none" stroke={`url(#${id})`} strokeWidth="1.6" className="drop-shadow-[0_0_4px_rgba(61,255,122,0.9)]" />
+      </svg>
+    </span>
+  );
+}
+
+function Headline({ words, ok }: { readonly words: string; readonly ok: boolean }) {
+  const cut = words.lastIndexOf(" ");
+  const head = cut > 0 ? words.slice(0, cut) : "";
+  const tail = cut > 0 ? words.slice(cut + 1) : words;
+  return (
+    <span className="line-clamp-3 text-[20px] leading-[1.15] font-extrabold tracking-[-0.015em] text-ink">
+      {head}
+      {head.length > 0 && " "}
+      <span className={`relative inline-block ${ok ? "text-green-500 light:text-green-600" : "text-status-wait"}`}>
+        {tail}
+        <svg viewBox="0 0 100 8" preserveAspectRatio="none" className="absolute -bottom-1.5 left-0 h-2 w-[110%]" aria-hidden="true">
+          <path d="M1 6 C 30 1, 70 1, 99 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="drop-shadow-[0_0_3px_currentColor]" />
+        </svg>
+      </span>
+    </span>
+  );
+}
+
+function Figure({ icon, value, label, share }: { readonly icon: IconName; readonly value: string; readonly label: string; readonly share: number }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 px-2 py-2.5">
+      <div className="flex items-center gap-2">
+        <span className="glossy grid h-8 w-8 shrink-0 place-items-center rounded-full">
+          <Icon name={icon} className="h-4 w-4" />
+        </span>
+        <div className="flex min-w-0 flex-col">
+          <span className="text-[17px] leading-none font-extrabold text-ink tabular-nums">{value}</span>
+          <span className="mt-1 text-[8.5px] font-semibold tracking-[0.24em] text-ink-muted uppercase">{label}</span>
+        </div>
+      </div>
+      <span className="mx-1 h-[3px] overflow-hidden rounded-full bg-white/[0.07] light:bg-[#e6f0ea]">
+        <span className="block h-full rounded-full bg-linear-to-r from-[#0fa743] to-[#5dff95] shadow-[0_0_8px_rgba(77,255,124,0.9)]" style={{ width: `${Math.round(share * 100)}%` }} />
+      </span>
+    </div>
+  );
+}
+
+function clock(task: Task): string {
+  const seconds = Math.max(1, Math.round((Date.parse(task.updated_at) - Date.parse(task.created_at)) / 1000));
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function Backdrop({ ok }: { readonly ok: boolean }) {
+  return (
+    <>
+      <svg viewBox="0 0 380 260" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 -z-10 h-full w-full" aria-hidden="true">
+        <path d="M250 0 C 300 70, 230 140, 300 210 S 360 260, 380 250 L380 0 Z" className={ok ? "fill-green-400/[0.07] light:fill-green-300/25" : "fill-status-wait/[0.06]"} />
+        <path d="M300 0 C 340 60, 290 120, 340 180 S 380 230, 380 220 L380 0 Z" className={ok ? "fill-green-400/[0.09] light:fill-green-400/25" : "fill-status-wait/[0.08]"} />
+        <path d="M0 260 C 90 220, 200 250, 380 205 L380 260 Z" className={ok ? "fill-green-400/[0.06] light:fill-green-300/20" : "fill-status-wait/[0.05]"} />
+      </svg>
+      <span className="pointer-events-none absolute top-3 left-3 -z-10 h-14 w-20 opacity-60 [background-image:radial-gradient(rgba(77,255,124,0.55)_1px,transparent_1.3px)] [background-size:9px_9px] [mask-image:linear-gradient(135deg,black,transparent_80%)] light:[background-image:radial-gradient(rgba(20,170,70,0.45)_1px,transparent_1.3px)]" />
+      <span className={`pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent ${ok ? "via-green-300/90" : "via-status-wait/90"} to-transparent`} />
+    </>
+  );
+}
+
 function Finished({ task, onOpen }: { readonly task: Task; readonly onOpen: () => void }) {
   const ok = task.status === "completed";
-  const words = answerWords(task) ?? (ok ? "All done." : "I could not finish this one, buddy.");
+  const brief = briefWords(task) ?? (ok ? "All done" : "I could not finish this one");
+  const total = task.checklist.length;
+  const steps = task.checklist.filter((step) => step.state === "done").length;
+  const stepShare = total === 0 ? (ok ? 1 : 0) : steps / total;
   return (
-    <div className={`relative flex items-start gap-3 rounded-[18px] p-3.5 ${ok ? "glass-glow" : "glass shadow-[0_0_0_1px_rgba(255,201,60,0.5)]"}`}>
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${ok ? "glossy" : "glossy-amber"}`}>
-        <Icon name={ok ? "check" : "warning"} className="h-5 w-5" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className={`hud text-[10.5px] font-bold ${ok ? "text-green-300" : "text-status-wait"}`}>{`${ok ? "Done" : "Stopped"} · ${timeFormat.format(new Date(task.updated_at))} · ${tookWords(task)}`}</span>
-        <span className="line-clamp-5 text-[15px] leading-snug text-ink">{words}</span>
+    <div className={`relative isolate flex flex-col gap-3 overflow-hidden rounded-[24px] border p-3.5 ${ok ? "border-green-400/35 light:border-[#c6ecd3]" : "border-status-wait/45"} bg-linear-to-br from-[rgba(20,44,28,0.96)] via-[rgba(7,17,11,0.97)] to-[rgba(3,9,5,0.99)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_18px_36px_-24px_rgba(0,0,0,0.9)] light:from-[#ffffff] light:via-[#f7fcf9] light:to-[#ecf9f0] light:shadow-[inset_0_1px_0_#fff,0_18px_34px_-24px_rgba(20,90,45,0.55)]`}>
+      <Backdrop ok={ok} />
+      <div className="flex items-center gap-2">
+        <Orb ok={ok} />
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          <span className={`flex h-7 items-center gap-2 rounded-full border px-2.5 text-[10.5px] font-extrabold tracking-[0.08em] uppercase shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_6px_14px_-8px_rgba(0,0,0,0.6)] ${ok ? "border-green-400/35 bg-green-400/[0.08] text-green-300 light:border-[#cdeed8] light:bg-[#ffffff] light:text-green-600" : "border-status-wait/40 bg-status-wait/[0.08] text-status-wait light:bg-[#ffffff]"}`}>
+            <span className={`h-2 w-2 rounded-full ${ok ? "bg-green-400 shadow-[0_0_8px_#3dff7a]" : "bg-status-wait shadow-[0_0_8px_#ffc93c]"}`} />
+            {ok ? "Done" : "Did not finish"}
+            <span className="h-3 w-px bg-current opacity-40" />
+            <Icon name="hourglass" className="h-3 w-3" />
+            <span className="tabular-nums">{timeFormat.format(new Date(task.updated_at))}</span>
+          </span>
+          <Headline words={brief} ok={ok} />
+        </div>
       </div>
-      <Round icon="eye" label="See it in VENOM" onClick={onOpen} />
+      <button
+        type="button"
+        onClick={onOpen}
+        title="See it in VENOM"
+        className="group flex items-center gap-2.5 self-start rounded-full py-0.5 pr-1 pl-0.5 text-left transition-colors"
+      >
+        <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-[10px] border ${ok ? "border-green-400/35 bg-green-400/[0.1] text-green-300 light:border-[#cdeed8] light:bg-[#eafaf0] light:text-green-600" : "border-status-wait/40 bg-status-wait/[0.1] text-status-wait"}`}>
+          <Icon name="eye" className="h-4 w-4" />
+        </span>
+        <span className="max-w-[230px] truncate text-[14px] font-semibold text-ink-muted transition-colors group-hover:text-ink">{task.title ?? "See the whole job"}</span>
+        <span className={`grid h-6 w-6 place-items-center rounded-full border transition-transform group-hover:translate-x-0.5 ${ok ? "border-green-400/50 text-green-300 light:text-green-600" : "border-status-wait/50 text-status-wait"}`}>
+          <Icon name="send" className="h-3 w-3" />
+        </span>
+      </button>
+      <div className="grid grid-cols-3 divide-x divide-white/[0.08] rounded-[18px] border border-white/[0.09] bg-black/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_24px_-16px_rgba(0,0,0,0.9)] backdrop-blur-sm light:divide-[#e3efe7] light:border-[#e3efe7] light:bg-[#ffffff]/85 light:shadow-[0_12px_24px_-18px_rgba(20,90,45,0.45)]">
+        <Figure icon="hourglass" value={clock(task)} label="Time" share={1} />
+        <Figure icon="tap" value={String(task.moves)} label={task.moves === 1 ? "Move" : "Moves"} share={Math.min(1, task.moves / 12)} />
+        <Figure icon="list" value={total === 0 ? "-" : `${steps}/${total}`} label="Steps" share={stepShare} />
+      </div>
     </div>
   );
 }
@@ -435,7 +560,6 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {view.kind === "ready" && (
         <Shell tone="green">
           <Head eyebrow="VENOM · Ready" title="What's next, buddy?" tone="green" onStop={null} onOpen={open} onHide={hide} />
-          {view.talk === null && view.last?.status === "completed" && <Pipe steps={view.last.checklist} done />}
           {view.talk !== null ? <Conversation talk={view.talk} onOpen={open} /> : view.last !== null && <Finished task={view.last} onOpen={open} />}
           <TellBar key="ready" placeholder="Ask anything, or tell me what to do" busy={saying} big onSay={(text) => void say(text)} />
         </Shell>

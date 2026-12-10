@@ -30,6 +30,7 @@ function goal(status: Task["status"], change: Partial<Task> = {}): Task {
     ],
     asking: null,
     title: null,
+    brief: null,
     created_at: started,
     updated_at: "2026-12-02T08:01:12.000Z",
     ...change,

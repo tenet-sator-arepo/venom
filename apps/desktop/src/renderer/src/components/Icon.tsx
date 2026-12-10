@@ -5,6 +5,8 @@ const paths = {
   hourglass: "M4.5 2.5h7M4.5 13.5h7M5.5 2.5c0 3 5 3.5 5 5.5s-5 2.5-5 5.5M10.5 2.5c0 3-5 3.5-5 5.5s5 2.5 5 5.5",
   cross: "M4.5 4.5l7 7M11.5 4.5l-7 7",
   dash: "M4 8h8",
+  maximize: "M3.5 3.5h9v9h-9z",
+  restore: "M3.5 5.5h7v7h-7zM5.5 5.5v-2h7v7h-2",
   send: "M2.5 8h9M8 4.5L11.5 8 8 11.5",
   back: "M13.5 8h-9M8 4.5L4.5 8 8 11.5",
   devices: "M2 3.5h9v6.5H2zM4.5 13h4M6.5 10v3M12.5 6h2v7h-2z",
