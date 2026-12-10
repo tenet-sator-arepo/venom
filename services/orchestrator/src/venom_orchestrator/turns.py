@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from time import perf_counter
 
-from venom_contracts.engines import get_engine
+from venom_contracts.engines import get_engine, load_engines
 from venom_contracts.models import (
     AnswerJudgement,
     ConnectorService,
@@ -66,8 +66,9 @@ class Orchestrator:
 
     async def judge(self, asked: JudgeRequest) -> JudgeReply:
         context = {"request_id": str(asked.request_id)}
-        said = asked.text if asked.question is None else f"VENOM last said: {asked.question}\nThe user's newest message: {asked.text}"
-        messages = [ConversationEntry(speaker="user", text=said)]
+        heard = asked.text if asked.question is None else f"VENOM last said: {asked.question}\nThe user's newest message: {asked.text}"
+        names = ", ".join(f"{spec.name} ({engine})" for engine, spec in load_engines().items())
+        messages = [ConversationEntry(speaker="user", text=f"VENOM's engines: {names}\n{heard}")]
         request = ReasoningRequest(
             request_id=asked.request_id,
             role="judge",
@@ -84,9 +85,11 @@ class Orchestrator:
             async for event in events:
                 match event:
                     case ReasoningDone(text=text, model=model, usage=usage):
-                        kind = AnswerJudgement.model_validate_json(text).kind
-                        log.info("heard the user's words during a job as %s", kind.replace("_", " "), extra=context)
-                        return JudgeDone(type="judged", kind=kind, model=model, usage=usage)
+                        judged = AnswerJudgement.model_validate_json(text)
+                        engine = judged.engine if judged.kind == "engine" else None
+                        kind = "words" if judged.kind == "engine" and engine is None else judged.kind
+                        log.info("heard the user's words during a job as %s", kind.replace("_", " ") if engine is None else f"a switch to {engine}", extra=context)
+                        return JudgeDone(type="judged", kind=kind, engine=engine, model=model, usage=usage)
                     case ReasoningFailed(reason=reason, detail=detail):
                         log.warning("could not judge the user's words during a job: %s", reason, extra=context)
                         return JudgeFailed(type="failed", reason=reason, detail=detail)

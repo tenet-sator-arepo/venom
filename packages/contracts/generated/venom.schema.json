@@ -771,6 +771,17 @@
       "properties": {
         "kind": {
           "$ref": "#/$defs/AnswerKind"
+        },
+        "engine": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -783,6 +794,7 @@
       "enum": [
         "stop",
         "carry_on",
+        "engine",
         "words"
       ]
     },
@@ -1303,6 +1315,9 @@
               "type": "null"
             }
           ]
+        },
+        "observation": {
+          "$ref": "#/$defs/Observation"
         }
       },
       "required": [
@@ -2962,6 +2977,17 @@
         },
         "kind": {
           "$ref": "#/$defs/AnswerKind"
+        },
+        "engine": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EngineId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "model": {
           "$ref": "#/$defs/ModelName"

@@ -262,9 +262,11 @@ export const TeachReply = z
   .discriminatedUnion("type", [TeachDone, TeachFailed])
   .register(contracts, { id: "TeachReply" });
 
-export const AnswerKind = z.enum(["stop", "carry_on", "words"]).register(contracts, { id: "AnswerKind" });
+export const AnswerKind = z.enum(["stop", "carry_on", "engine", "words"]).register(contracts, { id: "AnswerKind" });
 
-export const AnswerJudgement = z.strictObject({ kind: AnswerKind }).register(contracts, { id: "AnswerJudgement" });
+export const AnswerJudgement = z
+  .strictObject({ kind: AnswerKind, engine: EngineId.nullable().default(null) })
+  .register(contracts, { id: "AnswerJudgement" });
 
 export const JudgeRequest = z
   .strictObject({
@@ -278,6 +280,7 @@ export const JudgeDone = z
   .strictObject({
     type: z.literal("judged"),
     kind: AnswerKind,
+    engine: EngineId.nullable().default(null),
     model: ModelName,
     usage: TokenUsage,
   })

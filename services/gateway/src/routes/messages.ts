@@ -1,5 +1,6 @@
-import { MessageHistory, RetryAnswer, SendMessage, SendMessageAccepted, type EngineId, type HowTo, type MemoryItem, type Message, type PowerStatus, type Task } from "@venom/contracts";
+import { engines, MessageHistory, RetryAnswer, SendMessage, SendMessageAccepted, type EngineId, type HowTo, type MemoryItem, type Message, type PowerStatus, type Task } from "@venom/contracts";
 import type { DeviceRef, Kept } from "@venom/db";
+import { PowerError } from "@venom/power";
 import { SafetyError } from "@venom/safety";
 import { TaskError } from "@venom/tasks";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
@@ -11,6 +12,7 @@ import { decide, obey, type Command } from "../chat.ts";
 import { converse, type Question } from "../conversation.ts";
 import { conflict, GatewayError, notFound, unsaved } from "../errors.ts";
 import { RequestTrace } from "../live-hub.ts";
+import { switchedWords } from "../words.ts";
 
 const notDone = "VENOM could not do that. Try again.";
 
@@ -89,8 +91,22 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
         return { kind: "stop" };
       case "carry_on":
         return { ...command, word: "yes" };
+      case "engine":
+        return reply.engine === null ? command : switched(device, requestId, reply.engine);
       case "words":
         return command;
+    }
+  }
+
+  async function switched(device: DeviceRef, requestId: string, engine: EngineId): Promise<Command> {
+    try {
+      broadcastPower(device.account_id, uuidv7(), await power.choose(device, requestId, engine, await availableEngines()));
+      return { kind: "say", text: switchedWords(engines[engine].name) };
+    } catch (error) {
+      if (error instanceof PowerError) {
+        return { kind: "say", text: error.message };
+      }
+      throw error;
     }
   }
 

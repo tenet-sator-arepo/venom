@@ -43,6 +43,7 @@ export interface HandsOptions {
   readonly spotted?: (report: SpotReport) => Promise<unknown>;
   readonly ownWindows?: () => readonly number[];
   readonly stepAside?: (aside: boolean) => void;
+  readonly lookAfterMoves?: boolean;
   readonly refused?: (reason: string) => void;
   readonly worker?: HandWorker | null;
   readonly flushMs?: number;
@@ -225,6 +226,10 @@ function nudged(share: number): number {
 
 function failure(detail: string): Sent {
   return { kind: "finished", finished: { outcome: "failed", detail, output: null } };
+}
+
+function madeMove(sent: Sent): sent is Extract<Sent, { kind: "finished" }> {
+  return sent.kind === "finished" && sent.finished.outcome === "done";
 }
 
 function finished(outcome: CommandReport["outcome"], detail: string): Sent {
@@ -527,16 +532,35 @@ export class Hands {
   #loop(commandId: string, command: LoopCommand): void {
     const abort = new AbortController();
     this.#running.set(commandId, { commandId, taskId: command.task_id, abort });
+    const watch = this.#options.watch;
     const moving = command.kind === "move";
-    this.#options.watch?.started(command.task_id, moving);
-    const deliver = (sent: Sent) => {
-      this.#running.delete(commandId);
-      this.#options.watch?.finished(command.task_id, moving);
-      this.#deliver(commandId, sent);
-    };
-    void this.#loopWork(command, abort.signal).then(deliver, (error: unknown) =>
-      deliver(failure(clip(error instanceof Error ? error.message : String(error), detailLimit))),
-    );
+    watch?.started(command.task_id, moving);
+    const failed = (error: unknown) => failure(clip(error instanceof Error ? error.message : String(error), detailLimit));
+    void this.#loopWork(command, abort.signal)
+      .then(undefined, failed)
+      .then(async (sent) => {
+        watch?.finished(command.task_id, moving);
+        if (!moving || this.#options.lookAfterMoves !== true || !madeMove(sent) || abort.signal.aborted) {
+          return sent;
+        }
+        watch?.started(command.task_id, false);
+        const observation = await this.#lookAfter(command.task_id, abort.signal).catch(() => null);
+        watch?.finished(command.task_id, false);
+        return observation === null ? sent : { kind: "finished" as const, finished: { ...sent.finished, observation } };
+      })
+      .then((sent) => {
+        this.#running.delete(commandId);
+        this.#deliver(commandId, sent);
+      });
+  }
+
+  async #lookAfter(task: string, signal: AbortSignal): Promise<Observation | null> {
+    const worker = this.#options.worker;
+    if (worker === undefined || worker === null) {
+      return null;
+    }
+    const looked = await this.#observe(worker, { kind: "observe", task_id: task }, signal);
+    return looked.kind === "observed" && !signal.aborted ? looked.observation : null;
   }
 
   async #loopWork(command: LoopCommand, signal: AbortSignal): Promise<Sent> {

@@ -73,7 +73,7 @@ export async function liveHeaders(base: string, session: DeviceSession, pair: Ke
 export async function actingDevice(
   base: string,
   session: DeviceSession,
-  { speed = 1, screen, keys }: { readonly speed?: number; readonly screen?: Screen; readonly keys?: DeviceKeys } = {},
+  { speed = 1, screen, keys, lookAfter = false }: { readonly speed?: number; readonly screen?: Screen; readonly keys?: DeviceKeys; readonly lookAfter?: boolean } = {},
 ): Promise<ActingDevice> {
   const { pair, serverKey } = keys ?? (await enrollKey(base, session));
   const socket = new WebSocket(`${base.replace("http", "ws")}/v1/live`, { headers: await liveHeaders(base, session, pair) });
@@ -88,6 +88,7 @@ export async function actingDevice(
   const remotes: RemoteCommand[] = [];
   const waiters = new Set<() => void>();
   let seen: Seen = { marks: [], focused: null };
+  let sights = 0;
   let spotted: { readonly point: ScreenPoint; readonly spot: ScreenSpot | null } | null = null;
   let running: { readonly abort: AbortController; readonly taskId: string; readonly timer: NodeJS.Timeout } | null = null;
   let shut = false;
@@ -100,13 +101,23 @@ export async function actingDevice(
     await call(base, "POST", path, { token: session.device_token, body }).catch(() => undefined);
   }
 
-  async function report(commandId: string, stepId: string, outcome: CommandOutcome, detail: string, output: string | null = null): Promise<void> {
+  async function report(commandId: string, stepId: string, outcome: CommandOutcome, detail: string, output: string | null = null, observation: Observation | null = null): Promise<void> {
     if (shut) {
       return;
     }
     reports.push({ stepId, outcome, at: Date.now() });
     wake();
-    await send("/v1/commands/report", { command_id: commandId, outcome, detail, output });
+    await send("/v1/commands/report", observation === null ? { command_id: commandId, outcome, detail, output } : { command_id: commandId, outcome, detail, output, observation });
+  }
+
+  function sight(): Observation | null {
+    sights += 1;
+    const observation = screen?.look(sights) ?? null;
+    if (observation !== null) {
+      seen = { marks: observation.marks, focused: observation.focused };
+      spotted = null;
+    }
+    return observation;
   }
 
   async function chunk(commandId: string, sequence: number, text: string): Promise<void> {
@@ -133,13 +144,11 @@ export async function actingDevice(
   function observe(commandId: string, body: ObserveCommand): void {
     looks.push(body);
     wake();
-    const observation = screen?.look(looks.length) ?? null;
+    const observation = sight();
     if (observation === null) {
       void report(commandId, body.task_id, "failed", "The screen could not be read.");
       return;
     }
-    seen = { marks: observation.marks, focused: observation.focused };
-    spotted = null;
     if (!shut) {
       void send("/v1/commands/observation", { command_id: commandId, observation });
     }
@@ -169,7 +178,7 @@ export async function actingDevice(
     const abort = new AbortController();
     const timer = setTimeout(() => {
       running = null;
-      void report(commandId, body.move_id, result.outcome, result.detail);
+      void report(commandId, body.move_id, result.outcome, result.detail, null, lookAfter && result.outcome === "done" ? sight() : null);
     }, (chosen.name === "pause" ? chosen.seconds * 1000 : 100) / speed);
     running = { abort, taskId: body.task_id, timer };
     abort.signal.addEventListener("abort", () => {

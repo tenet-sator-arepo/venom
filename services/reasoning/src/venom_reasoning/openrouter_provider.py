@@ -14,6 +14,7 @@ from openai.types.chat import (
     ChatCompletionMessage,
     ChatCompletionMessageParam,
     ChatCompletionNamedToolChoiceParam,
+    ChatCompletionToolChoiceOptionParam,
     ChatCompletionToolParam,
 )
 from pydantic import BaseModel
@@ -55,6 +56,7 @@ def create_client(api_key: str, base_url: str = OPENROUTER_URL) -> openai.AsyncO
 class OpenRouterProvider:
     def __init__(self, client: openai.AsyncOpenAI) -> None:
         self._client = client
+        self._unforced: set[str] = set()
 
     async def stream(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
         try:
@@ -111,7 +113,18 @@ class OpenRouterProvider:
                 "parameters": portable(schema),
             },
         }
-        choice: ChatCompletionNamedToolChoiceParam = {"type": "function", "function": {"name": RESPOND_TOOL}}
+        forced: ChatCompletionNamedToolChoiceParam = {"type": "function", "function": {"name": RESPOND_TOOL}}
+        if call.model not in self._unforced:
+            try:
+                return await self._answer(call, tool, forced)
+            except openai.BadRequestError as error:
+                if "tool_choice" not in error.message:
+                    raise
+                self._unforced.add(call.model)
+                log.info("%s will not be made to use the answer tool, so VENOM offers it the tool instead", call.model)
+        return await self._answer(call, tool, "auto")
+
+    async def _answer(self, call: ModelCall, tool: ChatCompletionToolParam, choice: ChatCompletionToolChoiceOptionParam) -> Completion:
         response = await self._client.chat.completions.create(
             model=call.model,
             messages=to_messages(call),

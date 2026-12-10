@@ -89,7 +89,7 @@ afterAll(async () => {
   await destroyEnvironment(environment);
 });
 
-async function account(screen: Screen = notepad): Promise<{ readonly here: DeviceSession; readonly near: ActingDevice }> {
+async function account(screen: Screen = notepad, lookAfter = false): Promise<{ readonly here: DeviceSession; readonly near: ActingDevice }> {
   accounts += 1;
   const here = await signUpOverHttp(gateway.base, environment.mailer, `goals-${accounts}@venom.test`, "goals secret word");
   const response = await call(gateway.base, "PUT", "/v1/devices/current/capabilities", {
@@ -97,7 +97,7 @@ async function account(screen: Screen = notepad): Promise<{ readonly here: Devic
     body: { device_id: here.device.id, capabilities: { ...here.device.capabilities, screen_control: true } },
   });
   expect(response.status).toBe(200);
-  const near = await actingDevice(gateway.base, here, { screen });
+  const near = await actingDevice(gateway.base, here, { screen, lookAfter });
   opened.push(near);
   return { here, near };
 }
@@ -168,6 +168,21 @@ describe("Definition of done 1: a goal is reached one move at a time", () => {
     ]);
     const pictures = near.events.filter((event): event is MoveEvent => event.type === "move" && event.picture !== null);
     expect(pictures.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("one trip per move: the look comes back with the move", () => {
+  it("thinks from the look the computer sent with each move, and asks for a look only at the start", async () => {
+    gateway.brain.mover = movesWith([opening, typing, finished]);
+    const before = gateway.brain.moves.length;
+    const { here, near } = await account(notepad, true);
+    await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
+
+    const completed = (await near.until(goal("completed"))) as TaskEvent;
+    expect(completed.task).toMatchObject({ moves: 2, result: "Done. Your shopping list is in Notepad." });
+    expect(near.looks).toHaveLength(1);
+    expect(near.moves.map((command) => command.move.name)).toEqual(["open", "type"]);
+    expect(gateway.brain.moves.length - before).toBe(3);
   });
 });
 
@@ -644,6 +659,25 @@ describe("gentle when she takes the mouse or keyboard", () => {
     await say(here, "alright you can keep at it now");
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
+  });
+
+  it("switches engine when she names one during a job, says so, and never passes the name on as guidance", async () => {
+    let release = () => {};
+    gateway.brain.mover = once([waiting, finished], new Promise<void>((resolve) => (release = resolve)));
+    gateway.brain.hearing = hearAs("engine", "sparrow");
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "Find the search box");
+    await near.until(goal("running"));
+    while (gateway.brain.moves.length === before) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const asked = gateway.brain.moves.length;
+    const switching = await say(here, "switch to sparrow");
+    expect(((await near.until(answered(switching))) as MessageEvent).message.text).toBe("Switched to Sparrow. Carrying on from where I stopped, buddy.");
+    release();
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.slice(asked).map((request) => [request.engine, request.guidance])).toEqual([["sparrow", []]]);
   });
 
   it("only listens to the device that is doing the job", async () => {

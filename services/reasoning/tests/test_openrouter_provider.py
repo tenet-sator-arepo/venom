@@ -313,6 +313,51 @@ async def test_translates_a_connection_failure() -> None:
     assert raised.value.reason == "unavailable"
 
 
+async def test_offers_the_answer_tool_to_a_model_that_refuses_to_be_forced_and_remembers_it() -> None:
+    seen: list[httpx2.Request] = []
+    refusal = {"error": {"message": 'Provider returned error: tool_choice: type "tool" and "any" are not supported for this model.', "code": 400}}
+    response = {
+        "id": "gen-3",
+        "object": "chat.completion",
+        "created": 1,
+        "model": MODEL,
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "respond", "arguments": '{"kind": "task"}'}}],
+                },
+            }
+        ],
+        "usage": {"prompt_tokens": 240, "completion_tokens": 8, "total_tokens": 248, "cost": 0.000028},
+    }
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        forced = json.loads(request.content)["tool_choice"] != "auto"
+        return httpx2.Response(400, json=refusal) if forced else httpx2.Response(200, json=response)
+
+    subject = provider(answer, seen)
+    shape = call({"type": "object", "properties": {"kind": {"type": "string"}}})
+    first = await collect(subject, shape)
+    second = await collect(subject, shape)
+
+    assert [event.text for event in (first[-1], second[-1]) if isinstance(event, Completion)] == ['{"kind": "task"}', '{"kind": "task"}']
+    assert [json.loads(request.content)["tool_choice"] for request in seen] == [{"type": "function", "function": {"name": "respond"}}, "auto", "auto"]
+
+
+async def test_still_turns_down_a_request_refused_for_another_reason() -> None:
+    refusal = {"error": {"message": "Provider returned error: the image is too large.", "code": 400}}
+    subject = provider(lambda _request: httpx2.Response(400, json=refusal), [])
+
+    with pytest.raises(ReasoningError) as raised:
+        await collect(subject, call({"type": "object", "properties": {"kind": {"type": "string"}}}))
+
+    assert raised.value.reason == "refused"
+
+
 async def test_lists_models_and_which_can_use_tools_and_see() -> None:
     listing = {
         "data": [

@@ -400,7 +400,21 @@ async def test_hears_any_words_that_drop_the_job_as_stop() -> None:
 
     assert isinstance(reply, JudgeDone)
     assert (reply.kind, reply.model, reply.usage.cost_micro_usd) == ("stop", "quick", 60)
-    assert [(turn.role, turn.text) for turn in provider.calls[0].turns] == [("user", "VENOM last said: Ooh, you go first, buddy.\nThe user's newest message: leave the task")]
+    [heard] = provider.calls[0].turns
+    assert heard.role == "user"
+    assert heard.text.endswith("\nVENOM last said: Ooh, you go first, buddy.\nThe user's newest message: leave the task")
+
+
+async def test_hears_an_engine_name_as_a_switch_with_every_engine_named_and_never_as_an_app() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "engine", "engine": "oracle"}', "quick"), structured('{"kind": "engine", "engine": null}', "quick")]})
+    judge = judge_with(provider)
+    switch = await judge.judge(judged("switch to oracle"))
+    unnamed = await judge.judge(judged("use a better one"))
+
+    assert isinstance(switch, JudgeDone) and isinstance(unnamed, JudgeDone)
+    assert [(switch.kind, switch.engine), (unnamed.kind, unnamed.engine)] == [("engine", "oracle"), ("words", None)]
+    assert provider.calls[0].turns[0].text.startswith("VENOM's engines: ")
+    assert "Oracle (oracle)" in provider.calls[0].turns[0].text
 
 
 async def test_says_plainly_when_it_could_not_judge_the_words() -> None:

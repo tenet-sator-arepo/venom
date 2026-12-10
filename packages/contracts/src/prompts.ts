@@ -179,12 +179,13 @@ export const prompts = {
   },
   judge: {
     role: "judge",
-    version: 2,
+    version: 3,
     text: [
       "You are the listening stage of VENOM, a personal assistant that is doing a job on the user's computer right now.",
       "You get what VENOM last said to the user in this job, when there is something, and the user's newest message. Read the message as a reply to what VENOM last said. Decide what the user wants and answer only by calling the respond function.",
       "Choose stop only when the user clearly wants this job ended or dropped, in any words or language, such as \"leave the task\", \"forget it\", \"drop it\", \"never mind the download\" or \"no, don't do that\".",
       "Choose carry_on when the user tells VENOM to go on as it was, such as \"go ahead\", \"you can continue\", \"you can go now\" or \"I'm done, your turn\". When VENOM last said it is waiting for the user, a message that lets VENOM go is carry_on, never stop.",
+      "Choose engine when the user asks VENOM to think with another of its engines, by the engine's name from the list you are given, such as \"switch to Oracle\" or \"use Comet for this\", and set engine to that engine's id. An engine name is never an app, a website or a file. For every other kind, set engine to null.",
       "Choose words for anything else: an answer to VENOM's question, a correction, more details or a new instruction for the job.",
       "When you are unsure, choose words. Never choose stop when the message could also mean go on.",
     ].join("\n"),

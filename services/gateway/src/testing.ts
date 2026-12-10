@@ -77,8 +77,8 @@ export function movesWith(choices: readonly ScriptedMove[]): MoveScript {
   };
 }
 
-export function hearAs(kind: AnswerKind, usage: TokenUsage = scriptedUsage): JudgeScript {
-  return () => ({ type: "judged", kind, model: "scripted-listener", usage });
+export function hearAs(kind: AnswerKind, engine: EngineId | null = null, usage: TokenUsage = scriptedUsage): JudgeScript {
+  return () => ({ type: "judged", kind, engine, model: "scripted-listener", usage });
 }
 
 export function teachWith(draft: TaughtHowTo, usage: TokenUsage = scriptedUsage): TeachScript {

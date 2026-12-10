@@ -88,7 +88,7 @@ export function taskRoutes(app: FastifyInstance, context: GatewayContext): void 
     return (await acting.answerMove(device, task_id, move_id, decision, request.id)).move;
   });
 
-  app.post("/v1/commands/report", async (request, reply) => {
+  app.post("/v1/commands/report", { bodyLimit: lookBodyLimit }, async (request, reply) => {
     const device = requireSignedIn(request);
     const report = CommandReport.parse(request.body);
     if (!runner.report(device, report) && !loop.report(device, report)) {

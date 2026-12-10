@@ -137,7 +137,7 @@ export interface LoopOptions {
 export type Word = "yes" | "no" | null;
 
 type Answer =
-  | { readonly kind: "report"; readonly outcome: CommandOutcome; readonly detail: string }
+  | { readonly kind: "report"; readonly outcome: CommandOutcome; readonly detail: string; readonly observation: Observation | null }
   | { readonly kind: "observation"; readonly observation: Observation }
   | { readonly kind: "spot"; readonly spot: ScreenSpot | null }
   | { readonly kind: "lost"; readonly detail: string };
@@ -201,9 +201,15 @@ interface Turn {
   hiccups: number;
   steps: readonly string[];
   on: number;
+  ready: Ready | null;
 }
 
 type Held = "device" | "thinking" | "locked";
+
+interface Ready {
+  readonly observation: Observation;
+  readonly at: number;
+}
 
 type Looked = { readonly kind: "seen"; readonly observation: Observation } | { readonly kind: "unseen"; readonly outcome: CommandOutcome; readonly detail: string };
 
@@ -232,6 +238,7 @@ const finishedAs: Record<CommandOutcome, MoveOutcome> = {
 };
 
 export const observeMs = 60_000;
+export const readyMs = 5_000;
 export const spotMs = 15_000;
 
 export function moveMs(move: ScreenMove): number {
@@ -490,7 +497,7 @@ export class GoalLoop {
   }
 
   report(device: DeviceRef, report: CommandReport): boolean {
-    return this.#settle(device, report.command_id, { kind: "report", outcome: report.outcome, detail: report.detail ?? report.outcome });
+    return this.#settle(device, report.command_id, { kind: "report", outcome: report.outcome, detail: report.detail ?? report.outcome, observation: report.observation ?? null });
   }
 
   observed(device: DeviceRef, report: ObservationReport): boolean {
@@ -560,6 +567,7 @@ export class GoalLoop {
       hiccups: 0,
       steps: task.checklist.map((step) => step.words),
       on: Math.max(1, task.checklist.findIndex((step) => step.state !== "done") + 1 || task.checklist.length + 1),
+      ready: null,
     };
     if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
       return;
@@ -785,8 +793,9 @@ export class GoalLoop {
         return false;
       }
     }
-    const answer = await this.#command(driving, turn, { kind: "move", task_id: driving.taskId, move_id: proposed.move.id, move: choice.move, confirmed: judgement.verdict === "ask" }, moveMs(choice.move));
+    const answer = await this.#command(driving, turn, { kind: "move", task_id: driving.taskId, move_id: proposed.move.id, move: choice.move, confirmed: judgement.verdict === "ask" }, moveMs(choice.move) + observeMs);
     const outcome: MoveOutcome = answer.kind === "report" ? finishedAs[answer.outcome] : "failed";
+    turn.ready = answer.kind === "report" && outcome === "done" && answer.observation !== null ? { observation: answer.observation, at: Date.now() } : null;
     const key = outcome === "done" ? clickedKey(choice.move, observation) : null;
     driving.clicked = key === null ? null : { key, move: proposed.move.id };
     driving.made = outcome === "done" ? made : null;
@@ -1153,7 +1162,9 @@ export class GoalLoop {
   }
 
   async #look(driving: Driving, turn: Turn, settles = settleLooks): Promise<Looked> {
-    const answer = await this.#command(driving, turn, { kind: "observe", task_id: driving.taskId }, observeMs);
+    const ready = turn.ready;
+    turn.ready = null;
+    const answer: Answer = ready !== null && Date.now() - ready.at <= readyMs ? { kind: "observation", observation: ready.observation } : await this.#command(driving, turn, { kind: "observe", task_id: driving.taskId }, observeMs);
     switch (answer.kind) {
       case "observation":
         return answer.observation.calm || settles === 0 || driving.abort.signal.aborted ? { kind: "seen", observation: answer.observation } : this.#look(driving, turn, settles - 1);

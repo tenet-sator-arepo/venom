@@ -25,7 +25,7 @@ class AnswerEvent(BaseModel):
     delta: Annotated[str, Field(min_length=1)]
 
 
-type AnswerKind = Literal["stop", "carry_on", "words"]
+type AnswerKind = Literal["stop", "carry_on", "engine", "words"]
 
 
 type ApiErrorCode = Literal["invalid_request", "unauthorized", "forbidden", "not_found", "conflict", "code_incorrect", "challenge_expired", "too_many_attempts", "secret_word_incorrect", "email_not_verified", "account_exists", "device_limit_reached", "mail_unavailable", "out_of_power", "memory_full", "device_key_missing", "already_answered", "internal"]
@@ -133,16 +133,6 @@ type Detail = Annotated[str, Field(max_length=300, min_length=1)]
 
 
 type Output = Annotated[str, Field(max_length=16000, min_length=1)]
-
-
-class CommandReport(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    command_id: UUID
-    outcome: CommandOutcome
-    detail: Detail | None
-    output: Output | None
 
 
 type DeviceName = Annotated[str, Field(max_length=80, min_length=1)]
@@ -1171,6 +1161,7 @@ class AnswerJudgement(BaseModel):
         extra="forbid",
     )
     kind: AnswerKind
+    engine: EngineId | None = None
 
 
 class ApiError(BaseModel):
@@ -1432,6 +1423,7 @@ class JudgeDone(BaseModel):
     )
     type: Literal["judged"]
     kind: AnswerKind
+    engine: EngineId | None = None
     model: ModelName
     usage: TokenUsage
 
@@ -2407,6 +2399,17 @@ class CommandPayload(BaseModel):
     issued_at: AwareDatetime
     expires_at: AwareDatetime
     body: CommandBody
+
+
+class CommandReport(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    command_id: UUID
+    outcome: CommandOutcome
+    detail: Detail | None
+    output: Output | None
+    observation: Observation | None = None
 
 
 class HaltEvent(BaseModel):

@@ -153,6 +153,7 @@ export const CommandReport = z
     outcome: CommandOutcome,
     detail: z.string().min(1).max(300).nullable(),
     output: z.string().min(1).max(safetyLimits.stepOutput).nullable(),
+    observation: Observation.optional(),
   })
   .register(contracts, { id: "CommandReport" });
 

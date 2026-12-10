@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -314,6 +314,39 @@ describe("the hands in VENOM's look, think, act loop", () => {
     expect(calls.map((call) => [call.request.op, call.timeoutMs])).toEqual([["observe", 60_000], ["move", 25_400]]);
   });
 
+  it("sends the next look with a move that worked, so the next move needs no separate look, and none with a move that failed", async () => {
+    let typed = 0;
+    const { hands, calls, answered } = bench(
+      async (request) => {
+        if (request.op === "observe") {
+          return looked(4242);
+        }
+        typed += 1;
+        return typed === 3 ? { ok: false, stopped: false, detail: "The text did not arrive.", data: {} } : ok("Typed 4 characters into mark 1 'Text editor' and checked that it arrived.", { window: 4242 });
+      },
+      [],
+      undefined,
+      { lookAfterMoves: true },
+    );
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    const typing = () => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "type", text: "Milk", mark: 1, enter: false }, confirmed: false } as const).frame;
+    hands.receive(typing());
+    const [, first] = await answered(2);
+    hands.receive(typing());
+    const [, , second] = await answered(3);
+    hands.receive(typing());
+    const [, , , third] = await answered(4);
+    const sights = [first, second, third].map((answer) => (answer !== undefined && "outcome" in answer ? [answer.outcome, answer.observation?.window ?? null] : null));
+    expect(sights).toEqual([
+      ["done", "Untitled - Notepad"],
+      ["done", "Untitled - Notepad"],
+      ["failed", null],
+    ]);
+    expect(calls.map((call) => call.request.op)).toEqual(["observe", "move", "observe", "move", "observe", "move"]);
+  });
+
   it("lets its moves pass through VENOM's own popup only while a move runs, even when the move fails", async () => {
     const aside: boolean[] = [];
     let during: boolean | null = null;
@@ -434,7 +467,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
     await answered(4);
     hands.receive(observe());
     const [, , , , fetched] = await answered(5);
-    expect([first, fetching, fetched].map((sight) => (sight !== undefined && "observation" in sight ? sight.observation.downloads : undefined))).toEqual([
+    expect([first, fetching, fetched].map((sight) => (sight !== undefined && "observation" in sight && sight.observation !== undefined ? sight.observation.downloads : undefined))).toEqual([
       null,
       { started: 1, going: 1, finished: [] },
       { started: 0, going: 0, finished: ["node-v26.14.0-x64.msi"] },
@@ -475,7 +508,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
     hands.receive(observe());
     const answers = await answered(5);
     const told = ["The window in front is now msiexec \"Node.js Setup\"; before it was Chrome \"Download Node.js - Google Chrome\".", "A new msiexec window opened."];
-    expect(answers.map((sight) => (sight !== undefined && "observation" in sight ? sight.observation.changed : undefined))).toEqual([null, undefined, told, told, null]);
+    expect(answers.map((sight) => (sight !== undefined && "observation" in sight && sight.observation !== undefined ? sight.observation.changed : undefined))).toEqual([null, undefined, told, told, null]);
   });
 
   it("keeps each window's number for the whole job, and brings forward the very window that number named", async () => {
@@ -510,9 +543,9 @@ describe("the hands in VENOM's look, think, act loop", () => {
     await answered(5);
     hands.receive(bring(1));
     const answers = await answered(6);
-    const numbers = answers.map((answer) => (answer !== undefined && "observation" in answer ? answer.observation.open.map(({ number }) => number) : null));
+    const numbers = answers.map((answer) => (answer !== undefined && "observation" in answer && answer.observation !== undefined ? answer.observation.open.map(({ number }) => number) : null));
     expect(numbers).toEqual([[1, 2, 3], null, [3, 1, 2], null, [4, 3, 2], null]);
-    expect(answers[0] !== undefined && "observation" in answers[0] ? answers[0].observation.open[1] : null).toEqual({ ...chat, number: 2 });
+    expect(answers[0] !== undefined && "observation" in answers[0] && answers[0].observation !== undefined ? answers[0].observation.open[1] : null).toEqual({ ...chat, number: 2 });
     expect(calls.filter((call) => call.request.op === "open_app").map((call) => call.request)).toEqual([
       { op: "open_app", app: "Chrome", open: null, profile: null, window: 33, task },
       { op: "open_app", app: "Chrome", open: null, profile: null, window: 33, task },
