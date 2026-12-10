@@ -97,6 +97,9 @@ describe("Definition of done: a thirty second step stops within a second", () =>
     try {
       const here = await signUpOverHttp(isolated.base, environment.mailer, `stuck-${uuidv7()}@venom.test`, "safety secret word");
       expect((await call(isolated.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "think forever" } })).status).toBe(202);
+      while (stuck.requests.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
       const pressed = Date.now();
       const response = await call(isolated.base, "POST", "/v1/stop", { token: here.device_token, body: { stop_id: uuidv7(), scope: { kind: "all" } } });
       expect(response.status).toBe(200);
