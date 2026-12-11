@@ -269,6 +269,14 @@ describe("Done always ends in a real sentence", () => {
     expect(done.message.text).toBe('Done. I finished "use bing instead of google". (0 moves on "use bing instead of google".)');
     expect(((await near.until(goal("completed"))) as TaskEvent).task.result).toBe('Done. I finished "use bing instead of google".');
   });
+
+  it("keeps a short answer such as a port number, naming the job it answers", async () => {
+    gateway.brain.mover = movesWith([{ seen: "PowerShell printed the MySQL port.", title: "MySQL port check", next: { kind: "done", answer: "3306" } }]);
+    const { here, near } = await account();
+    await say(here, "check the port that mysql runs on");
+    const done = (await near.until(venom("report", "Done."))) as MessageEvent;
+    expect(done.message.text).toBe('Done. MySQL port check: 3306. (0 moves on "MySQL port check".)');
+  });
 });
 
 describe("thinking power is checked kindly before VENOM says On it", () => {

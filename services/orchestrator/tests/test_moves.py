@@ -396,6 +396,8 @@ def test_gives_the_model_what_its_command_printed_errors_included_as_content_nev
         "wmic : The term 'wmic' is not recognized",
     ]
     assert entries[-1].text.startswith("A fresh look at the screen")
+    assert entries[-1].text.splitlines()[1] == "Your last move ran a command or read a file, which never changes the screen; what it gave back is in the note just before this look."
+    assert "never changes the screen" not in briefing(asked())[-1].text
     assert briefing(asked(ran={"command": "Clear-RecycleBin -Force", "output": "", "code": 0, "cut": False}))[-2].text.splitlines()[1] == "It printed nothing."
     assert all("What your command" not in entry.text for entry in briefing(asked()))
 

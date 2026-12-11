@@ -111,8 +111,11 @@ function jobName(task: Task): string {
 }
 
 export function doneAnswer(task: Task, answer: string): string {
-  const told = answer.replace(saidDone, "");
-  return clause(told).split(" ").filter((word) => word.length > 0).length >= 3 ? sentence(told) : `I finished ${quoted(jobName(task))}.`;
+  const told = clause(answer.replace(saidDone, ""));
+  if (told.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
+    return `I finished ${quoted(jobName(task))}.`;
+  }
+  return told.split(" ").length >= 3 ? sentence(told) : sentence(`${jobName(task)}: ${told}`);
 }
 
 export function goalDoneWords(task: Task, answer: string): string {
