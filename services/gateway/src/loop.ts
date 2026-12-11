@@ -5,7 +5,6 @@ import {
   pauseLimits,
   screenLimits,
   sureScreenMove,
-  type AllowedApp,
   type CommandBody,
   type CommandOutcome,
   type CommandReport,
@@ -163,7 +162,6 @@ interface Driving {
   resumed: string | null;
   readonly abort: AbortController;
   readonly guidance: string[];
-  readonly allowed: Set<AllowedApp>;
   listening: boolean;
   pause: PauseStage | null;
   interrupted: boolean;
@@ -482,13 +480,13 @@ export class GoalLoop {
     return this.#options.goals.resumable(accountId);
   }
 
-  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null, allows: readonly AllowedApp[] = []): void {
+  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null): void {
     if (this.#driving.has(task.id)) {
       return;
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], allowed: new Set(allows), listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map() };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map() };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -496,13 +494,10 @@ export class GoalLoop {
     this.#options.track(work);
   }
 
-  hear(taskId: string, text: string, word: Word, allows: readonly AllowedApp[] = []): string {
+  hear(taskId: string, text: string, word: Word): string {
     const driving = this.#driving.get(taskId);
     if (driving === undefined) {
       return "I am not working on that any more. Tell me what you would like done.";
-    }
-    for (const kind of allows) {
-      driving.allowed.add(kind);
     }
     if (driving.listening) {
       driving.heard = { word, text };
@@ -799,7 +794,7 @@ export class GoalLoop {
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
-    const guarded = handsOff(choice.move, observation, driving.allowed);
+    const guarded = handsOff(choice.move, observation);
     const again = guarded === null ? fetchedAgain(choice.move, observation, driving.fetched) : null;
     const files = observation.downloads?.finished ?? [];
     if (again !== null && files.length > 0) {

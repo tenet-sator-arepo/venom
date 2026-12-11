@@ -744,14 +744,6 @@
       ],
       "additionalProperties": false
     },
-    "AllowedApp": {
-      "type": "string",
-      "enum": [
-        "terminal",
-        "code_editor",
-        "ai_chat"
-      ]
-    },
     "AnswerEvent": {
       "type": "object",
       "properties": {
@@ -802,14 +794,6 @@
               "type": "null"
             }
           ]
-        },
-        "allows": {
-          "default": [],
-          "maxItems": 3,
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/AllowedApp"
-          }
         }
       },
       "required": [
@@ -3044,14 +3028,6 @@
               "type": "null"
             }
           ]
-        },
-        "allows": {
-          "default": [],
-          "maxItems": 3,
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/AllowedApp"
-          }
         }
       },
       "required": [
@@ -3086,14 +3062,6 @@
               "type": "null"
             }
           ]
-        },
-        "allows": {
-          "default": [],
-          "maxItems": 3,
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/AllowedApp"
-          }
         },
         "model": {
           "$ref": "#/$defs/ModelName"
@@ -8123,14 +8091,6 @@
               "type": "null"
             }
           ]
-        },
-        "allows": {
-          "default": [],
-          "maxItems": 3,
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/AllowedApp"
-          }
         },
         "model": {
           "anyOf": [

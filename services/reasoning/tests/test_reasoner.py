@@ -447,6 +447,26 @@ async def test_takes_a_whole_answer_wrapped_once_more_in_next() -> None:
     assert (answer["seen"], answer["on"], answer["next"]["move"]) == ("The download page is open.", 3, {"name": "pause", "seconds": 30, "download": True})
 
 
+@pytest.mark.parametrize(
+    ("nested", "kind"),
+    [
+        ('{"kind": "ask", "question": "I checked port 36000 and no program showed up on it. Which program should I check?", "choices": null}', "ask"),
+        ('{"kind": "done", "answer": "Nothing is listening on port 36000.", "brief": "Nothing on port 36000"}', "done"),
+        ('{"kind": "cannot", "reason": "The router page does not open on ports 80 or 443.", "brief": "Router page unreachable"}', "cannot"),
+    ],
+)
+async def test_reads_a_question_or_an_ending_written_inside_a_move_as_that(nested: str, kind: str, caplog: pytest.LogCaptureFixture) -> None:
+    wrapped = f'{{"next": {{"kind": "move", "intent": "Tell the user what the port check found", "effects": [], "move": {nested}}}, "seen": "PowerShell found nothing on port 36000.", "on": 2, "steps": null, "title": null}}'
+    provider = ScriptedProvider({"primary": [structured(wrapped, "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    answer = json.loads(events[-1].text)
+    assert (answer["next"]["kind"], answer["seen"], answer["on"]) == (kind, "PowerShell found nothing on port 36000.", 2)
+    assert f"a model wrote its {kind} inside a move, so VENOM reads it as that" in caplog.text
+
+
 async def test_lifts_the_notes_that_slipped_inside_the_move() -> None:
     slipped = '{"next": {"kind": "move", "intent": "Open Chrome with the work profile", "effects": ["reaches_outside"], "move": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}, "on": 1}, "seen": "VS Code is in front.", "steps": ["Open Chrome", "Find Node.js", "Download Node.js"], "title": "Node.js download"}'
     provider = ScriptedProvider({"primary": [structured(slipped, "primary")]})

@@ -86,16 +86,15 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     } catch (error) {
       log.error({ err: error }, "could not record the power judging her words used");
     }
-    const allowed = { ...command, allows: reply.allows };
     switch (reply.kind) {
       case "stop":
         return { kind: "stop" };
       case "carry_on":
-        return { ...allowed, word: "yes" };
+        return { ...command, word: "yes" };
       case "engine":
-        return reply.engine === null ? allowed : switched(device, requestId, reply.engine);
+        return reply.engine === null ? command : switched(device, requestId, reply.engine);
       case "words":
-        return allowed;
+        return command;
     }
   }
 

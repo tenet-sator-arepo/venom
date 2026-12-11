@@ -53,6 +53,7 @@ REAL_WORDS = 2
 REAL_LETTERS = 5
 
 LIFTED = ("seen", "steps", "on", "title")
+HOISTED = frozenset({"ask", "done", "cannot"})
 UNPLACED = frozenset({"less_than_equal", "greater_than_equal", "int_type", "int_parsing", "int_from_float"})
 FILL_ROUNDS = 4
 
@@ -214,6 +215,10 @@ def lifted(text: str) -> str:
     if not isinstance(inner, dict):
         return text
     chosen = dict(cast(dict[str, object], inner))
+    nested = chosen.get("move")
+    if chosen.get("kind") == "move" and isinstance(nested, dict) and "name" not in nested and cast(dict[str, object], nested).get("kind") in HOISTED:
+        log.warning("a model wrote its %s inside a move, so VENOM reads it as that", cast(dict[str, object], nested)["kind"])
+        chosen = dict(cast(dict[str, object], nested))
     if isinstance(chosen.get("next"), dict):
         whole = {**{key: kept for key, kept in answer.items() if key != "next"}, **chosen}
         return json.dumps({key: kept for key, kept in whole.items() if key in NextMove.model_fields})

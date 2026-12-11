@@ -95,6 +95,6 @@ describe("how-tos made from a finished job", () => {
       { number: 1, name: "Morning news", app: "Chrome", asked: "open chrome with slasher and read the news" },
       { number: 2, name: "Sum", app: null, asked: null },
     ]);
-    expect(Intent.parse({ kind: "task" })).toEqual({ kind: "task", howto: null, step_by_step: false, changed: false, resume: null, level: null, start: null, allows: [] });
+    expect(Intent.parse({ kind: "task" })).toEqual({ kind: "task", howto: null, step_by_step: false, changed: false, resume: null, level: null, start: null });
   });
 });

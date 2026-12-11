@@ -52,10 +52,6 @@ export const IntentKind = z
   .enum(["question", "task"])
   .register(contracts, { id: "IntentKind" });
 
-export const AllowedApp = z.enum(["terminal", "code_editor", "ai_chat"]).register(contracts, { id: "AllowedApp" });
-
-export const AllowedApps = z.array(AllowedApp).max(3).default([]);
-
 export const Intent = z
   .strictObject({
     kind: IntentKind,
@@ -65,7 +61,6 @@ export const Intent = z
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
-    allows: AllowedApps,
   })
   .register(contracts, { id: "Intent" });
 
@@ -174,7 +169,6 @@ export const TurnDone = z
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
-    allows: AllowedApps,
     model: ModelName.nullable(),
     usage: TokenUsage,
   })
@@ -271,7 +265,7 @@ export const TeachReply = z
 export const AnswerKind = z.enum(["stop", "carry_on", "engine", "words"]).register(contracts, { id: "AnswerKind" });
 
 export const AnswerJudgement = z
-  .strictObject({ kind: AnswerKind, engine: EngineId.nullable().default(null), allows: AllowedApps })
+  .strictObject({ kind: AnswerKind, engine: EngineId.nullable().default(null) })
   .register(contracts, { id: "AnswerJudgement" });
 
 export const JudgeRequest = z
@@ -287,7 +281,6 @@ export const JudgeDone = z
     type: z.literal("judged"),
     kind: AnswerKind,
     engine: EngineId.nullable().default(null),
-    allows: AllowedApps,
     model: ModelName,
     usage: TokenUsage,
   })
@@ -337,7 +330,6 @@ export type TeachDone = z.infer<typeof TeachDone>;
 export type TeachFailed = z.infer<typeof TeachFailed>;
 export type TeachReply = z.infer<typeof TeachReply>;
 export type AnswerKind = z.infer<typeof AnswerKind>;
-export type AllowedApp = z.infer<typeof AllowedApp>;
 export type AnswerJudgement = z.infer<typeof AnswerJudgement>;
 export type JudgeRequest = z.infer<typeof JudgeRequest>;
 export type JudgeDone = z.infer<typeof JudgeDone>;

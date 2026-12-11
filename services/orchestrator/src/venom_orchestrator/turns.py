@@ -89,7 +89,7 @@ class Orchestrator:
                         engine = judged.engine if judged.kind == "engine" else None
                         kind = "words" if judged.kind == "engine" and engine is None else judged.kind
                         log.info("heard the user's words during a job as %s", kind.replace("_", " ") if engine is None else f"a switch to {engine}", extra=context)
-                        return JudgeDone(type="judged", kind=kind, engine=engine, allows=judged.allows, model=model, usage=usage)
+                        return JudgeDone(type="judged", kind=kind, engine=engine, model=model, usage=usage)
                     case ReasoningFailed(reason=reason, detail=detail):
                         log.warning("could not judge the user's words during a job: %s", reason, extra=context)
                         return JudgeFailed(type="failed", reason=reason, detail=detail)
@@ -136,7 +136,7 @@ class Orchestrator:
             fresh = resumed is None and picked is None
             level = read.level if fresh else None
             start = read.start if fresh else None
-            yield TurnDone(type="done", intent="task", text=fit(turn.text), document=None, plan=None, howto=None if resumed is not None else picked, resume=resumed, level=level, start=start, allows=read.allows, model=None, usage=understood)
+            yield TurnDone(type="done", intent="task", text=fit(turn.text), document=None, plan=None, howto=None if resumed is not None else picked, resume=resumed, level=level, start=start, model=None, usage=understood)
             return
 
         if intent == "task":

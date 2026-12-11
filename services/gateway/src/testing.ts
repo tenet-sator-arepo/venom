@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, NextMove, TurnEvent, type EmbeddingRequest, type AllowedApp, type AnswerKind, type EngineLevel, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ScreenOpen, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
+import { EngineId, NextMove, TurnEvent, type EmbeddingRequest, type AnswerKind, type EngineLevel, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ScreenOpen, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
 import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
@@ -55,10 +55,6 @@ export function handToLoopStarting(start: ScreenOpen): BrainScript {
   return (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, start, model: null, usage: understood }];
 }
 
-export function handToLoopAllowing(allows: AllowedApp[]): BrainScript {
-  return (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, allows, model: null, usage: understood }];
-}
-
 export function handToLoopAt(level: EngineLevel): BrainScript {
   return (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, level, model: null, usage: understood }];
 }
@@ -81,8 +77,8 @@ export function movesWith(choices: readonly ScriptedMove[]): MoveScript {
   };
 }
 
-export function hearAs(kind: AnswerKind, engine: EngineId | null = null, usage: TokenUsage = scriptedUsage, allows: AllowedApp[] = []): JudgeScript {
-  return () => ({ type: "judged", kind, engine, allows, model: "scripted-listener", usage });
+export function hearAs(kind: AnswerKind, engine: EngineId | null = null, usage: TokenUsage = scriptedUsage): JudgeScript {
+  return () => ({ type: "judged", kind, engine, model: "scripted-listener", usage });
 }
 
 export function teachWith(draft: TaughtHowTo, usage: TokenUsage = scriptedUsage): TeachScript {

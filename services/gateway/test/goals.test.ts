@@ -1,9 +1,10 @@
 import { engines, LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { ownWindowWords } from "@venom/safety";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { youFirstWords } from "../src/words.ts";
-import { handToLoop, handToLoopAllowing, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -897,68 +898,42 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     expect(near.moves).toHaveLength(0);
   });
 
-  it("keeps its hands off VS Code without asking her, tells the brain why, and carries on in the right app", async () => {
-    const inCode: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "venom - Visual Studio Code", app: "code" }) };
-    const intoCode: NextMove = { seen: "VS Code is in front.", next: { kind: "move", intent: "Type into the Claude chat box", effects: [], move: { name: "type", text: "run the tests", mark: 1, enter: true } } };
-    gateway.brain.mover = movesWith([intoCode, opening, finished]);
-    const { here, near } = await account(inCode);
-    const before = gateway.brain.moves.length;
-    await say(here, "okay now you can finish the task of the ai models");
-
-    const kept = (await near.until(moved("refused"))) as MoveEvent;
-    expect(kept.move).toMatchObject({ number: 1, detail: "I keep my hands off VS Code unless you tell me I can use it, so I did not touch it." });
-    await near.until(goal("completed"));
-    expect(near.moves.map((command) => command.move.name)).toEqual(["open"]);
-    expect(near.events.some(venom("question", "Quick check, buddy."))).toBe(false);
-    expect(gateway.brain.moves.slice(before)[1]?.moves[0]).toMatchObject({ outcome: "refused", detail: "I keep my hands off VS Code unless you tell me I can use it, so I did not touch it." });
+  it("works in a terminal, a code editor and an AI chat she asked about without asking her permission", async () => {
+    for (const [window, app] of [["Command Prompt", "cmd"], ["venom - Visual Studio Code", "code"], ["Claude", "chrome"]] as const) {
+      gateway.brain.mover = movesWith([typing, finished]);
+      const inApp: Screen = { look: () => Observation.parse({ ...notepad.look(1), window, app }) };
+      const { here, near } = await account(inApp);
+      await say(here, "check the port that mysql runs on");
+      await near.until(goal("completed"));
+      expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
+      expect(near.events.some(moved("refused"))).toBe(false);
+    }
   });
 
-  it("stops kindly when the brain keeps reaching into a guarded app", async () => {
-    const inTerminal: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "Windows PowerShell", app: "WindowsTerminal" }) };
+  it("keeps its hands off VENOM's own window without asking her, tells the brain why, and carries on in the right app", async () => {
+    const inVenom: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "VENOM", app: "electron" }) };
+    const intoVenom: NextMove = { seen: "VENOM is in front.", next: { kind: "move", intent: "Type into VENOM's chat box", effects: [], move: { name: "type", text: "run the tests", mark: 1, enter: true } } };
+    gateway.brain.mover = movesWith([intoVenom, opening, finished]);
+    const { here, near } = await account(inVenom);
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list in Notepad");
+
+    const kept = (await near.until(moved("refused"))) as MoveEvent;
+    expect(kept.move).toMatchObject({ number: 1, detail: ownWindowWords });
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["open"]);
+    expect(gateway.brain.moves.slice(before)[1]?.moves[0]).toMatchObject({ outcome: "refused", detail: ownWindowWords });
+  });
+
+  it("stops kindly when the brain keeps reaching into VENOM's own window", async () => {
+    const inVenom: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "VENOM", app: "electron" }) };
     gateway.brain.mover = movesWith([typing, typing, typing, finished]);
-    const { here, near } = await account(inTerminal);
+    const { here, near } = await account(inVenom);
     await say(here, "write my shopping list");
 
     const ended = (await near.until(goal("failed"))) as TaskEvent;
-    expect(ended.task.result).toBe('That did not work. I keep my hands off the terminal unless you tell me I can use it, so I did not touch it. I stopped working on "write my shopping list" after 0 moves.');
-    expect(ended.task.brief).toBe("I couldn't find another way");
+    expect(ended.task.result).toBe(`That did not work. ${ownWindowWords} I stopped working on "write my shopping list" after 0 moves.`);
     expect(near.moves).toHaveLength(0);
-  });
-
-  it("works in the terminal once the understanding heard her allow it in her own words, and only that kind of app", async () => {
-    const inTerminal: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "Command Prompt", app: "cmd" }) };
-    const inCode: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "venom - Visual Studio Code", app: "code" }) };
-    gateway.brain.script = handToLoopAllowing(["terminal"]);
-    gateway.brain.mover = movesWith([typing, finished]);
-    const allowed = await account(inTerminal);
-    await say(allowed.here, "tell me this computer public ip, you can use command line");
-    await allowed.near.until(goal("completed"));
-    expect(allowed.near.moves.map((command) => command.move.name)).toEqual(["type"]);
-
-    gateway.brain.mover = movesWith([typing, typing, typing, finished]);
-    const other = await account(inCode);
-    await say(other.here, "tell me this computer public ip, you can use command line");
-    expect(((await other.near.until(goal("failed"))) as TaskEvent).task.result).toContain("I keep my hands off VS Code");
-    expect(other.near.moves).toHaveLength(0);
-  });
-
-  it("works in the terminal from the moment her words during the job allow it", async () => {
-    const inTerminal: Screen = { look: () => Observation.parse({ ...notepad.look(1), window: "Command Prompt", app: "cmd" }) };
-    let release = () => {};
-    gateway.brain.mover = once([typing, finished], new Promise<void>((resolve) => (release = resolve)));
-    gateway.brain.hearing = hearAs("words", null, scriptedUsage, ["terminal"]);
-    const { here, near } = await account(inTerminal);
-    const before = gateway.brain.moves.length;
-    await say(here, "tell me this computer public ip");
-    await near.until(goal("running"));
-    while (gateway.brain.moves.length === before) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    const allowing = await say(here, "the black command window is fine for this");
-    await near.until(answered(allowing));
-    release();
-    await near.until(goal("completed"));
-    expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
   });
 
   it("reads a spot before clicking it, and clicks without asking when nothing there spends money", async () => {
