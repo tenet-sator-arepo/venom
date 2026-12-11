@@ -229,6 +229,23 @@ describe("Smart waiting", () => {
     expect(gateway.brain.moves.length - before).toBe(3);
   });
 
+  it("keeps what a command printed and a file it read for the brain while it waits for the screen to settle", async () => {
+    const running: NextMove = { seen: "The desktop is showing.", next: { kind: "move", intent: "Find what uses port 36000", effects: [], move: { name: "run", command: "Get-NetTCPConnection -LocalPort 36000" } } };
+    gateway.brain.mover = movesWith([running, finished]);
+    const ran = { command: "Get-NetTCPConnection -LocalPort 36000", output: "Nothing is listening on port 36000", code: 0, cut: false };
+    const reading = { file: "C:\\Users\\her\\Downloads\\ports.txt", text: "36000: none", cut: false };
+    const busy: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), ...(count === 2 ? { calm: false, ran, reading } : { calm: true }) }) };
+    const { here, near } = await account(busy, true);
+    const before = gateway.brain.moves.length;
+    await say(here, "can you find the task run on port 36000");
+
+    await near.until(goal("completed"));
+    expect(near.looks).toHaveLength(2);
+    const asked = gateway.brain.moves.slice(before);
+    expect(asked).toHaveLength(2);
+    expect([asked[1]?.observation.ran, asked[1]?.observation.reading]).toEqual([ran, reading]);
+  });
+
   it("stops looking again after two extra looks and lets the brain see the moving screen", async () => {
     gateway.brain.mover = movesWith([opening, typing, finished]);
     const restless: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), calm: count === 1 }) };

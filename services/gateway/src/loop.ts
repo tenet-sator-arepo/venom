@@ -262,6 +262,12 @@ export function moveMs(move: ScreenMove): number {
   }
 }
 
+type Kept = Pick<Observation, "reading" | "ran">;
+
+function keptOf(observation: Observation, kept: Kept): Kept {
+  return { reading: observation.reading ?? kept.reading, ran: observation.ran ?? kept.ran };
+}
+
 export function startable(start: ScreenOpen | null, observation: Observation): ScreenOpen | null {
   if (start === null || start.window !== null) {
     return null;
@@ -1202,13 +1208,17 @@ export class GoalLoop {
     return carry;
   }
 
-  async #look(driving: Driving, turn: Turn, settles = settleLooks): Promise<Looked> {
+  async #look(driving: Driving, turn: Turn, settles = settleLooks, kept: Kept = { reading: null, ran: null }): Promise<Looked> {
     const ready = turn.ready;
     turn.ready = null;
-    const answer: Answer = ready !== null && Date.now() - ready.at <= readyMs ? { kind: "observation", observation: ready.observation } : await this.#command(driving, turn, { kind: "observe", task_id: driving.taskId }, observeMs);
+    const fresh = ready !== null && Date.now() - ready.at <= readyMs;
+    const held = ready === null || fresh ? kept : keptOf(ready.observation, kept);
+    const answer: Answer = fresh ? { kind: "observation", observation: ready.observation } : await this.#command(driving, turn, { kind: "observe", task_id: driving.taskId }, observeMs);
     switch (answer.kind) {
-      case "observation":
-        return answer.observation.calm || settles === 0 || driving.abort.signal.aborted ? { kind: "seen", observation: answer.observation } : this.#look(driving, turn, settles - 1);
+      case "observation": {
+        const observation = { ...answer.observation, ...keptOf(answer.observation, held) };
+        return observation.calm || settles === 0 || driving.abort.signal.aborted ? { kind: "seen", observation } : this.#look(driving, turn, settles - 1, keptOf(observation, held));
+      }
       case "report":
         return { kind: "unseen", outcome: answer.outcome, detail: answer.detail };
       case "lost":
