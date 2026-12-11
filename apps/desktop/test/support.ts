@@ -76,8 +76,15 @@ export async function createBackend(): Promise<Backend> {
       return address.port;
     },
     async destroy() {
-      await stop();
-      await database.drop();
+      let step = "closing the test gateway";
+      const watch = setTimeout(() => console.warn(`The test cleanup is slow: still ${step} after 20 s.`), 20_000);
+      try {
+        await stop();
+        step = "dropping the test database";
+        await database.drop();
+      } finally {
+        clearTimeout(watch);
+      }
     },
   };
 }

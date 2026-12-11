@@ -156,6 +156,16 @@ describe("fixed rules judge every move by what is really on the screen", () => {
     expect(judgeMove(move({ name: "run", command }), seen, "standard").verdict).toBe("go");
   });
 
+  it("knows a card number by its first digit and checksum, not by any long number such as a timestamp in a file name", () => {
+    for (const text of ["5500 0000 0000 0004", "378282246310005", "6011-1111-1111-1117"]) {
+      expect(judgeMove(move({ name: "type", text, mark: 5, enter: false }), seen, "standard")).toMatchObject({ verdict: "refuse", because: [cardWords] });
+    }
+    for (const text of ["P2P-Transactions-1797007775668", "order 4111111111111112", "1797007775668 1797007775668", "+250781141576", "20261211184512345"]) {
+      expect(judgeMove(move({ name: "type", text, mark: 5, enter: false }), seen, "standard").verdict).toBe("go");
+    }
+    expect(judgeMove(move({ name: "run", command: "Get-ChildItem -Path $env:USERPROFILE -Recurse -Filter 'P2P-Transactions-1797007775668*'" }), seen, "standard").verdict).toBe("go");
+  });
+
   it("refuses a command that holds a card number", () => {
     expect(judgeMove(move({ name: "run", command: "Set-Content card.txt '4111 1111 1111 1111'" }), seen, "standard")).toMatchObject({ verdict: "refuse", because: [cardWords] });
   });

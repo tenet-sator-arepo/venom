@@ -44,7 +44,23 @@ const asksFirst: ReadonlySet<Effect> = new Set(["pays"]);
 
 const sendingBox = /\b(?:message|reply|comment|chat|post|tweet|write (?:a|an|your)|compose|r[ée]ponse|commentaire)\b/;
 
-const cardNumber = /(?:\d[ -]?){13,19}/;
+const cardDigits = /(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g;
+
+function passesChecksum(digits: string): boolean {
+  let sum = 0;
+  for (const [index, digit] of [...digits].reverse().entries()) {
+    const value = Number(digit) * (index % 2 === 1 ? 2 : 1);
+    sum += value > 9 ? value - 9 : value;
+  }
+  return sum % 10 === 0;
+}
+
+function holdsCard(text: string): boolean {
+  return [...text.matchAll(cardDigits)].some(([found]) => {
+    const digits = found.replace(/\D/g, "");
+    return /^[2-6]/.test(digits) && passesChecksum(digits);
+  });
+}
 
 const secretCommand = /(?:\bget-credential\b|\bread-host\b[^|;\n]*-assecurestring|\bconvertto-securestring\b|\brunas\b|\bsudo\b|-verb\s+["']?runas\b|\bcmdkey\b)/i;
 
@@ -144,7 +160,7 @@ export function judgeMove(
       if (box?.password === true) {
         return refused(passwordWords);
       }
-      if (cardNumber.test(move.text)) {
+      if (holdsCard(move.text)) {
         return refused(cardWords);
       }
       if (move.enter) {
@@ -169,7 +185,7 @@ export function judgeMove(
       if (ruinousCommand.test(move.command)) {
         return refused(ruinousCommandWords);
       }
-      if (cardNumber.test(move.command)) {
+      if (holdsCard(move.command)) {
         return refused(cardWords);
       }
       add(commanded(move.command));

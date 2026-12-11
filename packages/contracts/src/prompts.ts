@@ -19,7 +19,7 @@ export type Prompt = z.infer<typeof Prompt>;
 export const prompts = {
   understand: {
     role: "understand",
-    version: 17,
+    version: 18,
     text: [
       "You are the understanding stage of VENOM, one personal assistant that works across the user's devices.",
       "Read the user's latest message, using the earlier conversation only as context.",
@@ -30,6 +30,7 @@ export const prompts = {
       "A message that is only thanks, praise, a greeting or a reaction, such as \"thank you\", \"great job\" or \"wow\", is conversation, so classify it as a question, even right after a job.",
       "Classify it as a task when the user wants something changed, created, sent, opened, downloaded, installed or run on a device or in a connected service.",
       "A short command is a task even when it names no app or device, such as \"download git\", \"install python\", \"open spotify\" or \"get me the VS Code installer\": VENOM does it on the computer in use.",
+      "A question about this computer or what is on it, such as its ports, running programs, installed versions, files, settings, network, disk space or serial number, is a task, however it is worded: VENOM checks it on the computer in use and answers.",
       "When a message mixes both, classify it as a task.",
       "You may also get the numbered list of how-tos VENOM knows, each a saved way of doing one job: taught by the user or learned by VENOM itself from a job that went well. When the task asks VENOM to do the job one of them does, set howto to its number, however the user words it: by its name or part of it, by what it does, by its app, or as \"the usual\", \"my calculator thing\" or \"do it like I showed you\". Changes they add, such as other numbers or another site, still use that how-to.",
       "Set howto to null when no how-to fits, when the message is a question, or when two how-tos fit equally well; never guess between them.",
