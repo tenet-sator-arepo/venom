@@ -30,6 +30,7 @@ const seen: Observation = {
   downloads: null,
   changed: null,
   reading: null,
+  ran: null,
 };
 
 function move(chosen: ScreenMove, effects: readonly Effect[] = []): MakeMove {
@@ -98,6 +99,65 @@ describe("fixed rules judge every move by what is really on the screen", () => {
   it("refuses to type a card number", () => {
     const card = move({ name: "type", text: "4111 1111 1111 1111", mark: 5, enter: false });
     expect(judgeMove(card, seen, "standard")).toMatchObject({ verdict: "refuse", because: [cardWords] });
+  });
+
+  it("runs a command she asked for without asking, and records what it does", () => {
+    const run = (command: string): MakeMove => move({ name: "run", command });
+    expect(judgeMove(run("Get-CimInstance Win32_BIOS | Select-Object SerialNumber"), seen, "standard")).toEqual({ verdict: "go", effects: [], risk: "low", because: [] });
+    expect(judgeMove(run("Remove-Item $env:TEMP\\old.log"), seen, "standard")).toMatchObject({ verdict: "go", effects: ["deletes"], because: ["It runs a command. It deletes something."] });
+    expect(judgeMove(run("Stop-Process -Name notepad"), seen, "standard")).toMatchObject({ verdict: "go", effects: ["deletes"] });
+    expect(judgeMove(run("curl.exe -s https://ifconfig.me"), seen, "standard")).toMatchObject({ verdict: "go", effects: ["reaches_outside"] });
+    expect(judgeMove(run("Get-ChildItem | Format-Table Name, Length"), seen, "standard")).toMatchObject({ verdict: "go", effects: [] });
+    expect(judgeMove(run("Remove-Item old.log"), seen, "strict")).toMatchObject({ verdict: "ask", effects: ["deletes"] });
+  });
+
+  it.each([
+    "Get-Credential",
+    "$p = Read-Host 'Password' -AsSecureString",
+    "ConvertTo-SecureString 'hunter2' -AsPlainText -Force",
+    "runas /user:Administrator cmd",
+    "Start-Process powershell -Verb RunAs",
+    "sudo apt update",
+    "cmdkey /list",
+  ])("refuses a command that handles a password: %s", (command) => {
+    expect(judgeMove(move({ name: "run", command }), seen, "standard")).toMatchObject({ verdict: "refuse", because: [expect.stringContaining("needs a password")] });
+  });
+
+  it.each([
+    "Remove-Item C: -Recurse",
+    "Remove-Item C:\\ -Recurse -Force",
+    "rm -r -fo $env:USERPROFILE",
+    "Remove-Item 'C:\\Windows' -Recurse",
+    'Remove-Item "C:\\Program Files" -Recurse',
+    "Remove-Item C:\\Users\\cedrick.ngabonziza -Recurse",
+    "Remove-Item ~ -Recurse",
+    "Remove-Item $HOME -Recurse",
+    "del /s /q C:\\",
+    "Format-Volume -DriveLetter D",
+    "format D: /q",
+    "diskpart",
+    "Clear-Disk -Number 1",
+    "reg delete HKLM\\Software\\X /f",
+    "cipher /w:C:",
+  ])("never runs a command that could wipe a drive, a disk, Windows or her home folder: %s", (command) => {
+    expect(judgeMove(move({ name: "run", command }), seen, "standard")).toMatchObject({ verdict: "refuse", because: [expect.stringContaining("never runs it")] });
+  });
+
+  it.each([
+    "Remove-Item $env:TEMP\\old.log",
+    "Remove-Item C:\\Users\\cedrick.ngabonziza\\Downloads\\old.zip",
+    'Remove-Item "$HOME\\Downloads\\a.txt"',
+    "Remove-Item .\\build -Recurse",
+    "del C:\\Users\\cedrick.ngabonziza\\Desktop\\notes.txt",
+    "Get-ChildItem C:\\ | Format-Table Name",
+    "Get-ChildItem C:\\Windows\\System32 | Measure-Object",
+    "Get-Volume",
+  ])("still runs a command that touches only what she named: %s", (command) => {
+    expect(judgeMove(move({ name: "run", command }), seen, "standard").verdict).toBe("go");
+  });
+
+  it("refuses a command that holds a card number", () => {
+    expect(judgeMove(move({ name: "run", command: "Set-Content card.txt '4111 1111 1111 1111'" }), seen, "standard")).toMatchObject({ verdict: "refuse", because: [cardWords] });
   });
 
   it("treats opening a web address as reaching outside without asking, and a local file as not", () => {

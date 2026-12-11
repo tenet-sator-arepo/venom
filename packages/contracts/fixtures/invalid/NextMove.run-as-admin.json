@@ -8,7 +8,8 @@
     ],
     "move": {
       "name": "run",
-      "command": "Remove-Item C: -Recurse"
+      "command": "Remove-Item C: -Recurse",
+      "admin": true
     }
   }
 }

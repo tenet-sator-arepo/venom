@@ -2,10 +2,11 @@ import type { AllowedApp, Observation, ScreenMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import { handsOff, handsOffWords } from "../src/index.ts";
 
-type Seen = Pick<Observation, "app" | "open">;
+type Seen = Pick<Observation, "app" | "window" | "open">;
 
-const inCode: Seen = { app: "code", open: [{ number: 4, app: "code", title: "venom - Visual Studio Code", tabs: [] }, { number: 1, app: "chrome", title: "OpenRouter - Google Chrome", tabs: [] }, { number: 3, app: "claude", title: "Claude", tabs: [] }] };
-const inChrome: Seen = { ...inCode, app: "chrome" };
+const inCode: Seen = { app: "code", window: "venom - Visual Studio Code", open: [{ number: 4, app: "code", title: "venom - Visual Studio Code", tabs: [] }, { number: 1, app: "chrome", title: "OpenRouter - Google Chrome", tabs: [] }, { number: 3, app: "claude", title: "Claude", tabs: [] }] };
+const inChrome: Seen = { ...inCode, app: "chrome", window: "OpenRouter - Google Chrome" };
+const inBrowser = (app: string, window: string): Seen => ({ ...inCode, app, window });
 
 const click: ScreenMove = { name: "click", mark: 4, point: null, double: false };
 const typing: ScreenMove = { name: "type", text: "run the tests", mark: null, enter: true };
@@ -42,13 +43,29 @@ describe("VENOM keeps its hands off code editors, terminals and AI chat apps", (
 
   it("refuses bringing a guarded window forward or opening a guarded app, but not other apps", () => {
     const open = (app: string, window: number | null = null): ScreenMove => ({ name: "open", app, open: null, profile: null, window });
-    expect(handsOff(open("Claude", 3), inChrome, none)).toBe(handsOffWords("the Claude app"));
-    expect(handsOff(open("chat", 3), inChrome, none)).toBe(handsOffWords("the Claude app"));
+    expect(handsOff(open("Claude", 3), inChrome, none)).toBe(handsOffWords("Claude"));
+    expect(handsOff(open("chat", 3), inChrome, none)).toBe(handsOffWords("Claude"));
     expect(handsOff(open("Visual Studio Code"), inChrome, none)).toBe(handsOffWords("VS Code"));
     expect(handsOff(open("PowerShell"), inChrome, none)).toBe(handsOffWords("the terminal"));
     expect(handsOff(open("Chrome", 1), inCode, none)).toBeNull();
     expect(handsOff(open("Chrome", 4), inChrome, none)).toBe(handsOffWords("VS Code"));
     expect(handsOff(open("Notepad"), inCode, none)).toBeNull();
+  });
+
+  it("knows an AI chat open as a web page or an installed web app in any browser, from its window title", () => {
+    expect(handsOff(click, inBrowser("chrome", "Claude"), none)).toBe(handsOffWords("Claude"));
+    expect(handsOff(typing, inBrowser("chrome", "Public IP question - Claude - Google Chrome"), none)).toBe(handsOffWords("Claude"));
+    expect(handsOff(typing, inBrowser("msedge", "ChatGPT and 2 more pages - Microsoft​ Edge"), none)).toBe(handsOffWords("ChatGPT"));
+    expect(handsOff(pressA, inBrowser("brave", "Google Gemini - Brave"), none)).toBe(handsOffWords("Gemini"));
+    expect(handsOff(typing, inBrowser("chrome", "Claude"), allowing("ai_chat"))).toBeNull();
+    const pwa: Seen = { ...inCode, open: [{ number: 6, app: "chrome", title: "Claude", tabs: [] }] };
+    expect(handsOff({ name: "open", app: "Chrome", open: null, profile: null, window: 6 }, pwa, none)).toBe(handsOffWords("Claude"));
+  });
+
+  it("still works on pages that only mention an AI chat, and on that title outside a browser", () => {
+    expect(handsOff(typing, inBrowser("chrome", "claude - Google Search - Google Chrome"), none)).toBeNull();
+    expect(handsOff(typing, inBrowser("chrome", "What is ChatGPT? | TechRadar - Google Chrome"), none)).toBeNull();
+    expect(handsOff(typing, inBrowser("notepad", "Claude"), none)).toBeNull();
   });
 
   it("works freely in every other app and never unlocks VENOM itself", () => {

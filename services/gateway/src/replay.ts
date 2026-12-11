@@ -23,7 +23,7 @@ function markFor(target: MoveTarget | null, seen: Observation): ScreenMark | nul
 }
 
 export function targetOf(move: ScreenMove, seen: Observation): MoveTarget | null {
-  if (move.name === "open" || move.name === "pause" || move.name === "read") {
+  if (move.name === "open" || move.name === "pause" || move.name === "read" || move.name === "run") {
     return null;
   }
   const number = move.name === "key" ? null : move.mark;
@@ -37,6 +37,7 @@ export function replayed({ move, target }: ReplayStep, seen: Observation): Scree
       return move.window === null ? move : null;
     case "pause":
     case "read":
+    case "run":
       return move;
     case "key":
       return sameWindow(target, seen) ? move : null;

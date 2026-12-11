@@ -9,6 +9,7 @@ export const kindIcon: Record<HowToStepKind, IconName> = {
   open: "app",
   pause: "pause",
   read: "file",
+  run: "prompt",
 };
 
 const hues = [

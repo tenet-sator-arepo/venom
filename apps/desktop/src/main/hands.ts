@@ -6,6 +6,7 @@ import {
   ScreenSpot,
   nothingChanged,
   type CommandFrame,
+  type CommandOutput,
   type CommandReport,
   type DeviceAction,
   type FileReading,
@@ -24,6 +25,7 @@ import {
 } from "@venom/contracts";
 import { CommandGuard, refusalWords, refusesMove, refusesUnconfirmed, unconfirmedScriptWords, type Seen } from "@venom/safety/device";
 import { readdir } from "node:fs/promises";
+import { runCommand, type CommandRunner } from "./commands.ts";
 import { homePlaces, readNamed, type FileRead } from "./files.ts";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
 import type { DeviceTrust } from "./session-manager.ts";
@@ -54,6 +56,7 @@ export interface HandsOptions {
   readonly downloadCheckMs?: number;
   readonly downloads?: () => Promise<readonly string[] | null>;
   readonly readFile?: (file: string) => Promise<FileRead>;
+  readonly runCommand?: CommandRunner;
 }
 
 const partialEndings = [".crdownload", ".part", ".partial", ".tmp"];
@@ -239,7 +242,7 @@ function finished(outcome: CommandReport["outcome"], detail: string): Sent {
   return { kind: "finished", finished: { outcome, detail, output: null } };
 }
 
-function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" | "read" }>): HandMove {
+function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" | "read" | "run" }>): HandMove {
   switch (move.name) {
     case "click":
       return { kind: "click", mark: move.mark, point: move.point, double: move.double };
@@ -261,6 +264,7 @@ function moveTimeMs(move: ScreenMove): number {
     case "pause":
       return move.seconds * 1000;
     case "read":
+    case "run":
     case "click":
     case "key":
     case "scroll":
@@ -411,6 +415,7 @@ export class Hands {
   readonly #movedFrom = new Map<string, Observation>();
   readonly #numbers = new Map<string, WindowNumbers>();
   readonly #readings = new Map<string, FileReading>();
+  readonly #ran = new Map<string, CommandOutput>();
   #looked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
@@ -607,7 +612,9 @@ export class Hands {
     this.#looked = task;
     const reading = this.#readings.get(task) ?? null;
     this.#readings.delete(task);
-    const looked: Observation = { ...seen.data, downloads: await this.#downloadsOf(task, seen.data.calm), reading };
+    const ran = this.#ran.get(task) ?? null;
+    this.#ran.delete(task);
+    const looked: Observation = { ...seen.data, downloads: await this.#downloadsOf(task, seen.data.calm), reading, ran };
     const before = this.#movedFrom.get(task);
     if (seen.data.calm) {
       this.#movedFrom.delete(task);
@@ -702,6 +709,23 @@ export class Hands {
       this.#readings.set(task, opened.reading);
       this.#forgetOldest(this.#readings);
       return finished("done", opened.summary);
+    }
+    if (move.name === "run") {
+      const refusal = refusesMove(move, this.#looks.get(task) ?? noSeen, null, confirmed);
+      if (refusal !== null) {
+        this.#options.refused?.(refusal);
+        return finished("refused", refusal);
+      }
+      const done = await (this.#options.runCommand ?? runCommand)(move.command, signal);
+      if (done.kind === "stopped") {
+        return finished("stopped", "Stopped before it finished.");
+      }
+      if (done.kind === "unrun") {
+        return finished("failed", done.detail);
+      }
+      this.#ran.set(task, done.ran);
+      this.#forgetOldest(this.#ran);
+      return finished(done.worked ? "done" : "failed", done.summary);
     }
     const read = this.#spots.get(task);
     const spot = move.name === "click" && move.point !== null && read !== undefined && read.point.x === move.point.x && read.point.y === move.point.y ? read.spot : null;

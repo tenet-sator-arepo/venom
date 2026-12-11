@@ -1,0 +1,76 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { screenLimits } from "@venom/contracts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runCommand, type RunOptions } from "../src/main/commands.ts";
+
+const standIn = `
+const script = Buffer.from(process.argv[process.argv.indexOf("-EncodedCommand") + 1], "base64").toString("utf16le");
+if (script.includes("say-hello")) { process.stdout.write("hello\\r\\n\\u001b[32mworld\\u001b[0m\\r\\n"); process.exit(0); }
+if (script.includes("break-it")) { process.stderr.write("break-it : The term 'break-it' is not recognized\\n"); process.exit(1); }
+if (script.includes("say-lots")) { process.stdout.write("x".repeat(70000)); process.exit(0); }
+if (script.includes("say-nothing")) { process.exit(0); }
+if (script.includes("show-script")) { process.stdout.write(script); process.exit(0); }
+setInterval(() => {}, 1000);
+`;
+
+let folder = "";
+let options: RunOptions = {};
+
+beforeAll(async () => {
+  folder = await mkdtemp(join(tmpdir(), "venom-run-"));
+  const shell = join(folder, "stand-in.cjs");
+  await writeFile(shell, standIn);
+  options = { shell: process.execPath, before: [shell] };
+});
+
+afterAll(async () => {
+  await rm(folder, { recursive: true, force: true });
+});
+
+const run = (command: string, more: RunOptions = {}, signal = new AbortController().signal) => runCommand(command, signal, { ...options, ...more });
+
+describe("VENOM runs a command itself and reads what it printed", () => {
+  it("hands back what it printed, cleaned of colours and Windows line endings, and says how it went", async () => {
+    const done = await run("say-hello");
+    expect(done).toMatchObject({ kind: "ran", worked: true, ran: { command: "say-hello", output: "hello\nworld", code: 0, cut: false } });
+    expect(done.kind === "ran" && done.summary).toMatch(/^Ran it in \d+\.\d s; it printed 2 lines, in your next look\.$/);
+  });
+
+  it("counts a command that ended with an error or found nothing as run, and keeps what it printed so the brain can judge it", async () => {
+    const done = await run("break-it");
+    expect(done).toMatchObject({ kind: "ran", worked: true, ran: { output: "break-it : The term 'break-it' is not recognized", code: 1 } });
+    expect(done.kind === "ran" && done.summary).toMatch(/^Ran it in \d+\.\d s and it ended with exit code 1, which can mean an error or simply nothing found; it printed 1 line, in your next look\.$/);
+  });
+
+  it("says when a command printed nothing, and cuts a very long output short", async () => {
+    expect(await run("say-nothing")).toMatchObject({ kind: "ran", worked: true, ran: { output: "", cut: false } });
+    const long = await run("say-lots");
+    expect(long.kind === "ran" && [long.ran.output.length, long.ran.cut]).toEqual([screenLimits.readText, true]);
+  });
+
+  it("wraps her command so errors are printed and the exit code is honest", async () => {
+    const done = await run("Get-CimInstance Win32_BIOS\nshow-script");
+    const script = done.kind === "ran" ? done.ran.output : "";
+    expect(script).toContain("& {\nGet-CimInstance Win32_BIOS\nshow-script\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $venomShown = $true }; $_ } | Out-String -Width 200 -Stream");
+    expect(script).toContain("$ProgressPreference = 'SilentlyContinue'");
+    expect(script).toContain("if ($venomShown) { exit 1 }");
+    expect(script).not.toContain("$Error");
+  });
+
+  it("stops a command that runs too long, and stops at once when she presses stop", async () => {
+    const slow = await run("wait-forever", { seconds: 1 });
+    expect(slow).toMatchObject({ kind: "ran", worked: false, ran: { code: null } });
+    expect(slow.kind === "ran" && slow.summary).toBe("It ran for 1 s without finishing, so I stopped it; it printed nothing.");
+    const stopper = new AbortController();
+    const stopped = run("wait-forever", {}, stopper.signal);
+    setTimeout(() => stopper.abort(), 300);
+    expect(await stopped).toEqual({ kind: "stopped" });
+  });
+
+  it("says so in plain words when PowerShell cannot start", async () => {
+    const done = await runCommand("Get-Date", new AbortController().signal, { shell: join(folder, "missing-shell") });
+    expect(done).toMatchObject({ kind: "unrun", detail: expect.stringContaining("I could not start PowerShell to run it") });
+  });
+});

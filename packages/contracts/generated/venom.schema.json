@@ -76,6 +76,9 @@
       "$ref": "#/$defs/CommandFrame"
     },
     {
+      "$ref": "#/$defs/CommandOutput"
+    },
+    {
       "$ref": "#/$defs/CommandPayload"
     },
     {
@@ -467,6 +470,9 @@
     },
     {
       "$ref": "#/$defs/ScreenRefused"
+    },
+    {
+      "$ref": "#/$defs/ScreenRun"
     },
     {
       "$ref": "#/$defs/ScreenScroll"
@@ -1266,6 +1272,43 @@
         "failed",
         "refused"
       ]
+    },
+    "CommandOutput": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "output": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cut": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "command",
+        "output",
+        "code",
+        "cut"
+      ],
+      "additionalProperties": false
     },
     "CommandPayload": {
       "type": "object",
@@ -2902,7 +2945,8 @@
         "scroll",
         "open",
         "pause",
-        "read"
+        "read",
+        "run"
       ]
     },
     "HowToTaught": {
@@ -4340,6 +4384,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/FileReading"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ran": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommandOutput"
             },
             {
               "type": "null"
@@ -5973,6 +6028,9 @@
         },
         {
           "$ref": "#/$defs/ScreenRead"
+        },
+        {
+          "$ref": "#/$defs/ScreenRun"
         }
       ],
       "discriminator": {
@@ -6131,6 +6189,26 @@
       },
       "required": [
         "kind"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenRun": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "run"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "name",
+        "command"
       ],
       "additionalProperties": false
     },

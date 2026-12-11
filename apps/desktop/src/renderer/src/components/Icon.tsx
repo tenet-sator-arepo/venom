@@ -62,6 +62,7 @@ const paths = {
   calendar: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3",
   heart: "M8 13.5S2 10 2 5.75A2.75 2.75 0 0 1 8 4.5a2.75 2.75 0 0 1 6 1.25C14 10 8 13.5 8 13.5z",
   mouse: "M8 2.5v3M4.5 6a3.5 3.5 0 0 1 7 0v4a3.5 3.5 0 0 1-7 0z",
+  prompt: "M1.5 3h13v10h-13zM4 6.5l2 1.5-2 1.5M7.5 10.5h4",
 } as const;
 
 export type IconName = keyof typeof paths;

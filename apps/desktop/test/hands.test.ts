@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -225,6 +225,7 @@ const look: Observation = {
   downloads: null,
   changed: null,
   reading: null,
+  ran: null,
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },
@@ -377,6 +378,44 @@ describe("the hands in VENOM's look, think, act loop", () => {
     expect(missing).toMatchObject({ outcome: "failed", detail: 'I could not find a file named "budget" in Downloads, Documents or Desktop.' });
     expect(asked).toEqual(["Participants_BIC", "budget"]);
     expect(calls.map((call) => call.request.op)).toEqual(["observe", "observe"]);
+  });
+
+  it("runs a command without touching the screen, hands what it printed to the very next look only, and refuses a command that needs a password", async () => {
+    const asked: string[] = [];
+    const { hands, calls, answered, refusals } = bench(async () => looked(4242), [], undefined, {
+      lookAfterMoves: true,
+      runCommand: async (command) => {
+        asked.push(command);
+        return command.startsWith("wmic")
+          ? { kind: "ran", ran: { command, output: "wmic : The term 'wmic' is not recognized", code: 1, cut: false }, worked: false, summary: "It ended with an error (code 1); it printed 1 line, in your next look." }
+          : { kind: "ran", ran: { command, output: "SerialNumber\n5CG1234XYZ", code: 0, cut: false }, worked: true, summary: "Ran it in 0.8 s; it printed 2 lines, in your next look." };
+      },
+    });
+    const task = randomUUID();
+    const running = (command: string) => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "run", command }, confirmed: false } as const).frame;
+    hands.receive(running("wmic bios get serialnumber"));
+    const [first] = await answered(1);
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    const [, error] = await answered(2);
+    hands.receive(running("Get-CimInstance Win32_BIOS | Select-Object SerialNumber"));
+    const [, , second] = await answered(3);
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    const [, , , again] = await answered(4);
+    hands.receive(running("Get-Credential"));
+    const [, , , , secret] = await answered(5);
+
+    expect(first).toMatchObject({ outcome: "failed", detail: "It ended with an error (code 1); it printed 1 line, in your next look." });
+    expect(error !== undefined && "observation" in error && error.observation?.ran?.output).toBe("wmic : The term 'wmic' is not recognized");
+    expect(second !== undefined && "outcome" in second && [second.outcome, second.detail, second.observation?.ran]).toEqual([
+      "done",
+      "Ran it in 0.8 s; it printed 2 lines, in your next look.",
+      { command: "Get-CimInstance Win32_BIOS | Select-Object SerialNumber", output: "SerialNumber\n5CG1234XYZ", code: 0, cut: false },
+    ]);
+    expect(again !== undefined && "observation" in again && again.observation?.ran).toBeNull();
+    expect(secret).toMatchObject({ outcome: "refused", detail: expect.stringContaining("needs a password") });
+    expect(refusals).toEqual([expect.stringContaining("needs a password")]);
+    expect(asked).toEqual(["wmic bios get serialnumber", "Get-CimInstance Win32_BIOS | Select-Object SerialNumber"]);
+    expect(calls.map((call) => call.request.op)).toEqual(["observe", "observe", "observe"]);
   });
 
   it("lets its moves pass through VENOM's own popup only while a move runs, even when the move fails", async () => {

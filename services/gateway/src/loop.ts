@@ -252,6 +252,8 @@ export function moveMs(move: ScreenMove): number {
       return 45_000;
     case "pause":
       return move.seconds * 1000 + 5000;
+    case "run":
+      return screenLimits.runSeconds * 1000 + 15_000;
     case "click":
     case "key":
     case "scroll":

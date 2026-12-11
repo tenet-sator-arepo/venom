@@ -1,0 +1,12 @@
+{
+  "seen": "The VENOM chat asks for the serial number.",
+  "next": {
+    "kind": "move",
+    "intent": "Read the serial number with a command",
+    "effects": [],
+    "move": {
+      "name": "run",
+      "command": "Get-CimInstance Win32_BIOS | Select-Object SerialNumber"
+    }
+  }
+}

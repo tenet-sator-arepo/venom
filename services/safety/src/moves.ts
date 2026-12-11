@@ -46,6 +46,21 @@ const sendingBox = /\b(?:message|reply|comment|chat|post|tweet|write (?:a|an|you
 
 const cardNumber = /(?:\d[ -]?){13,19}/;
 
+const secretCommand = /(?:\bget-credential\b|\bread-host\b[^|;\n]*-assecurestring|\bconvertto-securestring\b|\brunas\b|\bsudo\b|-verb\s+["']?runas\b|\bcmdkey\b)/i;
+
+const ruinousCommand = /(?:\b(?:format-volume|diskpart|clear-disk|initialize-disk|remove-partition|bcdedit|vssadmin)\b|\bformat(?:\.com)?\s+[a-z]:|\bcipher\s+\/w\b|\breg\s+delete\s+hk(?:lm|ey_local_machine)\b|\b(?:remove-item|rm|rmdir|rd|del|erase|ri)\b[^|;\n]*?(?:^|[\s"'=(])(?:[a-z]:\\?|\$env:(?:systemroot|windir|systemdrive|programfiles|userprofile|homedrive)\\?|\$home\\?|~\\?|[a-z]:\\(?:windows|program files(?: \(x86\))?|programdata|users)(?:\\[^\\\s"']*)?\\?)(?=["')]?(?:\s|$|;|\|)))/im;
+
+const commandMeanings: readonly Meaning[] = [
+  { effect: "deletes", words: /(?:\b(?:remove-\w+|uninstall-\w+|clear-\w+|stop-process|stop-service|format-volume|taskkill|rmdir|rd|rm|del|erase)\b)/i },
+  { effect: "posts", words: /\bsend-mailmessage\b/i },
+  { effect: "reaches_outside", words: /(?:https?:\/\/|\b(?:curl|wget|invoke-webrequest|invoke-restmethod|iwr|irm|ping|test-netconnection|test-connection|nslookup|resolve-dnsname|winget)\b)/i },
+];
+
+function commanded(command: string): { effects: Effect[]; because: string[] } {
+  const found = commandMeanings.filter(({ words }) => words.test(command)).map(({ effect }) => effect);
+  return { effects: found, because: found.map((effect) => `It runs a command. ${effectWords[effect]}`) };
+}
+
 function plain(name: string): string {
   return name.toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
 }
@@ -93,6 +108,8 @@ function refused(because: string): MoveJudgement {
 }
 
 export const passwordWords = "VENOM never types into a password box. Please type it yourself, then tell VENOM to go on.";
+export const ruinousCommandWords = "That command could wipe a whole drive, a disk, Windows itself or your home folder, so VENOM never runs it. Tell VENOM exactly which files or folder you mean instead.";
+export const secretCommandWords = "That command needs a password, and VENOM never handles passwords. Please run it yourself, then tell VENOM to go on.";
 export const cardWords = "VENOM never types a card number. Please type it yourself, then tell VENOM to go on.";
 export const unconfirmedMoveWords = "This computer refused a move you had not said yes to.";
 
@@ -144,6 +161,18 @@ export function judgeMove(
       if (opensOutside({ name: "open_app", app: move.app, open: move.open })) {
         add({ effects: ["reaches_outside"], because: [`It opens ${move.open ?? move.app}. ${effectWords.reaches_outside}`] });
       }
+      break;
+    case "run":
+      if (secretCommand.test(move.command)) {
+        return refused(secretCommandWords);
+      }
+      if (ruinousCommand.test(move.command)) {
+        return refused(ruinousCommandWords);
+      }
+      if (cardNumber.test(move.command)) {
+        return refused(cardWords);
+      }
+      add(commanded(move.command));
       break;
     case "scroll":
     case "read":

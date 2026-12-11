@@ -33,6 +33,8 @@ export const screenLimits = {
   thumbnail: 200_000,
   thumbnailWidth: 480,
   readText: 60_000,
+  command: 2000,
+  runSeconds: 60,
 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
@@ -110,6 +112,15 @@ export const FileReading = z
   })
   .register(contracts, { id: "FileReading" });
 
+export const CommandOutput = z
+  .strictObject({
+    command: said(screenLimits.command),
+    output: z.string().max(screenLimits.readText),
+    code: z.int().nullable(),
+    cut: z.boolean(),
+  })
+  .register(contracts, { id: "CommandOutput" });
+
 export const Observation = z
   .strictObject({
     picture: z.string().min(1).max(screenLimits.pictureCharacters).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -124,6 +135,7 @@ export const Observation = z
     downloads: ScreenDownloads.nullable().default(null),
     changed: z.array(z.string().min(1).max(screenLimits.change)).max(screenLimits.changes).nullable().default(null),
     reading: FileReading.nullable().default(null),
+    ran: CommandOutput.nullable().default(null),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
@@ -210,8 +222,15 @@ export const ScreenRead = z
   })
   .register(contracts, { id: "ScreenRead" });
 
+export const ScreenRun = z
+  .strictObject({
+    name: z.literal("run"),
+    command: said(screenLimits.command),
+  })
+  .register(contracts, { id: "ScreenRun" });
+
 export const ScreenMove = z
-  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead])
+  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead, ScreenRun])
   .register(contracts, { id: "ScreenMove" });
 
 export const MoveOutcome = z
@@ -341,6 +360,8 @@ export type ScreenScroll = z.infer<typeof ScreenScroll>;
 export type ScreenOpen = z.infer<typeof ScreenOpen>;
 export type ScreenPause = z.infer<typeof ScreenPause>;
 export type ScreenRead = z.infer<typeof ScreenRead>;
+export type ScreenRun = z.infer<typeof ScreenRun>;
+export type CommandOutput = z.infer<typeof CommandOutput>;
 export type FileReading = z.infer<typeof FileReading>;
 export type ScreenMove = z.infer<typeof ScreenMove>;
 export type MoveOutcome = z.infer<typeof MoveOutcome>;
