@@ -1,5 +1,5 @@
 import type { Advisor, AdvisorAdd, AdvisorChange, AdvisorKind } from "@venom/contracts";
-import { useState, type DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { button, field, mark, text } from "../ui.ts";
 import type { AdvisorsState } from "../use-advisors.ts";
@@ -204,7 +204,10 @@ function AttachAdvisor({ editing, busy, failure, onAttach, onClose }: AttachProp
 }
 
 export function AdvisorsPanel({ state }: { readonly state: AdvisorsState }) {
-  const { advisors, busy, failure, add, change, remove } = state;
+  const { advisors, busy, failure, add, change, remove, reload } = state;
+  useEffect(() => {
+    void reload();
+  }, [reload]);
   const [attaching, setAttaching] = useState(false);
   const [editing, setEditing] = useState<Advisor | null>(null);
   const open = attaching || editing !== null;

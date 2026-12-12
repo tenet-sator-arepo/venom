@@ -9,6 +9,7 @@ export interface AdvisorsState {
   add(advisor: AdvisorAdd): Promise<boolean>;
   change(advisorId: string, change: AdvisorChange): Promise<boolean>;
   remove(advisorId: string): Promise<boolean>;
+  reload(): Promise<boolean>;
 }
 
 export function useAdvisors(bridge: VenomBridge, connection: ConnectionState): AdvisorsState {
@@ -65,5 +66,5 @@ export function useAdvisors(bridge: VenomBridge, connection: ConnectionState): A
   const change = useCallback((advisorId: string, next: AdvisorChange) => run(() => bridge.changeAdvisor(advisorId, next)), [bridge, run]);
   const remove = useCallback((advisorId: string) => run(() => bridge.removeAdvisor(advisorId)), [bridge, run]);
 
-  return { advisors, busy, failure, add, change, remove };
+  return { advisors, busy, failure, add, change, remove, reload };
 }
