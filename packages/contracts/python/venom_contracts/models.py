@@ -154,7 +154,7 @@ class CommandOutput(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    command: Annotated[str, Field(max_length=2000, min_length=1, pattern="\\S")]
+    command: Annotated[str, Field(max_length=6000, min_length=1, pattern="\\S")]
     output: Annotated[str, Field(max_length=60000)]
     code: Code | None
     cut: bool
@@ -869,7 +869,7 @@ class ScreenRun(BaseModel):
         extra="forbid",
     )
     name: Literal["run"]
-    command: Annotated[str, Field(max_length=2000, min_length=1, pattern="\\S")]
+    command: Annotated[str, Field(max_length=6000, min_length=1, pattern="\\S")]
 
 
 class ScreenScroll(BaseModel):

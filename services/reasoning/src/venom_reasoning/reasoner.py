@@ -65,7 +65,7 @@ SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Ca
 
 @dataclass(frozen=True, slots=True)
 class Limits:
-    first_output: float = 20.0
+    first_output: float = 60.0
     idle: float = 30.0
     total: float = 120.0
 
@@ -121,7 +121,7 @@ class Reasoner:
                     log.exception("reasoning failed unexpectedly", extra={"request_id": str(request.request_id), "model": model})
                     last = ReasoningError("internal", "Something unexpected went wrong while thinking.")
                 if last.retryable:
-                    self._strike(shaped(request.role, model) if last.reason == "invalid_output" else model, at_once=last.reason == "timeout")
+                    self._strike(shaped(request.role, model) if last.reason == "invalid_output" else model)
                 again = last.reason == "invalid_output" and attempt < tries and not emitted
                 log.warning(
                     "%s failed: %s (%s)%s",
@@ -144,15 +144,14 @@ class Reasoner:
         awake = [model for model in models if max(self._resting.get(model, now), self._resting.get(shaped(role, model), now)) <= now]
         return awake or models
 
-    def _strike(self, key: str, *, at_once: bool = False) -> None:
+    def _strike(self, key: str) -> None:
         strikes = self._strikes.get(key, 0) + 1
-        if strikes < STRIKES and not at_once:
+        if strikes < STRIKES:
             self._strikes[key] = strikes
             return
         self._strikes.pop(key, None)
         self._resting[key] = self._clock() + REST_SECONDS
-        why = "was too slow to answer" if at_once else f"failed {STRIKES} times in a row"
-        log.warning("%s %s, so VENOM skips it for %d minutes", key, why, int(REST_SECONDS // 60))
+        log.warning("%s failed %d times in a row, so VENOM skips it for %d minutes", key, STRIKES, int(REST_SECONDS // 60))
 
     async def _attempt(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
         stream = self._provider.stream(call)

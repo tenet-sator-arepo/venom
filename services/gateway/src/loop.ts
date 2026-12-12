@@ -74,6 +74,7 @@ import {
   guidedWords,
   lostDeviceWords,
   lostThinkingWords,
+  slowThinkingWords,
   backDeviceWords,
   backThinkingWords,
   goneDeviceWords,
@@ -755,7 +756,7 @@ export class GoalLoop {
       }
       log.warn({ err: error, task_id: driving.taskId }, "the brain could not choose a move");
       if (error instanceof BrainError && (error.problem === "unreachable" || error.problem === "timeout")) {
-        return this.#thinkAgain(driving, turn);
+        return this.#thinkAgain(driving, turn, error.problem === "timeout" ? slowThinkingWords : lostThinkingWords);
       }
       return this.#stumbled(driving, turn);
     }
@@ -763,7 +764,7 @@ export class GoalLoop {
     if (reply.type === "failed") {
       log.warn({ task_id: driving.taskId, reason: reply.reason, detail: reply.detail }, "the brain did not choose a move");
       if (thinkingHiccups.has(reply.reason)) {
-        return this.#thinkAgain(driving, turn);
+        return this.#thinkAgain(driving, turn, reply.reason === "timeout" ? slowThinkingWords : lostThinkingWords);
       }
       if (reply.reason === "refused") {
         await this.#end(driving, turn, "failed", goalPowerWords(turn.task, reply.detail), endBriefs.power, reply.detail);
@@ -1204,8 +1205,8 @@ export class GoalLoop {
     return (await this.#open(driving, turn)) && this.#resume(driving, turn, unlockedWords(name));
   }
 
-  async #thinkAgain(driving: Driving, turn: Turn): Promise<boolean> {
-    if (turn.held !== "thinking" && !(await this.#hold(driving, turn, "thinking", lostThinkingWords))) {
+  async #thinkAgain(driving: Driving, turn: Turn, words = lostThinkingWords): Promise<boolean> {
+    if (turn.held !== "thinking" && !(await this.#hold(driving, turn, "thinking", words))) {
       return false;
     }
     turn.hiccups += 1;

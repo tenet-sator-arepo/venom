@@ -372,6 +372,20 @@ describe("gentle when the connection drops", () => {
     expect(near.moves).toHaveLength(1);
   }, drillMs);
 
+  it("says the thinking models were slow, not the network, when every model took too long, and carries on", async () => {
+    let calls = 0;
+    const script = movesWith([typing, finished]);
+    gateway.brain.mover = (request) => {
+      calls += 1;
+      return calls <= 1 ? { type: "failed", reason: "timeout", detail: "The model took too long to answer.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } : script(request);
+    };
+    const { here, near } = await account();
+    await say(here, "Write a packing list in Notepad");
+    await near.until(venom("report", "My thinking models were too slow or answered badly just now, buddy. Your network is fine."));
+    await near.until(goal("completed"));
+    expect(near.events.some(venom("report", "Ooh, I cannot reach my thinking"))).toBe(false);
+  }, drillMs);
+
   it("pauses with my brain isn't thinking well when every answer is junk, and switches to a stronger engine when she picks it", async () => {
     let calls = 0;
     const script = movesWith([typing, finished]);

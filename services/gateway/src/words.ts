@@ -184,6 +184,8 @@ export const waitChoice = "Wait";
 
 export const youDoneWords = "You are done, so I am carrying on.";
 
+export const slowThinkingWords = "My thinking models were too slow or answered badly just now, buddy. Your network is fine. I am holding the job and trying again by myself.";
+
 export const lostThinkingWords = "Ooh, I cannot reach my thinking right now, buddy; the network may have dropped. I am holding the job and will keep trying by myself.";
 
 export function stuckWords(engine: string, stronger: string | null): string {

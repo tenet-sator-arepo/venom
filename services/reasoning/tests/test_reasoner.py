@@ -132,10 +132,10 @@ async def test_skips_a_model_that_failed_twice_for_ten_minutes() -> None:
     assert await ask() == ["primary"]
 
 
-async def test_rests_a_model_for_ten_minutes_after_one_answer_that_took_too_long() -> None:
+async def test_rests_a_model_only_after_two_slow_answers_in_a_row_so_one_long_think_is_forgiven() -> None:
     now = [0.0]
     stuck: list[Step] = [Pause(5.0)]
-    provider = ScriptedProvider({"primary": [stuck, answer("Back.", "primary")], "fallback": [answer(f"Here {number}.", "fallback") for number in range(2)]})
+    provider = ScriptedProvider({"primary": [stuck, stuck, answer("Back.", "primary")], "fallback": [answer(f"Here {number}.", "fallback") for number in range(3)]})
     reasoner = Reasoner(provider, FAST, clock=lambda: now[0])
 
     async def ask() -> list[str]:
@@ -145,9 +145,14 @@ async def test_rests_a_model_for_ten_minutes_after_one_answer_that_took_too_long
         return [call.model for call in provider.calls[start:]]
 
     assert await ask() == ["primary", "fallback"]
+    assert await ask() == ["primary", "fallback"]
     assert await ask() == ["fallback"]
     now[0] = 600.0
     assert await ask() == ["primary"]
+
+
+def test_waits_a_full_minute_for_a_thinking_model_to_start_writing_a_whole_script() -> None:
+    assert Limits().first_output == 60.0
 
 
 async def test_a_resting_model_is_still_asked_when_no_other_model_is_left() -> None:

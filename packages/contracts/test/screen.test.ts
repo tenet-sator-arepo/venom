@@ -53,7 +53,8 @@ describe("a move", () => {
     expect(named).toEqual(["click", "key", "open", "pause", "read", "run", "scroll", "type"]);
     expect(ScreenMove.safeParse({ name: "run", command: "Get-CimInstance Win32_BIOS" }).success).toBe(true);
     expect(ScreenMove.safeParse({ name: "run", command: " " }).success).toBe(false);
-    expect(ScreenMove.safeParse({ name: "run", command: "x".repeat(2001) }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "run", command: "x".repeat(6001) }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "run", command: "x".repeat(6000) }).success).toBe(true);
     expect(ScreenMove.safeParse({ name: "run", command: "Get-Date", admin: true }).success).toBe(false);
     expect(ScreenMove.safeParse({ name: "read", file: "Participants_BIC" }).success).toBe(true);
     expect(ScreenMove.safeParse({ name: "read", file: " " }).success).toBe(false);

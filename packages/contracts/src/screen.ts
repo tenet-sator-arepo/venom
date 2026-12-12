@@ -34,7 +34,7 @@ export const screenLimits = {
   thumbnail: 200_000,
   thumbnailWidth: 480,
   readText: 60_000,
-  command: 2000,
+  command: 6000,
   runSeconds: 60,
 } as const;
 
