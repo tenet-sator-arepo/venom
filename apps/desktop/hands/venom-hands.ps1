@@ -1175,7 +1175,7 @@ function Invoke-MoveClick($Window, $Move) {
     return New-Result $true "$how $($target.Label) in '$($Window.Name)'." @{ window = $Window.Handle }
 }
 
-function Get-TypeCheck($After, [string]$Text, [string]$How) {
+function Get-TypeCheck($Before, $After, [string]$Text, [string]$How) {
     if ($null -eq $After) { return 'unreadable' }
     $wanted = (ConvertTo-Lines $Text).TrimEnd("`n")
     $arrived = ConvertTo-Lines ([string]$After)
@@ -1185,6 +1185,7 @@ function Get-TypeCheck($After, [string]$Text, [string]$How) {
         default { $arrived.Contains($wanted) }
     }
     if ($fits) { return 'match' }
+    if ($null -ne $Before -and (ConvertTo-Lines ([string]$Before)) -ceq $arrived) { return 'unreadable' }
     return 'different'
 }
 
@@ -1208,6 +1209,7 @@ function Invoke-MoveType($Window, $Move) {
         if (-not [Venom.Hands]::Chord($Window.Handle, $place)) { return New-Result $false "'$($Window.Name)' was not in front, so I typed nothing." }
         Start-Sleep -Milliseconds 120
     }
+    $before = Read-FocusedText
     $sent = Send-Text $Window.Handle $text
     $done = $sent.Done
     if ($sent.Password) { return New-Result $false "The place to type is a password box, and VENOM never types passwords. Typed $done of $($text.Length) characters." @{ typed = $done } }
@@ -1218,7 +1220,7 @@ function Invoke-MoveType($Window, $Move) {
         Start-Sleep -Milliseconds 120
     }
     $after = Read-FocusedText
-    $verified = Get-TypeCheck $after $text $how
+    $verified = Get-TypeCheck $before $after $text $how
     $enterWanted = (Get-Arg $Move 'enter') -eq $true
     if ($enterWanted -and $verified -ne 'different') { [void][Venom.Hands]::Chord($Window.Handle, [int[]]@(0x0D)) }
     $where = switch ($how) {
@@ -1226,7 +1228,7 @@ function Invoke-MoveType($Window, $Move) {
         'end' { " at the end of $($target.Label)" }
         default { if ($null -ne $target) { " into $($target.Label)" } else { '' } }
     }
-    $check = switch ($verified) { 'match' { ' and checked that it arrived' } 'different' { ', but what arrived looks different' } default { '' } }
+    $check = switch ($verified) { 'match' { ' and checked that it arrived' } 'different' { ', but what arrived looks different' } 'unreadable' { ', but this place does not show its text back, so I could not check it' } default { '' } }
     $enter = if (-not $enterWanted) { '' } elseif ($verified -eq 'different') { ', so I did not press Enter' } else { ', then pressed Enter' }
     $data = @{ window = $Window.Handle; verified = $verified; typed = $done }
     if ($verified -eq 'different') {
