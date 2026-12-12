@@ -13,6 +13,7 @@ import { useLater } from "../use-later.ts";
 import { useLiveScreen } from "../use-live-screen.ts";
 import { useMemory } from "../use-memory.ts";
 import { useAdvisors } from "../use-advisors.ts";
+import { useOwnRules } from "../use-own-rules.ts";
 import { usePower } from "../use-power.ts";
 import { heldFor } from "../remote.ts";
 import { useRemote } from "../use-remote.ts";
@@ -74,6 +75,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const devices = useDevices(bridge, device.id, connection);
   const power = usePower(bridge, connection);
   const advisors = useAdvisors(bridge, connection);
+  const rules = useOwnRules(bridge, connection);
   const memory = useMemory(bridge, connection);
   const tasks = useTasks(bridge, connection);
   const later = useLater(bridge, connection);
@@ -168,9 +170,13 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         onWaiting={() => setPlace(signals.waiting || signals.later === 0 ? "chat" : "memory")}
         menu={{
           account,
+          rules: rules.rules,
+          rulesBusy: rules.busy,
+          onAddRule: rules.add,
+          onRemoveRule: rules.remove,
           skipped: settings?.skip_asking ?? [],
           saving: tasks.saving,
-          failure: tasks.failure,
+          failure: rules.failure ?? tasks.failure,
           developer: tasks.developer,
           onAskAgain: askAgain,
           onDrill: tasks.drill,

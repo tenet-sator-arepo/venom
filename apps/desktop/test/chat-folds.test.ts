@@ -1,6 +1,6 @@
 import type { Message, Task } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { briefWords, foldTasks, foldTitle, isSettled, shortName } from "../src/renderer/src/chat-folds.ts";
+import { briefWords, foldTasks, foldTitle, isSettled, jobTitle } from "../src/renderer/src/chat-folds.ts";
 
 const account = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const laptop = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -103,13 +103,10 @@ describe("finished jobs fold into one box in the chat", () => {
     expect(isSettled(undefined)).toBe(false);
   });
 
-  it("names a job in one or two words, and keeps her full words tidy for the popup", () => {
-    expect(shortName("open Calculator and add 1+2+3+4+5+6+7+8+9 by clicking each button one at a time")).toBe("Calculator task");
-    expect(shortName("Can you open notepad and type sed")).toBe("Notepad typing");
-    expect(shortName("Use bing instead to search for taylor swift")).toBe("Bing search");
-    expect(shortName("Open another tab and search liverpool")).toBe("Liverpool search");
-    expect(shortName("Delete the old report from my Desktop")).toBe("Desktop cleanup");
-    expect(shortName("book a table for two")).toBe("Book task");
+  it("names a job by the model's title, or by her own words until the title comes, and keeps her words tidy", () => {
+    expect(jobTitle({ ...task(done, "running"), title: "C drive space" }, "How much free space is left on my C drive?")).toBe("C drive space");
+    expect(jobTitle({ ...task(done, "running"), title: null }, "how much free space is left on my C drive?")).toBe("How much free space is left on my C drive?");
+    expect(jobTitle(null, "book a table for two")).toBe("Book a table for two");
     expect(foldTitle('  "can you   open notepad\nand type sed '.concat('"'))).toBe("Can you open notepad and type sed");
   });
 

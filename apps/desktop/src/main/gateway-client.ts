@@ -23,6 +23,9 @@ import {
   LaterItem,
   LaterList,
   LiveChallenge,
+  OwnRule,
+  OwnRuleAdd,
+  OwnRuleList,
   MemoryDraft,
   MemoryForgotten,
   MemoryItem,
@@ -63,6 +66,8 @@ import type {
   HowTosResult,
   AdvisorResult,
   AdvisorsResult,
+  OwnRuleResult,
+  OwnRulesResult,
   LaterItemResult,
   LaterResult,
   MemoryItemResult,
@@ -117,6 +122,10 @@ const laterGone = "That item is no longer kept for later.";
 const advisorGone = "That advisor is no longer attached.";
 
 const unreadableAdvisor = "Give the advisor a name and where it lives. A website also needs its browser.";
+
+const ruleGone = "That rule is already gone.";
+
+const unreadableRule = "Write your rule in 300 characters or fewer.";
 
 const howToGone = "That how-to is no longer kept.";
 
@@ -459,6 +468,41 @@ export class GatewayClient {
       return { ok: false, code: "invalid_request", reason: advisorGone };
     }
     const result = await this.#api.request("DELETE", `/v1/advisors/${id.data}`, { token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true };
+  }
+
+  async ownRules(): Promise<OwnRulesResult> {
+    const result = await this.#api.request("GET", "/v1/rules", { schema: OwnRuleList, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, list: result.value };
+  }
+
+  async addOwnRule(words: unknown): Promise<OwnRuleResult> {
+    const parsed = OwnRuleAdd.safeParse({ words });
+    if (!parsed.success) {
+      return { ok: false, code: "invalid_request", reason: unreadableRule };
+    }
+    const result = await this.#api.request("POST", "/v1/rules", { schema: OwnRule, body: parsed.data, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, rule: result.value };
+  }
+
+  async removeOwnRule(ruleId: unknown): Promise<StepResult> {
+    const id = Id.safeParse(ruleId);
+    if (!id.success) {
+      return { ok: false, code: "invalid_request", reason: ruleGone };
+    }
+    const result = await this.#api.request("DELETE", `/v1/rules/${id.data}`, { token: this.#token });
     if (!result.ok) {
       this.#watch(result.code);
       return result;

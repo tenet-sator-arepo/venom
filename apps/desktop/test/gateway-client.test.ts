@@ -169,6 +169,20 @@ describe("gateway client in the main process", () => {
     expect(empty.ok && empty.list.items).toEqual([]);
   });
 
+  it("adds her own rules in her words, lists them, and removes one", async () => {
+    const client = startClient(session.device_token);
+    const added = await client.addOwnRule("Ask me before sending anything to my boss");
+    expect(added).toMatchObject({ ok: true, rule: { words: "Ask me before sending anything to my boss" } });
+    if (!added.ok) {
+      return;
+    }
+    const listed = await client.ownRules();
+    expect(listed.ok && listed.list.rules.map((rule) => rule.words)).toEqual(["Ask me before sending anything to my boss"]);
+    expect(await client.addOwnRule("x".repeat(301))).toMatchObject({ ok: false, code: "invalid_request", reason: "Write your rule in 300 characters or fewer." });
+    expect(await client.removeOwnRule(added.rule.id)).toEqual({ ok: true });
+    expect(await client.removeOwnRule(added.rule.id)).toMatchObject({ ok: false, code: "not_found", reason: "That rule is already gone." });
+  });
+
   it("lists the moves of a goal and answers a move question", async () => {
     const client = startClient(session.device_token);
     const goals = backend.goals();

@@ -146,6 +146,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(advised(asked.advisors)))
     if asked.lessons and thinking(asked):
         entries.append(said(learned(asked.lessons)))
+    if asked.rules:
+        entries.append(said(ruled(asked.rules)))
     if asked.guidance:
         lines = (f"- {line}" for line in asked.guidance)
         entries.append(said("\n".join(["What the user said while you worked, oldest first. It stays true for the whole job; where it differs from the goal, the newest words win:", *lines])))
@@ -183,6 +185,11 @@ def learned(lessons: list[Lesson]) -> str:
         else:
             lines.append(f'- "{lesson.goal}" did not finish.{failed}')
     return "What you learned from the user's recent jobs, newest first:\n" + "\n".join(lines)
+
+
+def ruled(rules: list[str]) -> str:
+    lines = [f"{number}. {rule}" for number, rule in enumerate(rules, 1)]
+    return "The user's own rules, in her words. Check the move you choose against each one:\n" + "\n".join(lines)
 
 
 def advised(advisors: list[AdvisorBrief]) -> str:

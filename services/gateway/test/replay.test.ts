@@ -69,7 +69,7 @@ describe("replay: known steps are made exactly, without thinking", () => {
   it("leaves a step with a note to thinking, and keeps the step's own words", () => {
     const open = { name: "open" as const, app: "Calculator", open: null, profile: null, window: null };
     expect(knownMove(step(open, null, "Use the scientific mode."), screen([]))).toBeNull();
-    expect(knownMove(step(open, null), screen([]))).toEqual({ kind: "move", intent: "Press the button.", effects: [], move: open, then: [] });
+    expect(knownMove(step(open, null), screen([]))).toEqual({ kind: "move", intent: "Press the button.", effects: [], move: open, then: [], rule: null });
     expect(knownMove(step({ ...open, window: 2 }, null), screen([]))).toBeNull();
   });
 });
@@ -85,7 +85,7 @@ describe("replay finds its place in a remembered way", () => {
   const dashboard = screen([mark(1, "Dashboard", "link"), mark(2, "Slasher-42/investment_ready", "link")], github);
 
   it("skips the steps that are already done, like signing in, and goes to the step the screen shows", () => {
-    expect(placeOf(way, 1, dashboard, true)).toEqual({ at: 4, move: { kind: "move", intent: "Press the button.", effects: [], move: { name: "click", mark: 2, point: null, double: false }, then: [] } });
+    expect(placeOf(way, 1, dashboard, true)).toEqual({ at: 4, move: { kind: "move", intent: "Press the button.", effects: [], move: { name: "click", mark: 2, point: null, double: false }, then: [], rule: null } });
   });
 
   it("makes the next step as before when it fits, even one with no button to find", () => {

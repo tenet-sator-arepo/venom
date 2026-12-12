@@ -52,6 +52,6 @@ export function installErrorHandling(app: FastifyInstance): void {
       return reply.code(statusCode).send(ApiError.parse({ error: "invalid_request", message: error.message }));
     }
     request.log.error({ err: error }, "request failed");
-    return reply.code(500).send(ApiError.parse({ error: "internal", message: "VENOM hit an unexpected problem." }));
+    return reply.code(500).send(ApiError.parse({ error: "internal", message: "Something went wrong on my side, so this did not go through. Please try again in a moment." }));
   });
 }

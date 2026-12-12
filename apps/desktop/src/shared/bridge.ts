@@ -34,6 +34,8 @@ import type {
   MemoryItem,
   MemoryList,
   MessageHistory,
+  OwnRule,
+  OwnRuleList,
   PowerHistory,
   PowerStatus,
   RemoteAction,
@@ -74,6 +76,10 @@ export type LaterResult = { readonly ok: true; readonly list: LaterList } | Fail
 export type AdvisorsResult = { readonly ok: true; readonly list: AdvisorList } | Failure;
 
 export type AdvisorResult = { readonly ok: true; readonly advisor: Advisor } | Failure;
+
+export type OwnRulesResult = { readonly ok: true; readonly list: OwnRuleList } | Failure;
+
+export type OwnRuleResult = { readonly ok: true; readonly rule: OwnRule } | Failure;
 
 export type LaterItemResult = { readonly ok: true; readonly item: LaterItem } | Failure;
 
@@ -164,6 +170,9 @@ export interface VenomBridge {
   addAdvisor(advisor: AdvisorAdd): Promise<AdvisorResult>;
   changeAdvisor(advisorId: string, change: AdvisorChange): Promise<AdvisorResult>;
   removeAdvisor(advisorId: string): Promise<StepResult>;
+  ownRules(): Promise<OwnRulesResult>;
+  addOwnRule(words: string): Promise<OwnRuleResult>;
+  removeOwnRule(ruleId: string): Promise<StepResult>;
   howtos(): Promise<HowTosResult>;
   saveHowTo(taskId: string): Promise<HowToResult>;
   changeHowTo(howtoId: string, change: ChangeHowTo): Promise<HowToResult>;
@@ -233,6 +242,9 @@ export const channels = {
   addAdvisor: "venom:add-advisor",
   changeAdvisor: "venom:change-advisor",
   removeAdvisor: "venom:remove-advisor",
+  ownRules: "venom:own-rules",
+  addOwnRule: "venom:add-own-rule",
+  removeOwnRule: "venom:remove-own-rule",
   howtos: "venom:howtos",
   saveHowTo: "venom:save-howto",
   changeHowTo: "venom:change-howto",

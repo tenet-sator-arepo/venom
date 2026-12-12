@@ -89,6 +89,7 @@ import {
   startIntent,
   startSeenWords,
   sureSeenWords,
+  ownRuleWords,
   stepByStepWords,
   stillWords,
   stillLockedWords,
@@ -138,6 +139,7 @@ export interface LoopOptions {
   advisors(accountId: string): Promise<readonly AdvisorBrief[]>;
   advisorAsked(accountId: string, name: string): Promise<boolean>;
   advisorsHelped(accountId: string, names: readonly string[]): Promise<void>;
+  rules(accountId: string): Promise<readonly string[]>;
   tell(task: Task, kind: SaidKind, text: string, moveId: string | null): Promise<void>;
   finished(task: Task): Promise<void>;
 }
@@ -214,6 +216,7 @@ interface Turn {
   asked: Set<string>;
   lessons: readonly Lesson[];
   failedWays: string[];
+  rules: readonly string[];
   ready: Ready | null;
 }
 
@@ -596,7 +599,7 @@ export class GoalLoop {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
-    const [recalled, earlier, unfinished, howto, replay, advisors, lessons] = await Promise.all([
+    const [recalled, earlier, unfinished, howto, replay, advisors, lessons, rules] = await Promise.all([
       memory.recall(task.account_id, task.request_text, requestId).catch(() => ({ memories: [], usage: nothingUsed })),
       this.#options.goals.earlier(task.account_id, task.id).catch(() => null),
       this.#options.goals.unfinished(task.account_id, task.id).catch(() => []),
@@ -604,6 +607,7 @@ export class GoalLoop {
       task.moves === 0 && carried === null ? this.#options.replay(task.account_id, task.id).catch(() => []) : Promise.resolve([]),
       this.#options.advisors(task.account_id).catch(() => []),
       this.#options.goals.lessons(task.account_id, task.id).catch(() => []),
+      this.#options.rules(task.account_id).catch(() => []),
     ]);
     const turn: Turn = {
       task,
@@ -632,8 +636,14 @@ export class GoalLoop {
       asked: new Set(),
       lessons,
       failedWays: [],
+      rules,
       ready: null,
     };
+    const named = task.title === null && howto !== null ? await goals.track(task.account_id, task.id, task.checklist, howto.name).catch(() => null) : null;
+    if (named !== null) {
+      turn.task = named;
+      this.#options.publishTask(named.account_id, uuidv7(), named);
+    }
     if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
       return;
     }
@@ -689,7 +699,7 @@ export class GoalLoop {
     const start = startable(turn.start, observation);
     turn.start = null;
     if (start !== null) {
-      return this.#move(driving, turn, observation, picture, startSeenWords, { kind: "move", intent: startIntent(start), effects: [], move: start, then: [] });
+      return this.#move(driving, turn, observation, picture, startSeenWords, { kind: "move", intent: startIntent(start), effects: [], move: start, then: [], rule: null });
     }
     const known = this.#known(driving, turn, observation);
     if (known !== null) {
@@ -734,6 +744,7 @@ export class GoalLoop {
           approach: turn.approach,
           advisors: [...turn.advisors],
           lessons: [...turn.lessons],
+          rules: [...turn.rules],
           observation,
         }),
         AbortSignal.any([driving.abort.signal, this.#options.closing]),
@@ -802,7 +813,7 @@ export class GoalLoop {
       turn.replayed += 1;
     }
     const step = turn.replay[turn.replayed];
-    if (step === undefined || step.note !== null || driving.guidance.length > 0) {
+    if (step === undefined || step.note !== null || driving.guidance.length > 0 || (turn.rules.length > 0 && step.effects.length > 0)) {
       turn.replay = [];
       return null;
     }
@@ -834,7 +845,12 @@ export class GoalLoop {
     const spot = point === null ? null : await this.#spot(driving, turn, point);
     const { confirmation_strictness } = await tasks.settings(driving.accountId);
     const judged = judgeMove(choice, observation, confirmation_strictness, spot);
-    const judgement = turn.howto?.step_by_step === true && judged.verdict === "go" && choice.move.name !== "pause" ? { ...judged, verdict: "ask" as const, because: [stepByStepWords] } : judged;
+    const ruled = choice.rule === null ? undefined : turn.rules[choice.rule - 1];
+    const judgement =
+      judged.verdict !== "go" ? judged
+      : ruled !== undefined ? { ...judged, verdict: "ask" as const, because: [ownRuleWords(ruled)] }
+      : turn.howto?.step_by_step === true && choice.move.name !== "pause" ? { ...judged, verdict: "ask" as const, because: [stepByStepWords] }
+      : judged;
     const proposed = await goals.propose(
       driving.accountId,
       driving.taskId,

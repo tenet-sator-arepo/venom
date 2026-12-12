@@ -1,4 +1,4 @@
-import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ownWindowWords } from "@venom/safety";
@@ -877,6 +877,29 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     await near.until(goal("completed"));
     expect(near.moves.map((command) => [command.move.name, command.confirmed])).toEqual([["type", false], ["click", false], ["type", false]]);
     expect(near.events.some(venom("question", "Quick check, buddy."))).toBe(false);
+  });
+
+  it("asks before a move her own rule covers, hands the brain her rules, and lets her add and remove them", async () => {
+    const sending: NextMove = { seen: "A reply box.", next: { kind: "move", intent: "Send the reply to my boss", effects: ["posts"], move: { name: "type", text: "Done for today", mark: 1, enter: true }, rule: 1 } };
+    gateway.brain.mover = movesWith([sending, finished]);
+    const { here, near } = await account();
+    const added = await call(gateway.base, "POST", "/v1/rules", { token: here.device_token, body: { words: "Ask me before sending anything to my boss" } });
+    expect(added.status).toBe(201);
+    const rule = OwnRule.parse(await added.json());
+    expect((await call(gateway.base, "POST", "/v1/rules", { token: here.device_token, body: { words: "   " } })).status).toBe(400);
+    await say(here, "Tell my boss I am done for today");
+
+    const question = (await near.until(venom("question", "Quick check, buddy."))) as MessageEvent;
+    expect(question.message.text).toContain('Your own rule says: "Ask me before sending anything to my boss".');
+    expect(near.moves).toHaveLength(0);
+    expect(gateway.brain.moves.at(-1)?.rules).toEqual(["Ask me before sending anything to my boss"]);
+    await say(here, "yes");
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.confirmed)).toEqual([true]);
+
+    expect((await call(gateway.base, "DELETE", `/v1/rules/${rule.id}`, { token: here.device_token })).status).toBe(204);
+    expect((await call(gateway.base, "DELETE", `/v1/rules/${rule.id}`, { token: here.device_token })).status).toBe(404);
+    expect(OwnRuleList.parse(await (await call(gateway.base, "GET", "/v1/rules", { token: here.device_token })).json()).rules).toEqual([]);
   });
 
   it("a no cancels the goal and nothing is clicked", async () => {

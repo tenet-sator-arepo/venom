@@ -9,6 +9,7 @@ import { PromptRole } from "./prompts.ts";
 import { PlanDraft } from "./plan.ts";
 import { ChatDocument, ChecklistStep, ConnectorService, goalLimits, Speaker } from "./records.ts";
 import { contracts } from "./registry.ts";
+import { ruleLimits, RuleWords } from "./rules.ts";
 import { Approach, NextMove, Observation, PastMove, ScreenOpen, screenLimits } from "./screen.ts";
 
 export const ConversationEntry = z
@@ -223,6 +224,7 @@ export const MoveRequest = z
     approach: Approach.nullable().default(null),
     advisors: z.array(AdvisorBrief).max(advisorLimits.advisors).default([]),
     lessons: z.array(Lesson).max(lessonLimits.lessons).default([]),
+    rules: z.array(RuleWords).max(ruleLimits.rules).default([]),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });

@@ -384,6 +384,9 @@ function wire(): void {
   handle(channels.addAdvisor, (advisor) => gateway.addAdvisor(advisor));
   handle(channels.changeAdvisor, (advisorId, change) => gateway.changeAdvisor(advisorId, change));
   handle(channels.removeAdvisor, (advisorId) => gateway.removeAdvisor(advisorId));
+  handle(channels.ownRules, () => gateway.ownRules());
+  handle(channels.addOwnRule, (words) => gateway.addOwnRule(words));
+  handle(channels.removeOwnRule, (ruleId) => gateway.removeOwnRule(ruleId));
   handle(channels.howtos, () => gateway.howtos());
   handle(channels.saveHowTo, (taskId) => gateway.saveHowTo(taskId));
   handle(channels.changeHowTo, (howtoId, change) => gateway.changeHowTo(howtoId, change));

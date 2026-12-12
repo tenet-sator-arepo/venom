@@ -472,3 +472,12 @@ def test_shows_the_thinker_what_worked_and_what_failed_in_recent_jobs() -> None:
 
     assert "What you learned from the user's recent jobs, newest first:\n- \"count the P2P failures\" worked by: Count with a script. Ways that failed: Scroll in Excel.\n- \"push Engram\" did not finish. Ways that failed: Push with git." in thought
     assert all("What you learned" not in text for text in acting)
+
+
+def test_hands_her_own_rules_to_every_look_numbered_in_her_order() -> None:
+    rules = ["Ask me before sending anything to my boss", "Never delete files in Documents without asking me"]
+    told = [entry.text for entry in briefing(asked().model_copy(update={"rules": rules}))]
+    plain = [entry.text for entry in briefing(asked())]
+
+    assert "The user's own rules, in her words. Check the move you choose against each one:\n1. Ask me before sending anything to my boss\n2. Never delete files in Documents without asking me" in told
+    assert all("own rules" not in text for text in plain)

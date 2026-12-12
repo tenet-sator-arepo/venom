@@ -263,6 +263,7 @@ describe("how-tos: she asks for one in her own words, or teaches one by typing",
       expect((await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text: again } })).status).toBe(202);
       const repeated = (await near.until((event) => completedGoal(event) && event.task.request_text === again)) as TaskEvent;
       expect(repeated.task.by_heart).toBe(3);
+      expect(repeated.task.title).toBe(kept.howto.name);
       expect(asked).toHaveLength(1);
 
       gateway.brain.script = pick(true);

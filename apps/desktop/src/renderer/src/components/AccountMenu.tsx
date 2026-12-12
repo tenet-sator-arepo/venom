@@ -1,4 +1,4 @@
-import type { Account, DrillKind, SkippableEffect } from "@venom/contracts";
+import { ruleLimits, type Account, type DrillKind, type OwnRule, type SkippableEffect } from "@venom/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTheme } from "../use-theme.ts";
 import { button, field, text } from "../ui.ts";
@@ -17,6 +17,10 @@ const drillsOffered: readonly { readonly kind: DrillKind; readonly label: string
 
 export interface AccountMenuProps {
   readonly account: Account;
+  readonly rules: readonly OwnRule[];
+  readonly rulesBusy: boolean;
+  readonly onAddRule: (words: string) => Promise<boolean>;
+  readonly onRemoveRule: (ruleId: string) => Promise<boolean>;
   readonly skipped: readonly SkippableEffect[];
   readonly saving: boolean;
   readonly failure: string | null;
@@ -71,6 +75,49 @@ function Row({ icon, title, note, tile = "glass text-ink", children }: { readonl
   );
 }
 
+function OwnRules({ rules, saving, onAdd, onRemove }: { readonly rules: readonly OwnRule[]; readonly saving: boolean; readonly onAdd: (words: string) => Promise<boolean>; readonly onRemove: (ruleId: string) => Promise<boolean> }) {
+  const [words, setWords] = useState("");
+  const clean = words.trim();
+
+  async function add() {
+    if (clean.length > 0 && (await onAdd(clean))) {
+      setWords("");
+    }
+  }
+
+  return (
+    <>
+      {rules.map((rule) => (
+        <div key={rule.id} className="flex items-center gap-3 py-2.5">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] tile-green">
+            <Icon name="shield" className="h-[18px] w-[18px]" />
+          </span>
+          <span className="min-w-0 flex-1 text-[14px] leading-snug font-medium text-ink">{rule.words}</span>
+          <button type="button" disabled={saving} onClick={() => void onRemove(rule.id)} aria-label={`Remove the rule: ${rule.words}`} title="Remove this rule" className={button.mini}>
+            <Icon name="cross" className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ))}
+      <form
+        className="flex flex-col gap-2 py-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void add();
+        }}
+      >
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] text-ink-muted">Write it any way you like. VENOM's thinker reads these before every move.</span>
+          <input value={words} onChange={(event) => setWords(event.target.value)} maxLength={ruleLimits.words} placeholder="Ask me before I send an email to my boss" className={field.text} />
+        </label>
+        <button type="submit" disabled={saving || clean.length === 0} className={`${button.gateApprove} self-end`}>
+          <Icon name="plus" className="h-3.5 w-3.5" />
+          Add my rule
+        </button>
+      </form>
+    </>
+  );
+}
+
 function Group({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-1.5">
@@ -80,7 +127,7 @@ function Group({ label, children }: { readonly label: string; readonly children:
   );
 }
 
-export function AccountMenu({ account, skipped, saving, failure, developer, onAskAgain, onDrill, onSignOut }: AccountMenuProps) {
+export function AccountMenu({ account, rules, rulesBusy, onAddRule, onRemoveRule, skipped, saving, failure, developer, onAskAgain, onDrill, onSignOut }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -179,6 +226,9 @@ export function AccountMenu({ account, skipped, saving, failure, developer, onAs
             <Row icon="lock" title="Paying and passwords" note="Always asks. This can't be turned off." tile="glossy-amber">
               <Switch on label="Paying and passwords always ask" disabled hint="Always asks" onFlip={() => undefined} />
             </Row>
+          </Group>
+          <Group label="My own rules">
+            <OwnRules rules={rules} saving={rulesBusy} onAdd={onAddRule} onRemove={onRemoveRule} />
           </Group>
           {failure !== null && (
             <p role="alert" className={field.error}>

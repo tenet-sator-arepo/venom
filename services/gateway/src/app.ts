@@ -20,6 +20,7 @@ import { phoneRoutes, type PhoneApp } from "./phone.ts";
 import { LiveRequests } from "./requests.ts";
 import { TaskRunner, type SaidKind } from "./runner.ts";
 import { advisorRoutes } from "./routes/advisors.ts";
+import { ruleRoutes } from "./routes/rules.ts";
 import { deviceRoutes } from "./routes/devices.ts";
 import { identityRoutes } from "./routes/identity.ts";
 import { howToRoutes } from "./routes/howtos.ts";
@@ -202,6 +203,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
     advisors: async (accountId) => (await store.advisors(accountId)).filter((advisor) => advisor.on).map(({ name, kind, where, browser }) => ({ name, kind, where, browser })),
     advisorAsked: (accountId, name) => store.advisorAsked(accountId, name),
     advisorsHelped: (accountId, names) => store.advisorsHelped(accountId, names),
+    rules: async (accountId) => (await store.ownRules(accountId)).map((rule) => rule.words),
     tell: (task, kind, text, moveId) => tell(task, kind, text, moveId === null ? {} : { moveId }),
     finished,
   });
@@ -296,6 +298,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
   memoryRoutes(app, context);
   laterRoutes(app, context);
   advisorRoutes(app, context);
+  ruleRoutes(app, context);
   howToRoutes(app, context);
   safetyRoutes(app, context);
   taskRoutes(app, context);

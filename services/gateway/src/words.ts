@@ -92,6 +92,10 @@ export function howToStartWords(name: string, target: string, stepByStep: boolea
 
 export const stepByStepWords = "You asked me to go step by step.";
 
+export function ownRuleWords(rule: string): string {
+  return `Your own rule says: "${rule.replace(/\s+/g, " ").trim()}".`;
+}
+
 export function replaySeenWords(number: number, of: number): string {
   return `Step ${number} of ${of} of your how-to, made exactly as before.`;
 }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { Id, Timestamp } from "./primitives.ts";
 import { Effect, goalLimits } from "./records.ts";
 import { contracts } from "./registry.ts";
+import { ruleLimits } from "./rules.ts";
 
 export const screenLimits = {
   pictureCharacters: 2_000_000,
@@ -283,6 +284,7 @@ export const MakeMove = z
     effects: z.array(Effect).max(5),
     move: ScreenMove,
     then: z.array(SureMove).max(sureLimit).default([]),
+    rule: z.int().min(1).max(ruleLimits.rules).nullable().default(null),
   })
   .register(contracts, { id: "MakeMove" });
 
