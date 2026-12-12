@@ -29,8 +29,8 @@ export function advisorRoutes(app: FastifyInstance, { store }: GatewayContext): 
   app.patch("/v1/advisors/:advisor_id", async (request) => {
     const device = requireSignedIn(request);
     const { advisor_id } = AdvisorParams.parse(request.params);
-    const { on, place } = AdvisorChange.parse(request.body);
-    const changed = await store.changeAdvisor({ device, requestId: request.id, advisorId: advisor_id, on, place });
+    const change = AdvisorChange.parse(request.body);
+    const changed = await store.changeAdvisor({ device, requestId: request.id, advisorId: advisor_id, ...change });
     if (changed === null) {
       throw notFound(advisorWords.gone);
     }

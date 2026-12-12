@@ -49,6 +49,21 @@ describe("advisors she attaches herself", () => {
     expect((await store.advisors(device.account_id))[1]).toMatchObject({ where: "google.com", browser: "Chrome · Slasher", asked: 0, helped: 0 });
   });
 
+  it("edits an advisor in place, counts each ask once and a help only up to the asks", async () => {
+    const device = await freshDevice();
+    const advisor = await store.addAdvisor({ device, requestId: uuidv7(), advisor: { ...claude, where: "called switch on desktop" } });
+    const edited = await store.changeAdvisor({ device, requestId: uuidv7(), advisorId: advisor!.id, kind: "site", where: "claude.ai", browser: "Chrome, profile Slasher" });
+    expect(edited).toMatchObject({ name: "My Claude", kind: "site", where: "claude.ai", browser: "Chrome, profile Slasher", place: 1 });
+    expect(await store.changeAdvisor({ device, requestId: uuidv7(), advisorId: advisor!.id, kind: "app", where: "Claude" })).toMatchObject({ kind: "app", browser: null });
+
+    await store.advisorsHelped(device.account_id, ["my claude"]);
+    expect(await store.advisorAsked(device.account_id, "my claude")).toBe(true);
+    expect(await store.advisorAsked(device.account_id, "Nobody")).toBe(false);
+    await store.advisorsHelped(device.account_id, ["My Claude"]);
+    await store.advisorsHelped(device.account_id, ["My Claude"]);
+    expect((await store.advisors(device.account_id))[0]).toMatchObject({ asked: 1, helped: 1 });
+  });
+
   it("never shows, changes or removes the advisors of another account", async () => {
     const mine = await freshDevice();
     const theirs = await freshDevice();

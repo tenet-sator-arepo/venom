@@ -1119,6 +1119,21 @@ describe("Definition of done 4: guidance while it works reaches every move after
     expect((await call(gateway.base, "DELETE", `/v1/advisors/${gpt.id}`, { token: here.device_token })).status).toBe(204);
   });
 
+  it("counts an advisor as asked once per job when the brain names it, and as helped when the job is done", async () => {
+    const { here, near } = await account();
+    const added = await call(gateway.base, "POST", "/v1/advisors", { token: here.device_token, body: { name: "My Claude", kind: "site", where: "claude.ai", browser: "Chrome" } });
+    expect(added.status).toBe(201);
+    gateway.brain.mover = movesWith([
+      { seen: "Claude is open.", advisor: "my claude", next: { kind: "move", intent: "Ask My Claude", effects: [], move: { name: "type", text: "How do I split the screen?", mark: 1, enter: true } } },
+      { seen: "Claude is thinking.", advisor: "My Claude", next: { kind: "move", intent: "Wait for the answer", effects: [], move: { name: "pause", seconds: 2 } } },
+      { seen: "Claude answered.", next: { kind: "done", answer: "My Claude says Win and an arrow key." } },
+    ]);
+    await say(here, "Ask My Claude how to split the screen");
+    await near.until(goal("completed"));
+    const [advisor] = AdvisorList.parse(await (await call(gateway.base, "GET", "/v1/advisors", { token: here.device_token })).json()).advisors;
+    expect(advisor).toMatchObject({ asked: 1, helped: 1 });
+  });
+
   it("hands the brain its own approach on every later look until it thinks of a new one", async () => {
     const thought = { way: "Count the failures with a script", backups: ["Read the file whole"], done_when: "I can name the payee with the most failures" };
     const rethought = { way: "Read the file whole", backups: [], done_when: "I can name the payee with the most failures" };

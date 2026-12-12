@@ -85,7 +85,7 @@ describe("upgrading moves made before targets were recorded", () => {
           values (${task?.id ?? null}, ${accountId}, ${index + 1}, 'A move.', 'The screen.', ${sql.json(move)}, 'done', ${detail}, clock_timestamp(), clock_timestamp())
         `;
       }
-      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19, 20, 21, 22]);
+      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23]);
       const targets = await sql<{ target: unknown }[]>`select target from moves where task_id = ${task?.id ?? null} order by number`;
       expect(targets.map((row) => row.target)).toEqual([
         { kind: null, name: "Plus", window: "Calculator" },

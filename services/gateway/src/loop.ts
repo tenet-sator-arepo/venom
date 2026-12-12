@@ -134,6 +134,8 @@ export interface LoopOptions {
   followed(accountId: string, taskId: string): Promise<FollowHowTo | null>;
   replay(accountId: string, taskId: string): Promise<readonly ReplayStep[]>;
   advisors(accountId: string): Promise<readonly AdvisorBrief[]>;
+  advisorAsked(accountId: string, name: string): Promise<boolean>;
+  advisorsHelped(accountId: string, names: readonly string[]): Promise<void>;
   tell(task: Task, kind: SaidKind, text: string, moveId: string | null): Promise<void>;
   finished(task: Task): Promise<void>;
 }
@@ -207,6 +209,7 @@ interface Turn {
   on: number;
   approach: Approach | null;
   advisors: readonly AdvisorBrief[];
+  asked: Set<string>;
   ready: Ready | null;
 }
 
@@ -621,6 +624,7 @@ export class GoalLoop {
       on: Math.max(1, task.checklist.findIndex((step) => step.state !== "done") + 1 || task.checklist.length + 1),
       approach: null,
       advisors,
+      asked: new Set(),
       ready: null,
     };
     if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
@@ -758,6 +762,7 @@ export class GoalLoop {
     const { seen, next } = reply.next;
     switch (next.kind) {
       case "done":
+        await this.#options.advisorsHelped(driving.accountId, [...turn.asked]).catch(() => undefined);
         await this.#end(driving, turn, "completed", goalDoneWords(turn.task, next.answer), next.brief, `Done. ${doneAnswer(turn.task, next.answer)}`);
         return false;
       case "cannot":
@@ -987,8 +992,18 @@ export class GoalLoop {
     }
   }
 
+  async #counted(driving: Driving, turn: Turn, named: string | null): Promise<void> {
+    const advisor = named === null ? undefined : turn.advisors.find((known) => known.name.toLowerCase() === named.trim().toLowerCase());
+    if (advisor === undefined || turn.asked.has(advisor.name)) {
+      return;
+    }
+    turn.asked.add(advisor.name);
+    await this.#options.advisorAsked(driving.accountId, advisor.name).catch(() => false);
+  }
+
   async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
     turn.approach = chosen.approach ?? turn.approach;
+    await this.#counted(driving, turn, chosen.advisor);
     const steps = chosen.steps ?? turn.steps;
     const title = chosen.title !== null && chosen.title !== turn.task.title ? chosen.title : null;
     if (steps.length === 0 && title === null) {

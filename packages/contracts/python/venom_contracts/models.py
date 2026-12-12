@@ -17,14 +17,6 @@ class AddPower(BaseModel):
 type Browser = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
 
 
-class AdvisorChange(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    on: bool | None = None
-    place: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
-
-
 type AdvisorKind = Literal["app", "site"]
 
 
@@ -471,6 +463,9 @@ type On = Annotated[int, Field(ge=1, le=6)]
 
 
 type Title1 = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
+
+
+type Advisor1 = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
 
 
 type Focused = Annotated[int, Field(ge=1, le=60)]
@@ -1253,6 +1248,22 @@ class AdvisorBrief(BaseModel):
     name: Annotated[str, Field(max_length=40, min_length=1, pattern="\\S")]
     kind: AdvisorKind
     where: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
+    browser: Browser | None = None
+
+
+class AdvisorChange(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    on: bool | None = None
+    place: Annotated[int | None, Field(ge=1, le=9007199254740991)] = None
+    name: Annotated[str | None, Field(max_length=40, min_length=1, pattern="\\S")] = (
+        None
+    )
+    kind: AdvisorKind | None = None
+    where: Annotated[str | None, Field(max_length=200, min_length=1, pattern="\\S")] = (
+        None
+    )
     browser: Browser | None = None
 
 
@@ -2276,6 +2287,7 @@ class NextMove(BaseModel):
     steps: Steps | None = None
     on: On | None = None
     title: Title1 | None = None
+    advisor: Advisor1 | None = None
     next: MoveChoice
 
 

@@ -48,8 +48,13 @@ export const AdvisorChange = z
   .strictObject({
     on: z.boolean().optional(),
     place: z.int().min(1).optional(),
+    name: words(advisorLimits.name).optional(),
+    kind: AdvisorKind.optional(),
+    where: words(advisorLimits.where).optional(),
+    browser: words(advisorLimits.browser).nullable().optional(),
   })
-  .refine((change) => change.on !== undefined || change.place !== undefined, "Say what to change.")
+  .refine((change) => Object.values(change).some((value) => value !== undefined), "Say what to change.")
+  .refine((change) => change.kind === undefined || (change.kind === "site") === (change.browser !== undefined && change.browser !== null), "A website needs its browser, and an app has none.")
   .register(contracts, { id: "AdvisorChange" });
 
 export const AdvisorBrief = z

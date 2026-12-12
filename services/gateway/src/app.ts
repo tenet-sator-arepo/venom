@@ -200,6 +200,8 @@ export async function buildGateway({ store, identity, brain, power, memory, task
     followed: (accountId, taskId) => store.followedHowTo({ accountId, taskId }),
     replay: (accountId, taskId) => store.howToReplay({ accountId, taskId }),
     advisors: async (accountId) => (await store.advisors(accountId)).filter((advisor) => advisor.on).map(({ name, kind, where, browser }) => ({ name, kind, where, browser })),
+    advisorAsked: (accountId, name) => store.advisorAsked(accountId, name),
+    advisorsHelped: (accountId, names) => store.advisorsHelped(accountId, names),
     tell: (task, kind, text, moveId) => tell(task, kind, text, moveId === null ? {} : { moveId }),
     finished,
   });

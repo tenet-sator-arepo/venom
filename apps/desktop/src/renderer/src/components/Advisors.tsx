@@ -1,4 +1,4 @@
-import type { Advisor, AdvisorAdd, AdvisorKind } from "@venom/contracts";
+import type { Advisor, AdvisorAdd, AdvisorChange, AdvisorKind } from "@venom/contracts";
 import { useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import { button, field, mark, text } from "../ui.ts";
@@ -71,11 +71,12 @@ interface RowProps {
   readonly busy: boolean;
   readonly onPlace: (place: number) => void;
   readonly onToggle: () => void;
+  readonly onEdit: () => void;
   readonly onRemove: () => void;
   readonly onDrop: (event: DragEvent) => void;
 }
 
-function AdvisorRow({ advisor, last, busy, onPlace, onToggle, onRemove, onDrop }: RowProps) {
+function AdvisorRow({ advisor, last, busy, onPlace, onToggle, onEdit, onRemove, onDrop }: RowProps) {
   const [over, setOver] = useState(false);
   const first = advisor.place === 1 && advisor.on;
   return (
@@ -125,6 +126,9 @@ function AdvisorRow({ advisor, last, busy, onPlace, onToggle, onRemove, onDrop }
             <Icon name="chevron" className="h-4 w-4" />
           </button>
           <Switch on={advisor.on} label={`${advisor.on ? "Pause" : "Use"} ${advisor.name}`} onFlip={onToggle} />
+          <button type="button" className={button.icon} aria-label={`Edit ${advisor.name}`} disabled={busy} onClick={onEdit}>
+            <Icon name="pencil" className="h-4 w-4" />
+          </button>
           <button type="button" className={button.icon} aria-label={`Remove ${advisor.name}`} disabled={busy} onClick={onRemove}>
             <Icon name="trash" className="h-4 w-4" />
           </button>
@@ -134,11 +138,19 @@ function AdvisorRow({ advisor, last, busy, onPlace, onToggle, onRemove, onDrop }
   );
 }
 
-function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: boolean; readonly failure: string | null; readonly onAttach: (advisor: AdvisorAdd) => void; readonly onClose: () => void }) {
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState<AdvisorKind>("site");
-  const [where, setWhere] = useState("");
-  const [browser, setBrowser] = useState("");
+interface AttachProps {
+  readonly editing: Advisor | null;
+  readonly busy: boolean;
+  readonly failure: string | null;
+  readonly onAttach: (advisor: AdvisorAdd) => void;
+  readonly onClose: () => void;
+}
+
+function AttachAdvisor({ editing, busy, failure, onAttach, onClose }: AttachProps) {
+  const [name, setName] = useState(editing?.name ?? "");
+  const [kind, setKind] = useState<AdvisorKind>(editing?.kind ?? "site");
+  const [where, setWhere] = useState(editing?.where ?? "");
+  const [browser, setBrowser] = useState(editing?.browser ?? "");
   const [tried, setTried] = useState(false);
   const ready = name.trim().length > 0 && where.trim().length > 0 && !busy;
   const attach = () => onAttach({ name: name.trim(), kind, where: where.trim(), browser: kind === "site" ? browser.trim() || defaultBrowser : null });
@@ -159,8 +171,8 @@ function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: bo
             <Icon name="compass" className="h-[22px] w-[22px]" />
           </span>
           <div className="flex flex-col">
-            <span className={`${text.eyebrow} text-[10px] tracking-[0.18em]`}>New advisor</span>
-            <span className={text.section}>Which helper of yours can VENOM ask?</span>
+            <span className={`${text.eyebrow} text-[10px] tracking-[0.18em]`}>{editing === null ? "New advisor" : "Edit advisor"}</span>
+            <span className={text.section}>{editing === null ? "Which helper of yours can VENOM ask?" : `Change ${editing.name}`}</span>
           </div>
           <button type="button" className={`${button.icon} ml-auto`} aria-label="Close" onClick={onClose}>
             <Icon name="cross" className="h-4 w-4" />
@@ -182,7 +194,7 @@ function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: bo
           <span className={`${field.hint} flex-1`}>VENOM uses your own account in it, so asking costs nothing extra.</span>
           <button type="submit" className={button.primary} disabled={!ready}>
             <Icon name="check" className="h-4 w-4" />
-            {busy ? "Attaching" : "Attach"}
+            {editing === null ? (busy ? "Attaching" : "Attach") : busy ? "Saving" : "Save"}
           </button>
         </div>
       </form>
@@ -194,6 +206,16 @@ function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: bo
 export function AdvisorsPanel({ state }: { readonly state: AdvisorsState }) {
   const { advisors, busy, failure, add, change, remove } = state;
   const [attaching, setAttaching] = useState(false);
+  const [editing, setEditing] = useState<Advisor | null>(null);
+  const open = attaching || editing !== null;
+  const close = () => {
+    setAttaching(false);
+    setEditing(null);
+  };
+  const save = (advisor: AdvisorAdd) => {
+    const changed: AdvisorChange = { name: advisor.name, kind: advisor.kind, where: advisor.where, browser: advisor.browser };
+    void (editing === null ? add(advisor) : change(editing.id, changed)).then((done) => done && close());
+  };
   const calls = advisors.reduce((sum, advisor) => sum + advisor.asked, 0);
   const helped = advisors.reduce((sum, advisor) => sum + advisor.helped, 0);
   const dropOn = (place: number) => (event: DragEvent) => {
@@ -246,7 +268,7 @@ export function AdvisorsPanel({ state }: { readonly state: AdvisorsState }) {
           </li>
         ))}
       </ul>
-      {failure !== null && !attaching && <Trouble reason={failure} />}
+      {failure !== null && !open && <Trouble reason={failure} />}
       {advisors.length === 0 ? (
         <div className="glass flex flex-col items-center gap-3 rounded-[20px] px-6 py-10 text-center">
           <Icon name="compass" className="h-8 w-8 text-green-400" />
@@ -263,22 +285,14 @@ export function AdvisorsPanel({ state }: { readonly state: AdvisorsState }) {
               busy={busy}
               onPlace={(place) => void change(advisor.id, { place })}
               onToggle={() => void change(advisor.id, { on: !advisor.on })}
+              onEdit={() => setEditing(advisor)}
               onRemove={() => void remove(advisor.id)}
               onDrop={dropOn(advisor.place)}
             />
           ))}
         </ol>
       )}
-      {attaching && (
-        <AttachAdvisor
-          busy={busy}
-          failure={failure}
-          onClose={() => setAttaching(false)}
-          onAttach={(advisor) => {
-            void add(advisor).then((done) => done && setAttaching(false));
-          }}
-        />
-      )}
+      {open && <AttachAdvisor key={editing?.id ?? "new"} editing={editing} busy={busy} failure={failure} onClose={close} onAttach={save} />}
     </section>
   );
 }
