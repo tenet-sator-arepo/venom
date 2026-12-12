@@ -1093,6 +1093,21 @@ describe("Definition of done 4: guidance while it works reaches every move after
     expect(gateway.brain.moves.at(-1)?.guidance).toEqual(['You asked: "Which account should I use, the first or the second?" The user answered: the second one']);
   });
 
+  it("hands the brain its own approach on every later look until it thinks of a new one", async () => {
+    const thought = { way: "Count the failures with a script", backups: ["Read the file whole"], done_when: "I can name the payee with the most failures" };
+    const rethought = { way: "Read the file whole", backups: [], done_when: "I can name the payee with the most failures" };
+    gateway.brain.mover = movesWith([
+      { seen: "The desktop is showing.", approach: thought, next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },
+      { seen: "Chrome is open.", next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },
+      { seen: "Chrome is open.", approach: rethought, next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },
+      { seen: "Chrome is open.", next: { kind: "done", answer: "MTN has the most failures." } },
+    ]);
+    const { here, near } = await account();
+    await say(here, "Which payee has the most failures?");
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.slice(-4).map((asked) => asked.approach)).toEqual([null, thought, thought, rethought]);
+  });
+
   it("keeps a live checklist, the job's own title and the open question on the job, and a bare continue still reaches the brain", async () => {
     gateway.brain.mover = movesWith([
       { seen: "The desktop is showing.", steps: ["Open Chrome", "Pick your account", "Open Gmail"], on: 1, title: "Gmail inbox", next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },

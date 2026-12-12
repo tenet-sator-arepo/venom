@@ -280,8 +280,8 @@
     },
     "typical_power": 83,
     "models": [
-      "x-ai/grok-4.7",
-      "anthropic/claude-sonnet-5.5"
+      "anthropic/claude-sonnet-5.5",
+      "x-ai/grok-4.7"
     ]
   }
 }

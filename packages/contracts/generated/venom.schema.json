@@ -28,6 +28,9 @@
       "$ref": "#/$defs/ApplyHowTo"
     },
     {
+      "$ref": "#/$defs/Approach"
+    },
+    {
       "$ref": "#/$defs/AskUser"
     },
     {
@@ -880,6 +883,39 @@
           "type": "boolean"
         }
       },
+      "additionalProperties": false
+    },
+    "Approach": {
+      "type": "object",
+      "properties": {
+        "way": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        },
+        "backups": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "\\S"
+          }
+        },
+        "done_when": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "way",
+        "backups",
+        "done_when"
+      ],
       "additionalProperties": false
     },
     "AskUser": {
@@ -4124,6 +4160,17 @@
             "$ref": "#/$defs/ChecklistStep"
           }
         },
+        "approach": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Approach"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "observation": {
           "$ref": "#/$defs/Observation"
         }
@@ -4204,6 +4251,17 @@
           "minLength": 1,
           "maxLength": 1500,
           "pattern": "\\S"
+        },
+        "approach": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Approach"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "steps": {
           "default": null,

@@ -14,6 +14,7 @@ from venom_contracts.models import (
     AskUser,
     ConnectorService,
     ConversationEntry,
+    GoalDone,
     Intent,
     MakeMove,
     MemoryContext,
@@ -47,6 +48,8 @@ REST_SECONDS = 600.0
 INTENT_WORDS = re.compile(r"\b(question|task)s?\b", re.IGNORECASE)
 
 WORD = re.compile(r"[^\W\d_]+")
+SAID_DONE = re.compile(r"^\s*(?:done\b[\W_]*)+", re.IGNORECASE)
+TOLD = re.compile(r"[^\W_]")
 
 REAL_WORDS = 2
 
@@ -380,6 +383,8 @@ def coherent(value: BaseModel) -> bool:
 
 def gibberish(value: BaseModel) -> str | None:
     match value:
+        case NextMove(next=GoalDone(answer=answer)):
+            return answer if len(TOLD.findall(SAID_DONE.sub("", answer))) < 2 else None
         case NextMove(next=MakeMove(intent=intent, then=then)):
             said = [intent, *(sure.intent for sure in then)]
         case NextMove(next=AskUser(question=question)):

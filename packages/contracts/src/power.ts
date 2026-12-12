@@ -336,7 +336,7 @@ export const engines = {
     tagline: "Bold and current",
     proficiency: { thinking: 4, coding: 4, writing: 4, speed: 4, long_memory: 4 },
     typical_power: 83,
-    models: ["x-ai/grok-4.7", "anthropic/claude-sonnet-5.5"],
+    models: ["anthropic/claude-sonnet-5.5", "x-ai/grok-4.7"],
   },
 } as const satisfies Record<EngineId, EngineSpec>;
 

@@ -297,6 +297,8 @@ export const goalLimits = {
   choices: 16,
   choiceWords: 60,
   title: 60,
+  way: 300,
+  backups: 3,
   brief: 70,
   question: 500,
 } as const;

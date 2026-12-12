@@ -5,6 +5,7 @@ import {
   pauseLimits,
   screenLimits,
   sureScreenMove,
+  type Approach,
   type CommandBody,
   type CommandOutcome,
   type CommandReport,
@@ -202,6 +203,7 @@ interface Turn {
   hiccups: number;
   steps: readonly string[];
   on: number;
+  approach: Approach | null;
   ready: Ready | null;
 }
 
@@ -613,6 +615,7 @@ export class GoalLoop {
       hiccups: 0,
       steps: task.checklist.map((step) => step.words),
       on: Math.max(1, task.checklist.findIndex((step) => step.state !== "done") + 1 || task.checklist.length + 1),
+      approach: null,
       ready: null,
     };
     if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
@@ -712,6 +715,7 @@ export class GoalLoop {
           memories: turn.memories,
           howto: turn.howto,
           checklist: turn.task.checklist,
+          approach: turn.approach,
           observation,
         }),
         AbortSignal.any([driving.abort.signal, this.#options.closing]),
@@ -978,6 +982,7 @@ export class GoalLoop {
   }
 
   async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
+    turn.approach = chosen.approach ?? turn.approach;
     const steps = chosen.steps ?? turn.steps;
     const title = chosen.title !== null && chosen.title !== turn.task.title ? chosen.title : null;
     if (steps.length === 0 && title === null) {

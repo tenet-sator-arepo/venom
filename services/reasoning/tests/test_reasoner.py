@@ -603,14 +603,27 @@ async def test_a_short_real_question_is_kept(question: str) -> None:
     assert [call.model for call in provider.calls] == ["primary"]
 
 
-async def test_reads_a_done_with_an_empty_answer_and_no_seen_note() -> None:
-    provider = ScriptedProvider({"primary": [structured('{"next": {"kind": "done", "answer": ""}}', "primary")]})
+@pytest.mark.parametrize("empty", ["", "Done.", "done!!"])
+async def test_asks_again_when_a_done_tells_the_user_nothing(empty: str) -> None:
+    told = '{"next": {"kind": "done", "answer": "Your C drive has 41.2 GB free."}}'
+    provider = ScriptedProvider({"primary": [structured(f'{{"next": {{"kind": "done", "answer": "{empty}"}}}}', "primary"), structured(told, "primary")]})
     ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
     events = await run(provider, ask, ["primary"])
 
     assert isinstance(events[-1], ReasoningDone)
     answer = json.loads(events[-1].text)
-    assert (answer["seen"], answer["next"]) == ("The job is finished.", {"kind": "done", "answer": "Done."})
+    assert (answer["seen"], answer["next"]["answer"]) == ("The job is finished.", "Your C drive has 41.2 GB free.")
+    assert [call.model for call in provider.calls] == ["primary", "primary"]
+
+
+@pytest.mark.parametrize("short", ["3306", "Done: 3306", "41 GB"])
+async def test_keeps_a_short_done_answer_that_tells_something(short: str) -> None:
+    provider = ScriptedProvider({"primary": [structured(f'{{"next": {{"kind": "done", "answer": "{short}"}}}}', "primary")]})
+    ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["next"]["answer"] == short
 
 
 async def test_drops_fields_written_beside_the_move_instead_of_inside_it() -> None:

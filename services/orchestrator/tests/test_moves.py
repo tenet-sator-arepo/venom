@@ -39,6 +39,8 @@ pytestmark = pytest.mark.anyio
 HAIKU = "anthropic/claude-haiku-5.5"
 LUNA = "openai/gpt-6-luna"
 PICTURE = "/9j/4AAQSkZJRg=="
+SONNET = "anthropic/claude-sonnet-5.5"
+THOUGHT: dict[str, object] = {"way": "Type hello into Notepad", "backups": ["Write the file with a script"], "done_when": "Notepad shows hello"}
 FAST = Limits(first_output=0.5, idle=0.5, total=2.0)
 
 EDITOR = ScreenMark(id=1, kind="box", name="Text editor", editable=True, password=False, box=ScreenBox(x=0, y=80, width=1280, height=600))
@@ -62,6 +64,7 @@ def asked(
     ran: dict[str, object] | None = None,
     goal: str = "Write hello in Notepad",
     resumed: str | None = None,
+    approach: dict[str, object] | None = THOUGHT,
 ) -> MoveRequest:
     return MoveRequest.model_validate(
         {
@@ -77,6 +80,7 @@ def asked(
             "memories": [],
             "howto": howto,
             "checklist": checklist or [],
+            "approach": approach,
             "observation": Observation(
                 picture=PICTURE,
                 width=1280,
@@ -207,7 +211,7 @@ async def test_passes_a_failure_on_in_plain_words() -> None:
 
 def test_briefs_the_model_with_the_goal_moves_guidance_and_marks() -> None:
     opened = PastMove(intent="Open Notepad", move=ScreenOpen(name="open", app="Notepad", open=None), outcome="done", detail="Opened Notepad.")
-    entries = briefing(asked(moves=[opened] * 21, guidance=["Use capital letters"]))
+    entries = briefing(asked(moves=[opened] * 21, guidance=["Use capital letters"], approach=None))
     texts = [entry.text for entry in entries]
 
     assert texts[0] == "The user's goal:\nWrite hello in Notepad"
@@ -307,7 +311,7 @@ def test_tells_the_model_which_recent_jobs_did_not_finish() -> None:
 
 
 def test_says_when_it_is_the_first_look() -> None:
-    texts = [entry.text for entry in briefing(asked())]
+    texts = [entry.text for entry in briefing(asked(approach=None))]
     assert texts[1] == "Moves you made so far: none yet. This is your first look."
     assert len(texts) == 3
 
@@ -321,7 +325,7 @@ def test_hands_the_model_the_how_to_with_the_users_notes_before_their_words() ->
             HowToStep(number=2, kind="type", label="“hello”", said="Type hello", note="Type it in capital letters"),
         ],
     )
-    texts = [entry.text for entry in briefing(asked(howto=howto, guidance=["Add a full stop"]))]
+    texts = [entry.text for entry in briefing(asked(howto=howto, guidance=["Add a full stop"], approach=None))]
 
     assert texts[2] == (
         'The how-to the user taught you for this job, "Write hello", step by step:\n'
@@ -425,3 +429,27 @@ def test_tells_the_model_first_what_its_last_move_changed() -> None:
 
     assert told[1] == 'What your last move changed, from VENOM\'s own check of the computer: A new msiexec window opened. New file in Downloads: \'node.msi\'.'
     assert all("What your last move changed" not in line for line in briefing(asked())[-1].text.splitlines())
+
+
+async def test_thinks_with_the_strong_model_before_the_first_move_and_after_a_failure() -> None:
+    answer = move_json('{"name": "type", "text": "hello", "mark": 1, "enter": false}')
+    failed = PastMove(intent="Type hello", move=ScreenType(name="type", text="hello", mark=1, enter=False), outcome="failed", detail="Nothing was typed.")
+    for request in (asked(approach=None), asked(moves=[failed])):
+        provider = ScriptedProvider({SONNET: [structured(answer, SONNET)]})
+        reply = await chooser(provider).choose(request)
+
+        assert isinstance(reply, MoveChosen)
+        assert reply.model == SONNET
+
+    provider = ScriptedProvider({HAIKU: [structured(answer, HAIKU)]})
+    reply = await chooser(provider).choose(asked())
+    assert isinstance(reply, MoveChosen)
+    assert reply.model == HAIKU
+    assert [call.model for call in provider.calls] == [HAIKU]
+
+
+def test_shows_the_model_its_approach_backups_and_what_done_means() -> None:
+    texts = [entry.text for entry in briefing(asked())]
+
+    assert "Your approach: Type hello into Notepad\nYour backups, in order: Write the file with a script\nThe goal is reached when: Notepad shows hello" in texts
+    assert all("Your approach" not in entry.text for entry in briefing(asked(approach=None)))

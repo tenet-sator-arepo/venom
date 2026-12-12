@@ -222,7 +222,7 @@ def test_sends_a_schema_without_references_for_models_to_follow() -> None:
     text = json.dumps(sent)
     assert "$defs" in json.dumps(schema) and "$ref" in json.dumps(schema)
     assert "$defs" not in text and "$ref" not in text
-    assert set(cast(dict[str, object], sent["properties"])) == {"seen", "steps", "on", "title", "next"}
+    assert set(cast(dict[str, object], sent["properties"])) == {"seen", "approach", "steps", "on", "title", "next"}
     assert sent["required"] == ["seen", "next"]
     assert '"enter"' in text and '"ctrl+l"' in text
 
@@ -238,7 +238,7 @@ def nesting(value: object) -> int:
 def test_keeps_the_move_schema_as_flat_as_every_model_accepts() -> None:
     sent = portable(NextMove.model_json_schema())
     assert nesting(sent) <= 15
-    assert len(json.dumps(sent)) < 7500
+    assert len(json.dumps(sent)) < 8000
 
 
 def test_sends_a_schema_every_provider_reads() -> None:

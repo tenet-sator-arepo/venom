@@ -6,6 +6,7 @@ from time import perf_counter
 
 from venom_contracts.engines import get_engine
 from venom_contracts.models import (
+    Approach,
     ChecklistStep,
     CommandOutput,
     ConversationEntry,
@@ -47,6 +48,7 @@ log = logging.getLogger("venom.moves")
 
 MOVE_TOKENS = 4000
 MOVES_PER_ENTRY = 20
+THINKER: EngineId = "titan"
 READ_PART = 15_000
 TRAIL_TEXT = 40
 CLICKED_NAME = re.compile(r"mark \d+ '([^']*)'")
@@ -65,7 +67,8 @@ class MoveChooser:
         context = {"request_id": str(asked.request_id)}
         if asked.observation.changed:
             log.info("the last move changed: %s", " ".join(asked.observation.changed), extra=context)
-        models = preferred(self._catalogue.seeing_models(asked.engine), asked.order)
+        hands = preferred(self._catalogue.seeing_models(asked.engine), asked.order)
+        models = tuple(dict.fromkeys([*self._catalogue.seeing_models(THINKER), *hands])) if thinking(asked) else hands
         if not models:
             detail = blind(asked.engine, test_drive=self._catalogue.test_drive)
             log.warning("no model that can see is available for %s", asked.engine, extra=context)
@@ -135,6 +138,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(taught(asked.howto)))
     if asked.checklist:
         entries.append(said(checklist(asked.checklist)))
+    if asked.approach is not None:
+        entries.append(said(approached(asked.approach)))
     if asked.guidance:
         lines = (f"- {line}" for line in asked.guidance)
         entries.append(said("\n".join(["What the user said while you worked, oldest first. It stays true for the whole job; where it differs from the goal, the newest words win:", *lines])))
@@ -157,6 +162,15 @@ def picked_up(newest: str, resumed: str) -> str:
 def left(goal: EarlierGoal) -> str:
     named = f"\"{goal.title}\": " if goal.title is not None else ""
     return f"- {named}{goal.goal} (how it ended: {flat(goal.result)})"
+
+
+def thinking(asked: MoveRequest) -> bool:
+    return asked.approach is None or (bool(asked.moves) and asked.moves[-1].outcome in ("failed", "refused"))
+
+
+def approached(approach: Approach) -> str:
+    backups = "; ".join(approach.backups) if approach.backups else "none yet"
+    return f"Your approach: {approach.way}\nYour backups, in order: {backups}\nThe goal is reached when: {approach.done_when}"
 
 
 def checklist(steps: list[ChecklistStep]) -> str:

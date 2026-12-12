@@ -306,9 +306,18 @@ export const MoveChoice = z
   .discriminatedUnion("kind", [MakeMove, AskUser, GoalDone, GoalCannot])
   .register(contracts, { id: "MoveChoice" });
 
+export const Approach = z
+  .strictObject({
+    way: said(goalLimits.way),
+    backups: z.array(said(goalLimits.way)).max(goalLimits.backups),
+    done_when: said(goalLimits.way),
+  })
+  .register(contracts, { id: "Approach" });
+
 export const NextMove = z
   .strictObject({
     seen: said(screenLimits.seen),
+    approach: Approach.nullable().default(null),
     steps: z.array(said(goalLimits.stepWords)).min(1).max(goalLimits.steps).nullable().default(null),
     on: z.int().min(1).max(goalLimits.steps).nullable().default(null),
     title: said(goalLimits.title).nullable().default(null),
@@ -376,4 +385,5 @@ export type AskUser = z.infer<typeof AskUser>;
 export type GoalDone = z.infer<typeof GoalDone>;
 export type GoalCannot = z.infer<typeof GoalCannot>;
 export type MoveChoice = z.infer<typeof MoveChoice>;
+export type Approach = z.infer<typeof Approach>;
 export type NextMove = z.infer<typeof NextMove>;
