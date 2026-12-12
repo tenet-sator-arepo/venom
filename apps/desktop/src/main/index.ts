@@ -380,6 +380,10 @@ function wire(): void {
   handle(channels.later, () => gateway.later());
   handle(channels.laterSeen, (itemId) => gateway.laterSeen(itemId));
   handle(channels.laterRemove, (itemId) => gateway.laterRemove(itemId));
+  handle(channels.advisors, () => gateway.advisors());
+  handle(channels.addAdvisor, (advisor) => gateway.addAdvisor(advisor));
+  handle(channels.changeAdvisor, (advisorId, change) => gateway.changeAdvisor(advisorId, change));
+  handle(channels.removeAdvisor, (advisorId) => gateway.removeAdvisor(advisorId));
   handle(channels.howtos, () => gateway.howtos());
   handle(channels.saveHowTo, (taskId) => gateway.saveHowTo(taskId));
   handle(channels.changeHowTo, (howtoId, change) => gateway.changeHowTo(howtoId, change));

@@ -19,6 +19,7 @@ import { GoalLoop, type LoopLimits } from "./loop.ts";
 import { phoneRoutes, type PhoneApp } from "./phone.ts";
 import { LiveRequests } from "./requests.ts";
 import { TaskRunner, type SaidKind } from "./runner.ts";
+import { advisorRoutes } from "./routes/advisors.ts";
 import { deviceRoutes } from "./routes/devices.ts";
 import { identityRoutes } from "./routes/identity.ts";
 import { howToRoutes } from "./routes/howtos.ts";
@@ -198,6 +199,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
     publishPower: (accountId, requestId, status) => hub.publishToAccount(accountId, powerEvent(requestId, status)),
     followed: (accountId, taskId) => store.followedHowTo({ accountId, taskId }),
     replay: (accountId, taskId) => store.howToReplay({ accountId, taskId }),
+    advisors: async (accountId) => (await store.advisors(accountId)).filter((advisor) => advisor.on).map(({ name, kind, where, browser }) => ({ name, kind, where, browser })),
     tell: (task, kind, text, moveId) => tell(task, kind, text, moveId === null ? {} : { moveId }),
     finished,
   });
@@ -291,6 +293,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
   powerRoutes(app, context);
   memoryRoutes(app, context);
   laterRoutes(app, context);
+  advisorRoutes(app, context);
   howToRoutes(app, context);
   safetyRoutes(app, context);
   taskRoutes(app, context);

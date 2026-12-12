@@ -1,4 +1,4 @@
-import { engines, LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ownWindowWords } from "@venom/safety";
@@ -1091,6 +1091,32 @@ describe("Definition of done 4: guidance while it works reaches every move after
     expect(((await near.until(answered(reply))) as MessageEvent).message.text).toBe("Got it, carrying on with that.");
     await near.until(goal("completed"));
     expect(gateway.brain.moves.at(-1)?.guidance).toEqual(['You asked: "Which account should I use, the first or the second?" The user answered: the second one']);
+  });
+
+  it("attaches her own advisors in her order, keeps them to her account, and hands the brain only the ones that are on", async () => {
+    const { here, near } = await account();
+    const stranger = await account();
+    const add = async (body: Record<string, unknown>) => AdvisorSchema.parse(await (await call(gateway.base, "POST", "/v1/advisors", { token: here.device_token, body })).json());
+    const claude = await add({ name: "My Claude", kind: "app", where: "Claude" });
+    const google = await add({ name: "Google", kind: "site", where: "google.com", browser: "Chrome · Slasher" });
+    const gpt = await add({ name: "ChatGPT", kind: "site", where: "chatgpt.com", browser: "Edge" });
+    expect((await call(gateway.base, "POST", "/v1/advisors", { token: here.device_token, body: { name: "Bad", kind: "site", where: "x.com" } })).status).toBe(400);
+    expect((await call(gateway.base, "PATCH", `/v1/advisors/${gpt.id}`, { token: here.device_token, body: { place: 1 } })).status).toBe(200);
+    expect((await call(gateway.base, "PATCH", `/v1/advisors/${google.id}`, { token: here.device_token, body: { on: false } })).status).toBe(200);
+    expect((await call(gateway.base, "PATCH", `/v1/advisors/${claude.id}`, { token: stranger.here.device_token, body: { on: false } })).status).toBe(404);
+    expect((await call(gateway.base, "DELETE", `/v1/advisors/${claude.id}`, { token: stranger.here.device_token })).status).toBe(404);
+    const listed = AdvisorList.parse(await (await call(gateway.base, "GET", "/v1/advisors", { token: here.device_token })).json());
+    expect(listed.advisors.map((advisor) => [advisor.name, advisor.place, advisor.on])).toEqual([["ChatGPT", 1, true], ["My Claude", 2, true], ["Google", 3, false]]);
+    expect(AdvisorList.parse(await (await call(gateway.base, "GET", "/v1/advisors", { token: stranger.here.device_token })).json()).advisors).toEqual([]);
+
+    gateway.brain.mover = movesWith([{ seen: "Notepad is open.", next: { kind: "done", answer: "Notepad is open and ready." } }]);
+    await say(here, "Open Notepad");
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.at(-1)?.advisors).toEqual([
+      { name: "ChatGPT", kind: "site", where: "chatgpt.com", browser: "Edge" },
+      { name: "My Claude", kind: "app", where: "Claude", browser: null },
+    ]);
+    expect((await call(gateway.base, "DELETE", `/v1/advisors/${gpt.id}`, { token: here.device_token })).status).toBe(204);
   });
 
   it("hands the brain its own approach on every later look until it thinks of a new one", async () => {

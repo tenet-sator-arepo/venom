@@ -1,3 +1,4 @@
+export * from "./advisors.ts";
 export * from "./brain.ts";
 export * from "./gateway.ts";
 export * from "./howtos.ts";

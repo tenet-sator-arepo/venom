@@ -5,6 +5,7 @@ import {
   pauseLimits,
   screenLimits,
   sureScreenMove,
+  type AdvisorBrief,
   type Approach,
   type CommandBody,
   type CommandOutcome,
@@ -132,6 +133,7 @@ export interface LoopOptions {
   publishPower(accountId: string, requestId: string, status: PowerStatus): void;
   followed(accountId: string, taskId: string): Promise<FollowHowTo | null>;
   replay(accountId: string, taskId: string): Promise<readonly ReplayStep[]>;
+  advisors(accountId: string): Promise<readonly AdvisorBrief[]>;
   tell(task: Task, kind: SaidKind, text: string, moveId: string | null): Promise<void>;
   finished(task: Task): Promise<void>;
 }
@@ -204,6 +206,7 @@ interface Turn {
   steps: readonly string[];
   on: number;
   approach: Approach | null;
+  advisors: readonly AdvisorBrief[];
   ready: Ready | null;
 }
 
@@ -586,12 +589,13 @@ export class GoalLoop {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
-    const [recalled, earlier, unfinished, howto, replay] = await Promise.all([
+    const [recalled, earlier, unfinished, howto, replay, advisors] = await Promise.all([
       memory.recall(task.account_id, task.request_text, requestId).catch(() => ({ memories: [], usage: nothingUsed })),
       this.#options.goals.earlier(task.account_id, task.id).catch(() => null),
       this.#options.goals.unfinished(task.account_id, task.id).catch(() => []),
       this.#options.followed(task.account_id, task.id).catch(() => null),
       task.moves === 0 && carried === null ? this.#options.replay(task.account_id, task.id).catch(() => []) : Promise.resolve([]),
+      this.#options.advisors(task.account_id).catch(() => []),
     ]);
     const turn: Turn = {
       task,
@@ -616,6 +620,7 @@ export class GoalLoop {
       steps: task.checklist.map((step) => step.words),
       on: Math.max(1, task.checklist.findIndex((step) => step.state !== "done") + 1 || task.checklist.length + 1),
       approach: null,
+      advisors,
       ready: null,
     };
     if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
@@ -716,6 +721,7 @@ export class GoalLoop {
           howto: turn.howto,
           checklist: turn.task.checklist,
           approach: turn.approach,
+          advisors: [...turn.advisors],
           observation,
         }),
         AbortSignal.any([driving.abort.signal, this.#options.closing]),

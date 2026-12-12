@@ -58,6 +58,7 @@ describe("upgrading moves made before targets were recorded", () => {
       await sql.unsafe("alter table power_ledger drop column task_id");
       await sql.unsafe("alter table moves drop column target");
       await sql.unsafe("alter table tasks drop column checklist, drop column asking, drop column title, drop column brief, drop column by_heart");
+      await sql.unsafe("drop table advisors");
       await sql.unsafe("alter table howto_runs drop column replay");
       await sql`delete from schema_migrations where version >= 15`;
       const [account] = await sql<{ id: string }[]>`insert into accounts (name, email) values ('Old owner', 'moves@venom.local') returning id`;
@@ -84,7 +85,7 @@ describe("upgrading moves made before targets were recorded", () => {
           values (${task?.id ?? null}, ${accountId}, ${index + 1}, 'A move.', 'The screen.', ${sql.json(move)}, 'done', ${detail}, clock_timestamp(), clock_timestamp())
         `;
       }
-      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19, 20, 21]);
+      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19, 20, 21, 22]);
       const targets = await sql<{ target: unknown }[]>`select target from moves where task_id = ${task?.id ?? null} order by number`;
       expect(targets.map((row) => row.target)).toEqual([
         { kind: null, name: "Plus", window: "Calculator" },
@@ -125,6 +126,7 @@ describe("upgrading a database that already holds Phase 2 data", () => {
       await sql.unsafe("drop trigger devices_key_once on devices");
       await sql.unsafe("drop function devices_key_enrolled_once");
       await sql.unsafe("alter table devices drop column public_key, drop column key_enrolled_at");
+      await sql.unsafe("drop table advisors");
       await sql.unsafe("drop table memories");
       await sql.unsafe("drop function memories_within_limit, forget_memory");
       await sql.unsafe("drop extension vector");

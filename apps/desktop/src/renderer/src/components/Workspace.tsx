@@ -12,6 +12,7 @@ import { useHowTos } from "../use-howtos.ts";
 import { useLater } from "../use-later.ts";
 import { useLiveScreen } from "../use-live-screen.ts";
 import { useMemory } from "../use-memory.ts";
+import { useAdvisors } from "../use-advisors.ts";
 import { usePower } from "../use-power.ts";
 import { heldFor } from "../remote.ts";
 import { useRemote } from "../use-remote.ts";
@@ -72,6 +73,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const dismiss = useStore(store, (state) => state.dismiss);
   const devices = useDevices(bridge, device.id, connection);
   const power = usePower(bridge, connection);
+  const advisors = useAdvisors(bridge, connection);
   const memory = useMemory(bridge, connection);
   const tasks = useTasks(bridge, connection);
   const later = useLater(bridge, connection);
@@ -206,7 +208,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             )}
             {place === "devices" && <DevicesPlace state={devices} />}
             {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
-            {place === "models" && <ModelsPlace state={power} />}
+            {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
           </main>
         )}
       </div>

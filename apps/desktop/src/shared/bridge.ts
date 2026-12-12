@@ -1,5 +1,9 @@
 import type {
   Account,
+  Advisor,
+  AdvisorAdd,
+  AdvisorChange,
+  AdvisorList,
   ApiErrorCode,
   ChangeHowTo,
   ChatDocument,
@@ -66,6 +70,10 @@ export type MemoryResult = { readonly ok: true; readonly list: MemoryList } | Fa
 export type MemoryItemResult = { readonly ok: true; readonly item: MemoryItem } | Failure;
 
 export type LaterResult = { readonly ok: true; readonly list: LaterList } | Failure;
+
+export type AdvisorsResult = { readonly ok: true; readonly list: AdvisorList } | Failure;
+
+export type AdvisorResult = { readonly ok: true; readonly advisor: Advisor } | Failure;
 
 export type LaterItemResult = { readonly ok: true; readonly item: LaterItem } | Failure;
 
@@ -152,6 +160,10 @@ export interface VenomBridge {
   later(): Promise<LaterResult>;
   laterSeen(itemId: string): Promise<LaterItemResult>;
   laterRemove(itemId: string): Promise<StepResult>;
+  advisors(): Promise<AdvisorsResult>;
+  addAdvisor(advisor: AdvisorAdd): Promise<AdvisorResult>;
+  changeAdvisor(advisorId: string, change: AdvisorChange): Promise<AdvisorResult>;
+  removeAdvisor(advisorId: string): Promise<StepResult>;
   howtos(): Promise<HowTosResult>;
   saveHowTo(taskId: string): Promise<HowToResult>;
   changeHowTo(howtoId: string, change: ChangeHowTo): Promise<HowToResult>;
@@ -217,6 +229,10 @@ export const channels = {
   later: "venom:later",
   laterSeen: "venom:later-seen",
   laterRemove: "venom:later-remove",
+  advisors: "venom:advisors",
+  addAdvisor: "venom:add-advisor",
+  changeAdvisor: "venom:change-advisor",
+  removeAdvisor: "venom:remove-advisor",
   howtos: "venom:howtos",
   saveHowTo: "venom:save-howto",
   changeHowTo: "venom:change-howto",

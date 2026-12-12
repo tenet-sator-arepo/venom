@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AdvisorBrief, advisorLimits } from "./advisors.ts";
 import { MessageText } from "./gateway.ts";
 import { FollowHowTo, HowToChoice, howToLimits, HowToPick, TaughtHowTo, TaughtLine } from "./howtos.ts";
 import { MemoryContext } from "./memory.ts";
@@ -206,6 +207,7 @@ export const MoveRequest = z
     howto: FollowHowTo.nullable().default(null),
     checklist: z.array(ChecklistStep).max(goalLimits.steps).default([]),
     approach: Approach.nullable().default(null),
+    advisors: z.array(AdvisorBrief).max(advisorLimits.advisors).default([]),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });

@@ -6,6 +6,7 @@ from time import perf_counter
 
 from venom_contracts.engines import get_engine
 from venom_contracts.models import (
+    AdvisorBrief,
     Approach,
     ChecklistStep,
     CommandOutput,
@@ -140,6 +141,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(checklist(asked.checklist)))
     if asked.approach is not None:
         entries.append(said(approached(asked.approach)))
+    if asked.advisors:
+        entries.append(said(advised(asked.advisors)))
     if asked.guidance:
         lines = (f"- {line}" for line in asked.guidance)
         entries.append(said("\n".join(["What the user said while you worked, oldest first. It stays true for the whole job; where it differs from the goal, the newest words win:", *lines])))
@@ -166,6 +169,11 @@ def left(goal: EarlierGoal) -> str:
 
 def thinking(asked: MoveRequest) -> bool:
     return asked.approach is None or (bool(asked.moves) and asked.moves[-1].outcome in ("failed", "refused"))
+
+
+def advised(advisors: list[AdvisorBrief]) -> str:
+    lines = [f"{number}. {advisor.name}: {advisor.where} in {advisor.browser}" if advisor.browser is not None else f"{number}. {advisor.name}: the {advisor.where} app on this computer" for number, advisor in enumerate(advisors, 1)]
+    return "Advisors the user attached, in the order she wants them asked:\n" + "\n".join(lines)
 
 
 def approached(approach: Approach) -> str:

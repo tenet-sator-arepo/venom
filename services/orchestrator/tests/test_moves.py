@@ -5,6 +5,7 @@ from uuid import UUID
 import pytest
 
 from venom_contracts.models import (
+    AdvisorBrief,
     CommandOutput,
     FileReading,
     FollowHowTo,
@@ -453,3 +454,11 @@ def test_shows_the_model_its_approach_backups_and_what_done_means() -> None:
 
     assert "Your approach: Type hello into Notepad\nYour backups, in order: Write the file with a script\nThe goal is reached when: Notepad shows hello" in texts
     assert all("Your approach" not in entry.text for entry in briefing(asked(approach=None)))
+
+
+def test_lists_the_advisors_she_attached_in_her_order() -> None:
+    advisors = [AdvisorBrief(name="My Claude", kind="app", where="Claude"), AdvisorBrief(name="Google", kind="site", where="google.com", browser="Chrome · Slasher")]
+    texts = [entry.text for entry in briefing(asked().model_copy(update={"advisors": advisors}))]
+
+    assert "Advisors the user attached, in the order she wants them asked:\n1. My Claude: the Claude app on this computer\n2. Google: google.com in Chrome · Slasher" in texts
+    assert all("Advisors the user attached" not in text for text in [entry.text for entry in briefing(asked())])

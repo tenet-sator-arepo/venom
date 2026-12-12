@@ -14,6 +14,10 @@ import {
   HowToNote,
   HowToStep,
   HowToTaught,
+  Advisor,
+  AdvisorAdd,
+  AdvisorChange,
+  AdvisorList,
   Id,
   KeepTaughtHowTo,
   LaterItem,
@@ -57,6 +61,8 @@ import type {
   EnginesResult,
   HowToResult,
   HowTosResult,
+  AdvisorResult,
+  AdvisorsResult,
   LaterItemResult,
   LaterResult,
   MemoryItemResult,
@@ -107,6 +113,10 @@ const closeReasons: ReadonlyMap<number, Revocation> = new Map([
 const unreadableDraft = "Write what VENOM should remember, in 500 characters or fewer.";
 
 const laterGone = "That item is no longer kept for later.";
+
+const advisorGone = "That advisor is no longer attached.";
+
+const unreadableAdvisor = "Give the advisor a name and where it lives. A website also needs its browser.";
 
 const howToGone = "That how-to is no longer kept.";
 
@@ -415,6 +425,54 @@ export class GatewayClient {
       return result;
     }
     return { ok: true };
+  }
+
+  async advisors(): Promise<AdvisorsResult> {
+    const result = await this.#api.request("GET", "/v1/advisors", { schema: AdvisorList, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, list: result.value };
+  }
+
+  async addAdvisor(advisor: unknown): Promise<AdvisorResult> {
+    const parsed = AdvisorAdd.safeParse(advisor);
+    if (!parsed.success) {
+      return { ok: false, code: "invalid_request", reason: unreadableAdvisor };
+    }
+    return this.#advisor("POST", "/v1/advisors", parsed.data);
+  }
+
+  async changeAdvisor(advisorId: unknown, change: unknown): Promise<AdvisorResult> {
+    const id = Id.safeParse(advisorId);
+    const parsed = AdvisorChange.safeParse(change);
+    if (!id.success || !parsed.success) {
+      return { ok: false, code: "invalid_request", reason: advisorGone };
+    }
+    return this.#advisor("PATCH", `/v1/advisors/${id.data}`, parsed.data);
+  }
+
+  async removeAdvisor(advisorId: unknown): Promise<StepResult> {
+    const id = Id.safeParse(advisorId);
+    if (!id.success) {
+      return { ok: false, code: "invalid_request", reason: advisorGone };
+    }
+    const result = await this.#api.request("DELETE", `/v1/advisors/${id.data}`, { token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true };
+  }
+
+  async #advisor(method: "POST" | "PATCH", path: string, body: unknown): Promise<AdvisorResult> {
+    const result = await this.#api.request(method, path, { schema: Advisor, body, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, advisor: result.value };
   }
 
   async forgetMemory(memoryId: unknown): Promise<StepResult> {

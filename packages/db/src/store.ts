@@ -1,6 +1,7 @@
 import postgres, { type Sql } from "postgres";
 import { ConversationEntry, Message, type ChatDocument, type IntentKind, type MessageKind, type QuestionRef, type Speaker } from "@venom/contracts";
 import { howToStore, type HowToStore } from "./howtos.ts";
+import { advisorStore, type AdvisorStore } from "./advisors.ts";
 import { laterStore, type LaterStore } from "./later.ts";
 
 export interface DeviceRef {
@@ -31,7 +32,7 @@ export interface Conversation {
   readonly unanswered: QuestionRef[];
 }
 
-export interface Store extends LaterStore, HowToStore {
+export interface Store extends LaterStore, HowToStore, AdvisorStore {
   recordMessage(input: RecordMessage): Promise<Message>;
   listConversation(accountId: string, limit: number): Promise<Conversation>;
   conversationBefore(accountId: string, messageId: string, limit: number): Promise<ConversationEntry[]>;
@@ -90,6 +91,7 @@ export function createStore(url: string): Store {
 
   return {
     ...laterStore(sql),
+    ...advisorStore(sql),
     ...howToStore(sql),
 
     async recordMessage({ device, requestId, speaker, text, kind: requested, taskId = null, stepId = null, moveId = null, document = null, answer }) {

@@ -2,8 +2,10 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ranked, typicalAnswersPerJob, type Engine, type EngineClass, type EngineLevel, type EngineScores, type ModelScore, type PowerHistory, type PowerSpend, type PowerStatus, type Proficiency } from "@venom/contracts";
 import { modelFace } from "../model-face.ts";
+import type { AdvisorsState } from "../use-advisors.ts";
 import type { PowerState } from "../use-power.ts";
 import { button, text } from "../ui.ts";
+import { AdvisorsPanel } from "./Advisors.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Place } from "./Place.tsx";
 import { Trouble } from "./Trouble.tsx";
@@ -561,7 +563,7 @@ function Scoreboard({ scores, engines, onClose }: { readonly scores: EngineScore
   );
 }
 
-export function ModelsPlace({ state }: { readonly state: PowerState }) {
+export function ModelsPlace({ state, advisors }: { readonly state: PowerState; readonly advisors: AdvisorsState }) {
   const { power, engines, choosing, failure, history, scores, adding, choose, loadHistory, loadScores, add } = state;
   const available = classOrder.filter((engineClass) => engines.some((engine) => engine.class === engineClass));
   const [picked, setPicked] = useState<EngineClass | null>(null);
@@ -604,6 +606,7 @@ export function ModelsPlace({ state }: { readonly state: PowerState }) {
           </ul>
         </section>
       )}
+      <AdvisorsPanel state={advisors} />
       {open === "spent" && power !== null && <Spent history={history} balance={power.balance} engines={engines} onClose={close} />}
       {open === "scores" && power?.owner === true && <Scoreboard scores={scores} engines={engines} onClose={close} />}
       {open === "add" && power !== null && power.owner && (

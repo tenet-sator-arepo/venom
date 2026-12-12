@@ -13,6 +13,21 @@
       "$ref": "#/$defs/AddPower"
     },
     {
+      "$ref": "#/$defs/Advisor"
+    },
+    {
+      "$ref": "#/$defs/AdvisorAdd"
+    },
+    {
+      "$ref": "#/$defs/AdvisorBrief"
+    },
+    {
+      "$ref": "#/$defs/AdvisorChange"
+    },
+    {
+      "$ref": "#/$defs/AdvisorList"
+    },
+    {
       "$ref": "#/$defs/AnswerEvent"
     },
     {
@@ -744,6 +759,195 @@
       },
       "required": [
         "units"
+      ],
+      "additionalProperties": false
+    },
+    "Advisor": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "$ref": "#/$defs/AdvisorKind"
+        },
+        "where": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "browser": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "asked": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "helped": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "where",
+        "browser",
+        "on",
+        "place",
+        "asked",
+        "helped",
+        "created_at"
+      ],
+      "additionalProperties": false
+    },
+    "AdvisorAdd": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "$ref": "#/$defs/AdvisorKind"
+        },
+        "where": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "browser": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "where"
+      ],
+      "additionalProperties": false
+    },
+    "AdvisorBrief": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "$ref": "#/$defs/AdvisorKind"
+        },
+        "where": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "\\S"
+        },
+        "browser": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "where"
+      ],
+      "additionalProperties": false
+    },
+    "AdvisorChange": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "place": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "AdvisorKind": {
+      "type": "string",
+      "enum": [
+        "app",
+        "site"
+      ]
+    },
+    "AdvisorList": {
+      "type": "object",
+      "properties": {
+        "advisors": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Advisor"
+          }
+        }
+      },
+      "required": [
+        "advisors"
       ],
       "additionalProperties": false
     },
@@ -4170,6 +4374,14 @@
               "type": "null"
             }
           ]
+        },
+        "advisors": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdvisorBrief"
+          }
         },
         "observation": {
           "$ref": "#/$defs/Observation"
