@@ -10,6 +10,7 @@ const inApp = (app: string): Seen => ({ app, open });
 const click: ScreenMove = { name: "click", mark: 4, point: null, double: false };
 const typing: ScreenMove = { name: "type", text: "netstat -ano", mark: null, enter: true };
 const pressA: ScreenMove = { name: "key", key: "ctrl+a" };
+const sealing: ScreenMove = { name: "secret", mark: 2, kind: "password", digits: null, asking: "Teams wants your password" };
 const bringing = (window: number): ScreenMove => ({ name: "open", app: "Window", open: null, profile: null, window });
 
 describe("VENOM uses every app on the computer and keeps its hands off only its own window", () => {
@@ -26,7 +27,7 @@ describe("VENOM uses every app on the computer and keeps its hands off only its 
 
   it("never clicks, types, presses keys in or brings forward VENOM's own window", () => {
     for (const app of ["electron", "venom", "VENOM.exe"]) {
-      for (const move of [click, typing, pressA]) {
+      for (const move of [click, typing, pressA, sealing]) {
         expect(handsOff(move, inApp(app))).toBe(ownWindowWords);
       }
     }

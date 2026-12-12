@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CommandBody, CommandFrame, CommandReport, DeviceAction, Observation, ObservationReport, RemoteAction, SpotReport, StepOutputChunk } from "@venom/contracts";
+import { unsealedWords, type CommandBody, type CommandFrame, type CommandReport, type DeviceAction, type Observation, type ObservationReport, type RemoteAction, type SpotReport, type StepOutputChunk } from "@venom/contracts";
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand" | "askSecret"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -718,5 +718,65 @@ describe("the hands in VENOM's look, think, act loop", () => {
       { op: "remote", action: { kind: "move", dx: 1, dy: -1 } },
       { op: "remote", action: { kind: "click" } },
     ]);
+  });
+});
+
+describe("the sealed secret", () => {
+  const sealing = (task: string, mark: number) => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "secret", mark, kind: "code", digits: 6, asking: "GitHub wants the 6-digit code from your phone" }, confirmed: false });
+
+  it("asks her on this computer, types the secret into the box, and never reports it back", async () => {
+    const asked: unknown[] = [];
+    const { hands, calls, answered } = bench(async (request) => (request.op === "observe" ? looked(4242) : ok("Filled the sealed secret into mark 3 'Password'.", { window: 4242 })), [], undefined, {
+      askSecret: async (request) => {
+        asked.push(request);
+        return "482193";
+      },
+    });
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    const { frame, commandId } = sealing(task, 3);
+    hands.receive(frame);
+    const [, done] = await answered(2);
+    expect(asked).toEqual([{ kind: "code", digits: 6, asking: "GitHub wants the 6-digit code from your phone", place: "Untitled - Notepad" }]);
+    expect(calls.map((call) => call.request)).toEqual([expect.objectContaining({ op: "observe" }), { op: "move", move: { kind: "secret", text: "482193", mark: 3 } }]);
+    expect(done).toEqual({ command_id: commandId, outcome: "done", detail: "Filled in the secret you sealed.", output: null });
+    expect(JSON.stringify(done)).not.toContain("482193");
+  });
+
+  it("leaves the box empty when she says not now, and fails plainly with no card to show", async () => {
+    const quiet = bench(async () => looked(4242), [], undefined, { askSecret: async () => null });
+    const task = randomUUID();
+    quiet.hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await quiet.answered(1);
+    quiet.hands.receive(sealing(task, 3).frame);
+    const [, kept] = await quiet.answered(2);
+    expect(kept).toMatchObject({ outcome: "refused", detail: unsealedWords });
+    expect(quiet.calls.map((call) => call.request.op)).toEqual(["observe"]);
+
+    const cardless = bench(async () => looked(4242));
+    const other = randomUUID();
+    cardless.hands.receive(signed({ kind: "observe", task_id: other }).frame);
+    await cardless.answered(1);
+    cardless.hands.receive(sealing(other, 3).frame);
+    const [, failed] = await cardless.answered(2);
+    expect(failed).toMatchObject({ outcome: "failed", detail: "This computer cannot show the sealed card, so VENOM did not fill it in." });
+  });
+
+  it("never asks for a secret aimed at something that is not a box", async () => {
+    const asked: unknown[] = [];
+    const { hands, answered } = bench(async () => looked(4242), [], undefined, {
+      askSecret: async (request) => {
+        asked.push(request);
+        return "1234";
+      },
+    });
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    hands.receive(sealing(task, 2).frame);
+    const [, refused] = await answered(2);
+    expect(refused).toMatchObject({ outcome: "refused", detail: expect.stringContaining("only into a box") });
+    expect(asked).toEqual([]);
   });
 });

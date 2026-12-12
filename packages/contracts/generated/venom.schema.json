@@ -520,6 +520,9 @@
       "$ref": "#/$defs/ScreenScroll"
     },
     {
+      "$ref": "#/$defs/ScreenSecret"
+    },
+    {
       "$ref": "#/$defs/ScreenSignalEvent"
     },
     {
@@ -3352,7 +3355,8 @@
         "open",
         "pause",
         "read",
-        "run"
+        "run",
+        "secret"
       ]
     },
     "HowToTaught": {
@@ -6593,6 +6597,9 @@
         },
         {
           "$ref": "#/$defs/ScreenRun"
+        },
+        {
+          "$ref": "#/$defs/ScreenSecret"
         }
       ],
       "discriminator": {
@@ -6813,6 +6820,57 @@
         "mark"
       ],
       "additionalProperties": false
+    },
+    "ScreenSecret": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "secret"
+        },
+        "mark": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        },
+        "kind": {
+          "$ref": "#/$defs/ScreenSecretKind"
+        },
+        "digits": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 4,
+              "maximum": 12
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asking": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "name",
+        "mark",
+        "kind",
+        "asking"
+      ],
+      "additionalProperties": false
+    },
+    "ScreenSecretKind": {
+      "type": "string",
+      "enum": [
+        "password",
+        "code",
+        "pin"
+      ]
     },
     "ScreenSignal": {
       "oneOf": [

@@ -126,6 +126,8 @@ function refused(because: string): MoveJudgement {
 export const passwordWords = "VENOM never types into a password box. Please type it yourself, then tell VENOM to go on.";
 export const ruinousCommandWords = "That command could wipe a whole drive, a disk, Windows itself or your home folder, so VENOM never runs it. Tell VENOM exactly which files or folder you mean instead.";
 export const secretCommandWords = "That command needs a password, and VENOM never handles passwords. Please run it yourself, then tell VENOM to go on.";
+export const secretBoxWords = "VENOM fills a secret only into a box on the screen. Look again and choose the box that asks for it.";
+export const sealedWords = "VENOM asks you for it on a sealed card, and only this computer ever sees it.";
 export const cardWords = "VENOM never types a card number. Please type it yourself, then tell VENOM to go on.";
 export const unconfirmedMoveWords = "This computer refused a move you had not said yes to.";
 
@@ -190,6 +192,12 @@ export function judgeMove(
       }
       add(commanded(move.command));
       break;
+    case "secret": {
+      if (marked(seen, move.mark)?.editable !== true) {
+        return refused(secretBoxWords);
+      }
+      return { verdict: "go", effects: ["uses_credential"], risk: "medium", because: [sealedWords] };
+    }
     case "scroll":
     case "read":
     case "pause":

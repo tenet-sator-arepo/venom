@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Effect, MakeMove, Observation, ScreenMark, ScreenMove } from "@venom/contracts";
 import { refusesMove as refusesOnDevice, unconfirmedMoveWords as refusedOnDevice } from "../src/device.ts";
 import { cardWords, judgeMove, passwordWords } from "../src/index.ts";
+import { secretBoxWords, sealedWords } from "../src/moves.ts";
 
 function mark(id: number, kind: ScreenMark["kind"], name: string, x: number, more: Partial<ScreenMark> = {}): ScreenMark {
   return { id, kind, name, editable: false, password: false, box: { x, y: 100, width: 80, height: 30 }, ...more };
@@ -208,5 +209,25 @@ describe("the computer checks every move again by itself", () => {
   it("never types into a password box or a card number, even after a yes", () => {
     expect(refusesOnDevice({ name: "type", text: "hunter2", mark: 2, enter: false }, marks, null, true)).toBe(passwordWords);
     expect(refusesOnDevice({ name: "type", text: "4111 1111 1111 1111", mark: 5, enter: false }, marks, null, true)).toBe(cardWords);
+  });
+});
+
+describe("a sealed secret", () => {
+  const sealing = (target: number): MakeMove => move({ name: "secret", mark: target, kind: "password", digits: null, asking: "Gmail wants your password" });
+
+  it("goes ahead into a password box or any other box, because the sealed card is how she gives it", () => {
+    for (const target of [2, 4]) {
+      expect(judgeMove(sealing(target), seen, "strict")).toEqual({ verdict: "go", effects: ["uses_credential"], risk: "medium", because: [sealedWords] });
+      expect(refusesOnDevice(sealing(target).move, seen, null, false)).toBeNull();
+    }
+  });
+
+  it("refuses a secret aimed at something that is not a box", () => {
+    expect(judgeMove(sealing(1), seen, "standard")).toMatchObject({ verdict: "refuse", because: [secretBoxWords] });
+    expect(judgeMove(sealing(40), seen, "standard")).toMatchObject({ verdict: "refuse", because: [secretBoxWords] });
+  });
+
+  it("still never types a password itself", () => {
+    expect(judgeMove(move({ name: "type", text: "hunter2", mark: 2, enter: false }), seen, "standard")).toMatchObject({ verdict: "refuse", because: [passwordWords] });
   });
 });

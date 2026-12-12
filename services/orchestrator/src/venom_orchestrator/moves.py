@@ -38,6 +38,7 @@ from venom_contracts.models import (
     ScreenRead,
     ScreenRun,
     ScreenScroll,
+    ScreenSecret,
     ScreenType,
     StructuredOutput,
     TokenUsage,
@@ -229,6 +230,8 @@ def trail(move: PastMove) -> str | None:
             shown = flat(command)
             shown = shown if len(shown) <= TRAIL_TEXT else f"{shown[: TRAIL_TEXT - 3].rstrip()}..."
             return f"run '{shown}'"
+        case ScreenSecret(kind=kind):
+            return f"fill her sealed {kind}"
         case _:
             return None
 
@@ -258,6 +261,8 @@ def described(move: ScreenMove) -> str:
             return f'read the file "{flat(file)}"'
         case ScreenRun(command=command):
             return f'run the command "{flat(command)}"'
+        case ScreenSecret(kind=kind, mark=mark):
+            return f"fill her sealed {kind} into mark {mark}"
         case _:
             return move.name
 
@@ -365,7 +370,7 @@ def out_of_reach(chosen: NextMove, seen: Observation) -> str | None:
     if not isinstance(chosen.next, MakeMove):
         return None
     match chosen.next.move:
-        case ScreenClick(mark=int(pointed)) | ScreenType(mark=int(pointed)) | ScreenScroll(mark=int(pointed)) if pointed > len(seen.marks):
+        case ScreenClick(mark=int(pointed)) | ScreenType(mark=int(pointed)) | ScreenScroll(mark=int(pointed)) | ScreenSecret(mark=int(pointed)) if pointed > len(seen.marks):
             return f"The model pointed at mark {pointed}, but the screen has only {len(seen.marks)} marks."
         case ScreenClick(point=ScreenPoint(x=x, y=y)) if x >= seen.width or y >= seen.height:
             return f"The model pointed at {x},{y}, outside the {seen.width} by {seen.height} picture."

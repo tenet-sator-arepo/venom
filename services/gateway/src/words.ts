@@ -263,6 +263,7 @@ export const endBriefs = {
   gone: "Lost touch with the computer",
   locked: "The computer stayed locked",
   thinking: "Couldn't reach my thinking",
+  unsealed: "You kept the secret to yourself",
 } as const;
 
 export function fetchedBrief(files: readonly string[]): string {
@@ -299,6 +300,10 @@ export function timeUpWords(task: Task, minutes: number): string {
 
 export function goalDeclinedWords(task: Task): string {
   return `Okay, I did not do it, and I stopped working on ${quoted(task.request_text)}.`;
+}
+
+export function unsealedGoalWords(task: Task): string {
+  return `Okay, I left that box empty and stopped working on ${quoted(task.request_text)}. Ask me again whenever you want to finish it.`;
 }
 
 export function stopHereWords(goal: string): string {

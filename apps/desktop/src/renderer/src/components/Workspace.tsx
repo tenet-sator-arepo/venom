@@ -14,6 +14,7 @@ import { useLiveScreen } from "../use-live-screen.ts";
 import { useMemory } from "../use-memory.ts";
 import { useAdvisors } from "../use-advisors.ts";
 import { useOwnRules } from "../use-own-rules.ts";
+import { useSealed } from "../use-sealed.ts";
 import { usePower } from "../use-power.ts";
 import { heldFor } from "../remote.ts";
 import { useRemote } from "../use-remote.ts";
@@ -22,6 +23,7 @@ import { controlKey, useTasks } from "../use-tasks.ts";
 import { Backdrop } from "./Backdrop.tsx";
 import { Composer, type Seed } from "./Composer.tsx";
 import { ConfirmationGate } from "./ConfirmationGate.tsx";
+import { SealedCard } from "./SealedCard.tsx";
 import { DevicesPlace } from "./DevicesPlace.tsx";
 import { Header } from "./Header.tsx";
 import { MemoryPlace } from "./MemoryPlace.tsx";
@@ -73,6 +75,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const send = useStore(store, (state) => state.send);
   const dismiss = useStore(store, (state) => state.dismiss);
   const devices = useDevices(bridge, device.id, connection);
+  const sealed = useSealed(bridge);
   const power = usePower(bridge, connection);
   const advisors = useAdvisors(bridge, connection);
   const rules = useOwnRules(bridge, connection);
@@ -219,6 +222,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         )}
       </div>
       </div>
+      <SealedCard ask={sealed.ask} onSeal={sealed.seal} />
       <ConfirmationGate
         queue={gateQueue}
         closed={gateClosed}

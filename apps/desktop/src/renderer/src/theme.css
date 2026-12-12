@@ -74,6 +74,26 @@
   --animate-nudge: nudge 0.5s ease-in-out;
   --animate-sweep: spin 5s linear infinite;
   --animate-flow: flow 1.1s linear infinite;
+  --animate-dial: spin 9s linear infinite;
+  --animate-blink: blink 1s steps(1) infinite;
+  --animate-pop: pop 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+
+  @keyframes blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes pop {
+    from {
+      transform: scale(0.2);
+      opacity: 0;
+    }
+    to {
+      transform: scale(1);
+      opacity: 1;
+    }
+  }
 
   @keyframes flow {
     to {

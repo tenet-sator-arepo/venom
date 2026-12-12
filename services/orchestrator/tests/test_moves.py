@@ -27,6 +27,7 @@ from venom_contracts.models import (
     ScreenKeyPress,
     ScreenMark,
     ScreenOpen,
+    ScreenSecret,
     ScreenType,
 )
 from venom_orchestrator.engines import EngineCatalogue
@@ -178,6 +179,7 @@ async def test_clicks_the_mark_when_a_click_names_both_a_mark_and_a_point() -> N
     [
         ('{"name": "click", "mark": 9, "point": null, "double": false}', "The model pointed at mark 9, but the screen has only 2 marks."),
         ('{"name": "type", "text": "hi", "mark": 3, "enter": true}', "The model pointed at mark 3, but the screen has only 2 marks."),
+        ('{"name": "secret", "mark": 5, "kind": "code", "digits": 6, "asking": "GitHub wants the code from your phone"}', "The model pointed at mark 5, but the screen has only 2 marks."),
         ('{"name": "click", "mark": null, "point": {"x": 1280, "y": 10}, "double": false}', "The model pointed at 1280,10, outside the 1280 by 720 picture."),
     ],
 )
@@ -275,13 +277,14 @@ def test_keeps_an_exact_record_of_what_was_already_clicked_typed_and_pressed() -
         detail="Typed 41 characters.",
     )
     pressed = PastMove(intent="Press Enter", move=ScreenKeyPress(name="key", key="enter"), outcome="done", detail="Pressed enter in 'Calculator'.")
+    sealed = PastMove(intent="Fill in her PIN", move=ScreenSecret(name="secret", mark=1, kind="pin", digits=None, asking="The bank wants your PIN"), outcome="done", detail="Filled in the secret you sealed.")
     opened = PastMove(intent="Open Calculator", move=ScreenOpen(name="open", app="Calculator", open=None), outcome="done", detail="Opened Calculator.")
-    entries = briefing(asked(moves=[opened, clicked("One"), clicked("Plus"), clicked("Two", "failed"), clicked("Two"), typed, pressed]))
+    entries = briefing(asked(moves=[opened, clicked("One"), clicked("Plus"), clicked("Two", "failed"), clicked("Two"), typed, pressed, sealed]))
     texts = [entry.text for entry in entries]
 
     assert texts[2] == (
         "VENOM's exact record of what you already did, in order:\n"
-        "click 'One'; click 'Plus'; click 'Two'; type '1+2+3+4+5+6+7+8+9 and a long tail of...' then Enter; press enter"
+        "click 'One'; click 'Plus'; click 'Two'; type '1+2+3+4+5+6+7+8+9 and a long tail of...' then Enter; press enter; fill her sealed pin"
     )
     assert all("exact record" not in text for text in [entry.text for entry in briefing(asked(moves=[opened]))])
 

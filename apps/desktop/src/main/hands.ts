@@ -19,6 +19,8 @@ import {
   type ScreenDownloads,
   type ScreenMove,
   type ScreenPoint,
+  type ScreenSecret,
+  unsealedWords,
   type SpotCommand,
   type SpotReport,
   type StepOutputChunk,
@@ -28,6 +30,7 @@ import { readdir } from "node:fs/promises";
 import { runCommand, type CommandRunner } from "./commands.ts";
 import { homePlaces, readNamed, type FileRead } from "./files.ts";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
+import type { SealRequest } from "./sealer.ts";
 import type { DeviceTrust } from "./session-manager.ts";
 
 export interface HandWorker {
@@ -57,6 +60,7 @@ export interface HandsOptions {
   readonly downloads?: () => Promise<readonly string[] | null>;
   readonly readFile?: (file: string) => Promise<FileRead>;
   readonly runCommand?: CommandRunner;
+  readonly askSecret?: (request: Omit<SealRequest, "device">, signal: AbortSignal) => Promise<string | null>;
 }
 
 const partialEndings = [".crdownload", ".part", ".partial", ".tmp"];
@@ -82,6 +86,11 @@ const titleShown = 120;
 function shown(title: string): string {
   const flat = title.replace(/\s+/g, " ").trim();
   return flat.length > titleShown ? `${flat.slice(0, titleShown - 3)}...` : flat;
+}
+
+function placeOf(seen: Pick<Observation, "app" | "window">): string {
+  const title = shown(seen.window);
+  return title === "" ? seen.app : title;
 }
 
 function windowNamed(app: string, title: string): string {
@@ -220,6 +229,10 @@ const observeMs = 60_000;
 const spotMs = 15_000;
 const remoteMs = 10_000;
 const noSeen: Seen = { marks: [], focused: null };
+const noSealWords = "This computer cannot show the sealed card, so VENOM did not fill it in.";
+const sealedFillWords = "Filled in the secret you sealed.";
+
+type Looked = Seen & { readonly place: string };
 
 function caretOf(result: HandResult): RemoteSpot | null {
   const parsed = RemoteSpot.safeParse(result.data["caret"]);
@@ -242,7 +255,7 @@ function finished(outcome: CommandReport["outcome"], detail: string): Sent {
   return { kind: "finished", finished: { outcome, detail, output: null } };
 }
 
-function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" | "read" | "run" }>): HandMove {
+function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" | "read" | "run" | "secret" }>): HandMove {
   switch (move.name) {
     case "click":
       return { kind: "click", mark: move.mark, point: move.point, double: move.double };
@@ -268,6 +281,7 @@ function moveTimeMs(move: ScreenMove): number {
     case "click":
     case "key":
     case "scroll":
+    case "secret":
       return 25_000;
   }
 }
@@ -408,7 +422,7 @@ export class Hands {
   readonly #options: HandsOptions;
   readonly #running = new Map<string, Running>();
   readonly #windows = new Map<string, number>();
-  readonly #looks = new Map<string, Seen>();
+  readonly #looks = new Map<string, Looked>();
   readonly #spots = new Map<string, ReadSpot>();
   readonly #fetched = new Map<string, Fetched>();
   readonly #lastLook = new Map<string, Observation>();
@@ -606,7 +620,7 @@ export class Hands {
     }
     this.#remember(task, result);
     this.#looks.delete(task);
-    this.#looks.set(task, { marks: seen.data.marks, focused: seen.data.focused });
+    this.#looks.set(task, { marks: seen.data.marks, focused: seen.data.focused, place: placeOf(seen.data) });
     this.#forgetOldest(this.#looks);
     this.#spots.delete(task);
     this.#looked = task;
@@ -741,13 +755,20 @@ export class Hands {
     if (move.name === "open" && move.window !== null && handle === null) {
       return finished("failed", `There is no open window number ${move.window} on my last look. Look again and choose from the list.`);
     }
+    const sealed = move.name === "secret" ? await this.#unseal(task, move, signal) : null;
+    if (sealed !== null && sealed.kind === "finished") {
+      return sealed;
+    }
     this.#looked = null;
     this.#spots.delete(task);
     const listing = this.#options.downloads;
     if (listing !== undefined) {
       await this.#beforeMove(task, listing);
     }
-    const request: HandRequest = move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: handle, task } : { op: "move", move: handMove(move) };
+    const request: HandRequest =
+      move.name === "open" ? { op: "open_app", app: move.app, open: move.open, profile: move.profile, window: handle, task }
+      : move.name === "secret" ? { op: "move", move: { kind: "secret", text: sealed?.kind === "sealed" ? sealed.secret : "", mark: move.mark } }
+      : { op: "move", move: handMove(move) };
     const aside = request.op === "move" ? this.#options.stepAside : undefined;
     aside?.(true);
     const result = await worker.send(request, { signal, timeoutMs: moveTimeMs(move) }).finally(() => aside?.(false));
@@ -755,7 +776,25 @@ export class Hands {
     if (result.stopped) {
       return finished("stopped", "Stopped before it finished.");
     }
+    if (move.name === "secret") {
+      return finished(result.ok ? "done" : "failed", result.ok ? sealedFillWords : clip(result.detail, detailLimit) || "The hands gave no answer.");
+    }
     return finished(result.ok ? "done" : "failed", clip(result.detail, detailLimit) || "The hands gave no answer.");
+  }
+
+  async #unseal(task: string, move: ScreenSecret, signal: AbortSignal): Promise<{ readonly kind: "sealed"; readonly secret: string } | Extract<Sent, { kind: "finished" }>> {
+    const ask = this.#options.askSecret;
+    if (ask === undefined) {
+      return { kind: "finished", finished: { outcome: "failed", detail: noSealWords, output: null } };
+    }
+    const secret = await ask({ kind: move.kind, digits: move.digits, asking: move.asking, place: this.#looks.get(task)?.place ?? "" }, signal);
+    if (signal.aborted) {
+      return { kind: "finished", finished: { outcome: "stopped", detail: "Stopped before it finished.", output: null } };
+    }
+    if (secret === null) {
+      return { kind: "finished", finished: { outcome: "refused", detail: unsealedWords, output: null } };
+    }
+    return { kind: "sealed", secret };
   }
 
   async #ownWindowsInFront(worker: HandWorker, signal: AbortSignal): Promise<readonly number[]> {

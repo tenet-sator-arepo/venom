@@ -1090,6 +1090,7 @@ $KeyCodes = @{
     'win+up' = @(0x5B, 0x26); 'win+down' = @(0x5B, 0x28); 'shift+tab' = @(0x10, 0x09); 'ctrl+tab' = @(0x11, 0x09); 'space' = @(0x20)
 }
 $script:LastLook = $null
+$SealedLimit = 256
 $ChangeReach = 140
 $ChangePixels = 3
 
@@ -1238,6 +1239,29 @@ function Invoke-MoveType($Window, $Move) {
     return New-Result ($verified -ne 'different') "Typed $($text.Length) characters$where$check$enter." $data
 }
 
+function Invoke-MoveSecret($Window, $Move) {
+    $text = [string](Get-Arg $Move 'text')
+    $length = $text.Length
+    if ($length -eq 0 -or $length -gt $SealedLimit) { return New-Result $false 'The sealed secret was empty or too long, so I typed nothing.' }
+    $target = Get-Target $Move
+    if ($null -eq $target -or $null -eq $target.Mark -or $target.Mark.Editable -ne $true) { return New-Result $false 'That is not a box to type into, so I typed nothing.' }
+    if (-not [Venom.Hands]::ClickTimes($Window.Handle, $target.Point[0], $target.Point[1], 1)) { return New-Result $false "Something else is covering $($target.Label), so I typed nothing." }
+    Start-Sleep -Milliseconds 200
+    if (-not [Venom.Hands]::Chord($Window.Handle, [int[]]@(0x11, 0x41))) { return New-Result $false "'$($Window.Name)' was not in front, so I typed nothing." }
+    Start-Sleep -Milliseconds 80
+    $done = 0
+    while ($done -lt $length) {
+        $chunk = $text.Substring($done, [Math]::Min(32, $length - $done))
+        $typed = [Venom.Hands]::Type($Window.Handle, $chunk, 10)
+        $done += $typed
+        if ($typed -lt $chunk.Length) { break }
+    }
+    $text = $null
+    $chunk = $null
+    if ($done -lt $length) { return New-Result $false "'$($Window.Name)' lost focus, so the secret was not filled in fully." }
+    return New-Result $true "Filled the sealed secret into $($target.Label)." @{ window = $Window.Handle }
+}
+
 function Invoke-MoveKey($Window, $Move) {
     $name = ([string](Get-Arg $Move 'key')).ToLowerInvariant()
     if (-not $KeyCodes.ContainsKey($name)) { return New-Result $false "The key '$name' is not on VENOM's list." }
@@ -1299,7 +1323,8 @@ function Invoke-Move($Request) {
     $move = Get-Arg $Request 'move'
     if ($null -eq $move) { return New-Result $false 'I was not told which move to make.' }
     if ($null -eq $script:LastLook) { return New-Result $false 'VENOM has not looked at the screen yet, so it does not know where to act.' }
-    if (Test-Changed $move) { return New-Result $false 'The screen changed right where I was about to act, so I did nothing. Look again and choose from what is there now.' @{ changed = $true } }
+    $sealed = [string](Get-Arg $move 'kind') -eq 'secret'
+    if (-not $sealed -and (Test-Changed $move)) { return New-Result $false 'The screen changed right where I was about to act, so I did nothing. Look again and choose from what is there now.' @{ changed = $true } }
     if ($script:LastLook.Shell) { return Invoke-DesktopMove $move }
     $window = Get-LookWindow
     Start-Sleep -Milliseconds 120
@@ -1308,6 +1333,7 @@ function Invoke-Move($Request) {
         'type' { return Invoke-MoveType $window $move }
         'key' { return Invoke-MoveKey $window $move }
         'scroll' { return Invoke-MoveScroll $window $move }
+        'secret' { return Invoke-MoveSecret $window $move }
         default { return New-Result $false 'That move is not on the menu.' }
     }
 }

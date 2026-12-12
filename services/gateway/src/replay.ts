@@ -48,6 +48,10 @@ export function replayed({ move, target }: ReplayStep, seen: Observation): Scree
       const mark = markFor(target, seen);
       return mark === null ? null : { ...move, mark: mark.id };
     }
+    case "secret": {
+      const mark = markFor(target, seen);
+      return mark === null ? null : { ...move, mark: mark.id };
+    }
     case "type":
     case "scroll": {
       if (move.mark === null) {

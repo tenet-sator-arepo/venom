@@ -1,9 +1,9 @@
-import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent } from "@venom/contracts";
+import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent, unsealedWords } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ownWindowWords } from "@venom/safety";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { askingAdvisorWords, youFirstWords } from "../src/words.ts";
+import { askingAdvisorWords, endBriefs, youFirstWords } from "../src/words.ts";
 import { guardAs, handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
@@ -1024,6 +1024,29 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     const ended = (await near.until(goal("failed"))) as TaskEvent;
     expect(ended.task.result).toBe(`That did not work. ${ownWindowWords} I stopped working on "write my shopping list" after 0 moves.`);
     expect(near.moves).toHaveLength(0);
+  });
+
+  it("fills a secret through the sealed card on her computer without asking first, and goes on with the job", async () => {
+    const sealing: NextMove = { seen: "GitHub asks for the code from her phone.", next: { kind: "move", intent: "Fill in the code from her phone", effects: ["uses_credential"], move: { name: "secret", mark: 3, kind: "code", digits: 6, asking: "GitHub wants the 6-digit code from your phone" } } };
+    gateway.brain.mover = movesWith([sealing, finished]);
+    const { here, near } = await account(notepad);
+    await say(here, "make my repo private");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => [command.move, command.confirmed])).toEqual([[{ name: "secret", mark: 3, kind: "code", digits: 6, asking: "GitHub wants the 6-digit code from your phone" }, false]]);
+    expect(near.events.some((event) => event.type === "message" && event.message.text.includes("?"))).toBe(false);
+  });
+
+  it("stops kindly when she keeps the secret to herself", async () => {
+    const sealing: NextMove = { seen: "GitHub asks for the code from her phone.", next: { kind: "move", intent: "Fill in the code from her phone", effects: [], move: { name: "secret", mark: 3, kind: "code", digits: 6, asking: "GitHub wants the 6-digit code from your phone" } } };
+    gateway.brain.mover = movesWith([sealing, finished]);
+    const keeping: Screen = { look: notepad.look, move: () => ({ outcome: "refused", detail: unsealedWords }) };
+    const { here, near } = await account(keeping);
+    await say(here, "make my repo private");
+
+    const ended = (await near.until(goal("cancelled"))) as TaskEvent;
+    expect(ended.task.result).toBe('Okay, I left that box empty and stopped working on "make my repo private". Ask me again whenever you want to finish it.');
+    expect(ended.task.brief).toBe(endBriefs.unsealed);
   });
 
   it("reads a spot before clicking it, and clicks without asking when nothing there spends money", async () => {

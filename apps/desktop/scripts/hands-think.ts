@@ -41,6 +41,8 @@ function described(move: ScreenMove, seen: Observation): string {
       return `open ${move.app}${move.open !== null ? ` with ${move.open}` : ""}`;
     case "pause":
       return `wait ${move.seconds} seconds`;
+    case "secret":
+      return `ask for the ${move.kind} on a sealed card and fill it into ${named(move.mark)}`;
   }
 }
 

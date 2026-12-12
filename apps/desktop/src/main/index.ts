@@ -1,7 +1,8 @@
-import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, type RemoteSpot } from "@venom/contracts";
+import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
 import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,6 +22,7 @@ import { HandHelper } from "./hand-helper.ts";
 import { downloadNames, downloadsBusy, Hands } from "./hands.ts";
 import { computerLink } from "./live-link.ts";
 import { Onboarding } from "./onboarding.ts";
+import { Sealer } from "./sealer.ts";
 import { expiredNotice, removedNotice, SessionManager } from "./session-manager.ts";
 import { CredentialVault } from "./vault.ts";
 
@@ -43,12 +45,25 @@ const rendererDevUrl = process.env["ELECTRON_RENDERER_URL"];
 const rendererFile = join(import.meta.dirname, "../renderer/index.html");
 const trustedOrigin = rendererDevUrl === undefined ? "file://" : new URL(rendererDevUrl).origin;
 const haltShortcut = "CommandOrControl+Shift+Backspace";
+const sealedLength = 256;
 const unreadable = { ok: false, code: "invalid_request", reason: "VENOM could not read that request." } as const;
 
 function broadcast(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send(channel, payload);
   }
+}
+
+function bringForward(): void {
+  const window = mainWindow;
+  if (window === null || window.isDestroyed()) {
+    return;
+  }
+  if (window.isMinimized()) {
+    window.restore();
+  }
+  window.show();
+  window.focus();
 }
 
 function nativeHandle(window: BrowserWindow): number {
@@ -259,6 +274,7 @@ function wire(): void {
     ownFocused: () => BrowserWindow.getFocusedWindow() !== null,
     interrupted: (taskId) => void gateway.interrupted(taskId),
   });
+  const sealer = new Sealer({ seconds: screenLimits.sealedSeconds });
   const hands = new Hands({
     trust: () => sessions.trust,
     report: (report) => gateway.report(report),
@@ -274,6 +290,10 @@ function wire(): void {
     downloading: () => downloadsBusy(app.getPath("downloads")),
     readFile: (file) => readNamed(file, [...new Set([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop"), ...homePlaces()])]),
     downloads: () => downloadNames(app.getPath("downloads")),
+    askSecret: (request, signal) => {
+      bringForward();
+      return sealer.ask({ ...request, device: hostname() }, signal);
+    },
   });
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
   const awake = new Awake(powerSaveBlocker);
@@ -332,6 +352,7 @@ function wire(): void {
   });
   gateway.onCommand((frame) => hands.receive(frame));
   halt.onChange((view) => broadcast(channels.haltChanged, view));
+  sealer.onChange((ask) => broadcast(channels.sealedChanged, ask));
   gateway.onState((state) => {
     broadcast(channels.connectionChanged, state);
     const view = sessions.view;
@@ -404,6 +425,8 @@ function wire(): void {
     }
   });
   handle(channels.halt, () => halt.view);
+  handle(channels.sealed, () => sealer.view);
+  handle(channels.seal, (id, secret) => (typeof id === "string" && (secret === null || (typeof secret === "string" && secret.length <= sealedLength)) ? sealer.answer(id, secret) : false));
   handle(channels.tasks, () => gateway.tasks());
   handle(channels.drill, (kind) => {
     const parsed = DrillKind.safeParse(kind);
@@ -462,6 +485,7 @@ function wire(): void {
     awake.set("none");
     attention.stop();
     halt.close();
+    sealer.close();
     gateway.stop();
     helper?.stop();
   });

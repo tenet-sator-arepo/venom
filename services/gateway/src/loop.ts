@@ -5,6 +5,7 @@ import {
   guardLimits,
   pauseLimits,
   screenLimits,
+  unsealedWords,
   sureScreenMove,
   type AdvisorBrief,
   type Lesson,
@@ -98,6 +99,7 @@ import {
   stillLockedWords,
   stopHereWords,
   timeUpWords,
+  unsealedGoalWords,
   unlockedWords,
   goOnChoice,
   goOnNowChoice,
@@ -271,6 +273,8 @@ export function moveMs(move: ScreenMove): number {
       return move.seconds * 1000 + 5000;
     case "run":
       return screenLimits.runSeconds * 1000 + 15_000;
+    case "secret":
+      return screenLimits.sealedSeconds * 1000 + 30_000;
     case "click":
     case "key":
     case "scroll":
@@ -901,6 +905,10 @@ export class GoalLoop {
     }
     this.#publish(turn, finished.task, finished.move, null);
     if (outcome === "stopped") {
+      return false;
+    }
+    if (outcome === "refused" && choice.move.name === "secret" && detail === unsealedWords) {
+      await this.#end(driving, turn, "cancelled", unsealedGoalWords(finished.task), endBriefs.unsealed);
       return false;
     }
     if (answer.kind === "lost" && this.#offline(turn)) {

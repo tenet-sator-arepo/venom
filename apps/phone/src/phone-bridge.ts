@@ -134,6 +134,9 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     },
     halt: async () => halt.view,
     onHalt: (listener) => halt.onChange(listener),
+    sealed: async () => null,
+    seal: async () => false,
+    onSealed: () => () => undefined,
     tasks: () => gateway.tasks(),
     drill: async (kind) => {
       const parsed = DrillKind.safeParse(kind);

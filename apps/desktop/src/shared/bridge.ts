@@ -38,6 +38,7 @@ import type {
   OwnRuleList,
   PowerHistory,
   PowerStatus,
+  ScreenSecretKind,
   RemoteAction,
   RemoteSpot,
   ScreenSignal,
@@ -104,6 +105,17 @@ export type AnswerResult = { readonly ok: true; readonly answered: ConfirmationA
 export type SafetyResult = { readonly ok: true; readonly settings: SafetySettings } | Failure;
 
 export type SaveResult = { readonly ok: true; readonly saved: string | null } | Failure;
+
+export interface SealedAsk {
+  readonly id: string;
+  readonly kind: ScreenSecretKind;
+  readonly digits: number | null;
+  readonly asking: string;
+  readonly place: string;
+  readonly device: string;
+  readonly until: number;
+  readonly seconds: number;
+}
 
 export type HaltView =
   | { readonly kind: "idle" }
@@ -187,6 +199,9 @@ export interface VenomBridge {
   stop(): Promise<void>;
   halt(): Promise<HaltView>;
   onHalt(listener: (view: HaltView) => void): () => void;
+  sealed(): Promise<SealedAsk | null>;
+  seal(id: string, secret: string | null): Promise<boolean>;
+  onSealed(listener: (ask: SealedAsk | null) => void): () => void;
   tasks(): Promise<TasksResult>;
   drill(kind: DrillKind): Promise<TaskResult>;
   taskControl(taskId: string, control: TaskControl): Promise<TaskResult>;
@@ -259,6 +274,9 @@ export const channels = {
   stop: "venom:stop",
   halt: "venom:halt",
   haltChanged: "venom:halt-changed",
+  sealed: "venom:sealed",
+  seal: "venom:seal",
+  sealedChanged: "venom:sealed-changed",
   tasks: "venom:tasks",
   drill: "venom:drill",
   taskControl: "venom:task-control",

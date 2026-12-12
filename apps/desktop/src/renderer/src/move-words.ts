@@ -55,6 +55,8 @@ export function moveIcon(move: TaskMove): IconName {
       return "file";
     case "run":
       return "prompt";
+    case "secret":
+      return "lock";
   }
 }
 

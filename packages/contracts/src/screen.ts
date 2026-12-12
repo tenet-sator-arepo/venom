@@ -36,6 +36,9 @@ export const screenLimits = {
   readText: 60_000,
   command: 6000,
   runSeconds: 60,
+  secretAsking: 160,
+  secretDigits: 12,
+  sealedSeconds: 60,
 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
@@ -230,8 +233,22 @@ export const ScreenRun = z
   })
   .register(contracts, { id: "ScreenRun" });
 
+export const unsealedWords = "You chose not to give the secret, so VENOM left that box empty.";
+
+export const ScreenSecretKind = z.enum(["password", "code", "pin"]).register(contracts, { id: "ScreenSecretKind" });
+
+export const ScreenSecret = z
+  .strictObject({
+    name: z.literal("secret"),
+    mark: markNumber,
+    kind: ScreenSecretKind,
+    digits: z.int().min(4).max(screenLimits.secretDigits).nullable().default(null),
+    asking: said(screenLimits.secretAsking),
+  })
+  .register(contracts, { id: "ScreenSecret" });
+
 export const ScreenMove = z
-  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead, ScreenRun])
+  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead, ScreenRun, ScreenSecret])
   .register(contracts, { id: "ScreenMove" });
 
 export const MoveOutcome = z
@@ -373,6 +390,8 @@ export type ScreenOpen = z.infer<typeof ScreenOpen>;
 export type ScreenPause = z.infer<typeof ScreenPause>;
 export type ScreenRead = z.infer<typeof ScreenRead>;
 export type ScreenRun = z.infer<typeof ScreenRun>;
+export type ScreenSecretKind = z.infer<typeof ScreenSecretKind>;
+export type ScreenSecret = z.infer<typeof ScreenSecret>;
 export type CommandOutput = z.infer<typeof CommandOutput>;
 export type FileReading = z.infer<typeof FileReading>;
 export type ScreenMove = z.infer<typeof ScreenMove>;

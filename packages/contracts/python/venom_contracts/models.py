@@ -356,7 +356,7 @@ class HowToRemovedEvent(BaseModel):
     howto_id: UUID
 
 
-type HowToStepKind = Literal["click", "type", "key", "scroll", "open", "pause", "read", "run"]
+type HowToStepKind = Literal["click", "type", "key", "scroll", "open", "pause", "read", "run", "secret"]
 
 
 type Howto = Annotated[int, Field(ge=1, le=40)]
@@ -893,6 +893,12 @@ class ScreenScroll(BaseModel):
     direction: Literal["up", "down"]
     steps: Annotated[int, Field(ge=1, le=10)]
     mark: Mark | None
+
+
+type Digits = Annotated[int, Field(ge=4, le=12)]
+
+
+type ScreenSecretKind = Literal["password", "code", "pin"]
 
 
 class ScreenSpot(BaseModel):
@@ -1985,10 +1991,15 @@ class ScreenMark(BaseModel):
     box: ScreenBox
 
 
-type ScreenMove = Annotated[
-    ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause | ScreenRead | ScreenRun,
-    Field(discriminator="name"),
-]
+class ScreenSecret(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Literal["secret"]
+    mark: Annotated[int, Field(ge=1, le=60)]
+    kind: ScreenSecretKind
+    digits: Digits | None = None
+    asking: Annotated[str, Field(max_length=160, min_length=1, pattern="\\S")]
 
 
 type ScreenSignal = Annotated[
@@ -2061,30 +2072,6 @@ type TaskControl = Annotated[
     RunPlan | ResumeTask | RetryStep | SkipStep | IgnoreStep | RestoreStep | DiscardPlan,
     Field(discriminator="kind"),
 ]
-
-
-class TaskMove(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: UUID
-    task_id: UUID
-    number: Annotated[int, Field(ge=1, le=9007199254740991)]
-    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
-    seen: Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
-    move: ScreenMove
-    effects: Annotated[list[Effect], Field(max_length=5)]
-    status: MoveStatus
-    detail: Detail1 | None
-    created_at: AwareDatetime
-    finished_at: AwareDatetime | None
-
-
-class TaskMoves(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    moves: Annotated[list[TaskMove], Field(max_length=40)]
 
 
 class TaughtHowTo(BaseModel):
@@ -2311,18 +2298,6 @@ class HowToTaught(BaseModel):
     draft: TaughtHowTo
 
 
-class MakeMove(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    kind: Literal["move"]
-    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
-    effects: Annotated[list[Effect], Field(max_length=5)]
-    move: ScreenMove
-    then: Annotated[list[SureMove], Field(max_length=3, validate_default=True)] = []
-    rule: Rule2 | None = None
-
-
 class MemoryEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2340,47 +2315,6 @@ class MessageHistory(BaseModel):
     )
     messages: list[Message]
     pending: list[PendingAnswer]
-
-
-type MoveChoice = Annotated[
-    MakeMove | AskUser | GoalDone | GoalCannot, Field(discriminator="kind")
-]
-
-
-class MoveCommand(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    kind: Literal["move"]
-    task_id: UUID
-    move_id: UUID
-    move: ScreenMove
-    confirmed: bool
-
-
-class MoveEvent(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    type: Literal["move"]
-    request_id: UUID
-    sequence: Annotated[int, Field(ge=0, le=9007199254740991)]
-    emitted_at: AwareDatetime
-    move: TaskMove
-    picture: Thumbnail | None
-
-
-class NextMove(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    seen: Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
-    approach: Approach | None = None
-    steps: Steps | None = None
-    on: On | None = None
-    title: Title1 | None = None
-    advisor: Advisor1 | None = None
-    next: MoveChoice
 
 
 class Observation(BaseModel):
@@ -2410,17 +2344,6 @@ class ObservationReport(BaseModel):
     )
     command_id: UUID
     observation: Observation
-
-
-class PastMove(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
-    move: ScreenMove
-    outcome: MoveOutcome
-    detail: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
-    seen: Seen | None = None
 
 
 class PlanDraft(BaseModel):
@@ -2470,6 +2393,12 @@ class RunStepCommand(BaseModel):
     step_id: UUID
     action: DeviceAction
     confirmed: bool
+
+
+type ScreenMove = Annotated[
+    ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause | ScreenRead | ScreenRun | ScreenSecret,
+    Field(discriminator="name"),
+]
 
 
 class SendRemote(BaseModel):
@@ -2575,6 +2504,30 @@ class TaskList(BaseModel):
     confirmations: list[ConfirmRequest]
 
 
+class TaskMove(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: UUID
+    task_id: UUID
+    number: Annotated[int, Field(ge=1, le=9007199254740991)]
+    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
+    seen: Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
+    move: ScreenMove
+    effects: Annotated[list[Effect], Field(max_length=5)]
+    status: MoveStatus
+    detail: Detail1 | None
+    created_at: AwareDatetime
+    finished_at: AwareDatetime | None
+
+
+class TaskMoves(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    moves: Annotated[list[TaskMove], Field(max_length=40)]
+
+
 class TurnDone(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2595,24 +2548,6 @@ class TurnDone(BaseModel):
 type TurnEvent = Annotated[
     TurnDelta | TurnDone | TurnFailed, Field(discriminator="type")
 ]
-
-
-type CommandBody = Annotated[
-    RunStepCommand | ObserveCommand | SpotCommand | MoveCommand | StopCommand | RemoteCommand,
-    Field(discriminator="kind"),
-]
-
-
-class CommandPayload(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    command_id: UUID
-    account_id: UUID
-    device_id: UUID
-    issued_at: AwareDatetime
-    expires_at: AwareDatetime
-    body: CommandBody
 
 
 class CommandReport(BaseModel):
@@ -2645,6 +2580,118 @@ class HowToApplied(BaseModel):
     )
     task: Task
     howto: HowTo
+
+
+class MakeMove(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["move"]
+    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
+    effects: Annotated[list[Effect], Field(max_length=5)]
+    move: ScreenMove
+    then: Annotated[list[SureMove], Field(max_length=3, validate_default=True)] = []
+    rule: Rule2 | None = None
+
+
+type MoveChoice = Annotated[
+    MakeMove | AskUser | GoalDone | GoalCannot, Field(discriminator="kind")
+]
+
+
+class MoveCommand(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["move"]
+    task_id: UUID
+    move_id: UUID
+    move: ScreenMove
+    confirmed: bool
+
+
+class MoveEvent(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["move"]
+    request_id: UUID
+    sequence: Annotated[int, Field(ge=0, le=9007199254740991)]
+    emitted_at: AwareDatetime
+    move: TaskMove
+    picture: Thumbnail | None
+
+
+class NextMove(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    seen: Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
+    approach: Approach | None = None
+    steps: Steps | None = None
+    on: On | None = None
+    title: Title1 | None = None
+    advisor: Advisor1 | None = None
+    next: MoveChoice
+
+
+class PastMove(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
+    move: ScreenMove
+    outcome: MoveOutcome
+    detail: Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+    seen: Seen | None = None
+
+
+class Skill(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: UUID
+    account_id: UUID
+    name: Annotated[str, Field(max_length=80, min_length=1)]
+    trigger: Annotated[str, Field(min_length=1)]
+    steps: Annotated[list[StepTemplate], Field(min_length=1)]
+    run_count: Annotated[int, Field(ge=0, le=9007199254740991)]
+    success_count: Annotated[int, Field(ge=0, le=9007199254740991)]
+    last_run_at: AwareDatetime | None
+    status: SkillStatus
+
+
+class StopReceipt(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    stop_id: UUID
+    stopped_at: AwareDatetime
+    tasks: list[Task]
+
+
+type CommandBody = Annotated[
+    RunStepCommand | ObserveCommand | SpotCommand | MoveCommand | StopCommand | RemoteCommand,
+    Field(discriminator="kind"),
+]
+
+
+class CommandPayload(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    command_id: UUID
+    account_id: UUID
+    device_id: UUID
+    issued_at: AwareDatetime
+    expires_at: AwareDatetime
+    body: CommandBody
+
+
+type GatewayEvent = Annotated[
+    MessageEvent | AnswerEvent | RequestEvent | DevicesEvent | PowerEvent | MemoryEvent | ForgottenEvent | TaskEvent | ConfirmationEvent | StepOutputEvent | MoveEvent | HaltEvent | LaterEvent | LaterRemovedEvent | HowToEvent | HowToRemovedEvent | ScreenSignalEvent | RemoteEvent,
+    Field(discriminator="type"),
+]
 
 
 class MoveChosen(BaseModel):
@@ -2690,37 +2737,7 @@ class MoveRequest(BaseModel):
     observation: Observation
 
 
-class Skill(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: UUID
-    account_id: UUID
-    name: Annotated[str, Field(max_length=80, min_length=1)]
-    trigger: Annotated[str, Field(min_length=1)]
-    steps: Annotated[list[StepTemplate], Field(min_length=1)]
-    run_count: Annotated[int, Field(ge=0, le=9007199254740991)]
-    success_count: Annotated[int, Field(ge=0, le=9007199254740991)]
-    last_run_at: AwareDatetime | None
-    status: SkillStatus
-
-
-class StopReceipt(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    stop_id: UUID
-    stopped_at: AwareDatetime
-    tasks: list[Task]
-
-
 type Contract = Annotated[
-    Account | AccountSettings | AddPower | Advisor | AdvisorAdd | AdvisorBrief | AdvisorChange | AdvisorList | AnswerEvent | AnswerJudgement | ApiError | ApiIssue | ApplyHowTo | Approach | AskUser | AttachChallenge | AttachConfirm | AttachProve | AttachProven | AttachStart | AvailableEngines | CallConnectorAction | Capabilities | CapabilityReport | ChangeHowTo | ChatDocument | ChecklistStep | ChooseEngine | ClickAction | CommandFrame | CommandOutput | CommandPayload | CommandReport | ConfirmAnswer | ConfirmationAnswered | ConfirmationEvent | ConfirmRequest | Connector | ConnectorTarget | ConversationEntry | Device | DeviceInfo | DeviceKey | DeviceKeyEnrolled | DeviceList | DeviceSession | DevicesEvent | DeviceTarget | DiscardPlan | DraftStep | EarlierGoal | EmbeddingFailure | EmbeddingRequest | Embeddings | Engine | EngineList | EngineScores | EngineSpec | FileReading | FollowHowTo | ForgottenEvent | GoalCannot | GoalDone | GoalQuestion | GuardDone | GuardFailed | GuardRequest | GuardVerdict | HaltEvent | HowTo | HowToApplied | HowToChoice | HowToEvent | HowToList | HowToNote | HowToPick | HowToRemovedEvent | HowToStep | HowToTaught | IgnoreStep | Intent | JudgeDone | JudgeFailed | JudgeRequest | KeepTaughtHowTo | LaterEvent | LaterItem | LaterList | LaterRemovedEvent | Lesson | LiveChallenge | LiveEvent | LockReport | MakeMove | MemoryContext | MemoryDraft | MemoryEvent | MemoryForgotten | MemoryItem | MemoryList | Message | MessageEvent | MessageHistory | ModelScore | MoveChosen | MoveCommand | MoveEvent | MoveFailed | MoveRequest | MoveTarget | NextMove | Observation | ObservationReport | ObserveCommand | OpenAppAction | OpenWindow | OwnRule | OwnRuleAdd | OwnRuleList | PastMove | PendingAnswer | PlanDraft | PowerEvent | PowerHistory | PowerSpend | PowerStatus | Proficiency | Prompt | QuestionRef | ReasoningDelta | ReasoningDone | ReasoningFailed | ReasoningRequest | RemoteClick | RemoteCommand | RemoteDouble | RemoteEvent | RemoteKey | RemoteMove | RemoteRight | RemoteScroll | RemoteSession | RemoteSpot | RemoteType | RequestEvent | RestoreStep | ResumableJob | ResumeTask | RetryAnswer | RetryStep | RouteDecision | RunPlan | RunScriptAction | RunStepCommand | SafetySettings | SaveHowTo | ScreenAnswer | ScreenBox | ScreenCandidate | ScreenClick | ScreenDownloads | ScreenKeyPress | ScreenLeave | ScreenMark | ScreenOffer | ScreenOpen | ScreenPause | ScreenPoint | ScreenRead | ScreenRefused | ScreenRun | ScreenScroll | ScreenSignalEvent | ScreenSpot | ScreenType | ScreenWatch | SecretWordRegistration | SecretWordRegistrationResponse | SendMessage | SendMessageAccepted | SendRemote | SendScreenSignal | Session | SignedCommand | SignupFinish | SignupStart | SignupStarted | SignupVerify | Skill | SkipStep | SpotCommand | SpotReport | Step | StepOutputChunk | StepOutputEvent | StepTemplate | StopAll | StopCommand | StopDevice | StopReceipt | StopRequest | StopSignal | StopTask | StructuredOutput | StuckBrain | StuckEngine | SureMove | TakeScreenshotAction | Task | TaskDrill | TaskEvent | TaskList | TaskMove | TaskMoves | TaskProgress | TaughtHowTo | TaughtLine | TaughtStep | TeachDone | TeachFailed | TeachHowTo | TeachRequest | TextOutput | TokenUsage | TurnDelta | TurnDone | TurnFailed | TurnRequest | TypeTextAction | WaitAction,
+    Account | AccountSettings | AddPower | Advisor | AdvisorAdd | AdvisorBrief | AdvisorChange | AdvisorList | AnswerEvent | AnswerJudgement | ApiError | ApiIssue | ApplyHowTo | Approach | AskUser | AttachChallenge | AttachConfirm | AttachProve | AttachProven | AttachStart | AvailableEngines | CallConnectorAction | Capabilities | CapabilityReport | ChangeHowTo | ChatDocument | ChecklistStep | ChooseEngine | ClickAction | CommandFrame | CommandOutput | CommandPayload | CommandReport | ConfirmAnswer | ConfirmationAnswered | ConfirmationEvent | ConfirmRequest | Connector | ConnectorTarget | ConversationEntry | Device | DeviceInfo | DeviceKey | DeviceKeyEnrolled | DeviceList | DeviceSession | DevicesEvent | DeviceTarget | DiscardPlan | DraftStep | EarlierGoal | EmbeddingFailure | EmbeddingRequest | Embeddings | Engine | EngineList | EngineScores | EngineSpec | FileReading | FollowHowTo | ForgottenEvent | GoalCannot | GoalDone | GoalQuestion | GuardDone | GuardFailed | GuardRequest | GuardVerdict | HaltEvent | HowTo | HowToApplied | HowToChoice | HowToEvent | HowToList | HowToNote | HowToPick | HowToRemovedEvent | HowToStep | HowToTaught | IgnoreStep | Intent | JudgeDone | JudgeFailed | JudgeRequest | KeepTaughtHowTo | LaterEvent | LaterItem | LaterList | LaterRemovedEvent | Lesson | LiveChallenge | LiveEvent | LockReport | MakeMove | MemoryContext | MemoryDraft | MemoryEvent | MemoryForgotten | MemoryItem | MemoryList | Message | MessageEvent | MessageHistory | ModelScore | MoveChosen | MoveCommand | MoveEvent | MoveFailed | MoveRequest | MoveTarget | NextMove | Observation | ObservationReport | ObserveCommand | OpenAppAction | OpenWindow | OwnRule | OwnRuleAdd | OwnRuleList | PastMove | PendingAnswer | PlanDraft | PowerEvent | PowerHistory | PowerSpend | PowerStatus | Proficiency | Prompt | QuestionRef | ReasoningDelta | ReasoningDone | ReasoningFailed | ReasoningRequest | RemoteClick | RemoteCommand | RemoteDouble | RemoteEvent | RemoteKey | RemoteMove | RemoteRight | RemoteScroll | RemoteSession | RemoteSpot | RemoteType | RequestEvent | RestoreStep | ResumableJob | ResumeTask | RetryAnswer | RetryStep | RouteDecision | RunPlan | RunScriptAction | RunStepCommand | SafetySettings | SaveHowTo | ScreenAnswer | ScreenBox | ScreenCandidate | ScreenClick | ScreenDownloads | ScreenKeyPress | ScreenLeave | ScreenMark | ScreenOffer | ScreenOpen | ScreenPause | ScreenPoint | ScreenRead | ScreenRefused | ScreenRun | ScreenScroll | ScreenSecret | ScreenSignalEvent | ScreenSpot | ScreenType | ScreenWatch | SecretWordRegistration | SecretWordRegistrationResponse | SendMessage | SendMessageAccepted | SendRemote | SendScreenSignal | Session | SignedCommand | SignupFinish | SignupStart | SignupStarted | SignupVerify | Skill | SkipStep | SpotCommand | SpotReport | Step | StepOutputChunk | StepOutputEvent | StepTemplate | StopAll | StopCommand | StopDevice | StopReceipt | StopRequest | StopSignal | StopTask | StructuredOutput | StuckBrain | StuckEngine | SureMove | TakeScreenshotAction | Task | TaskDrill | TaskEvent | TaskList | TaskMove | TaskMoves | TaskProgress | TaughtHowTo | TaughtLine | TaughtStep | TeachDone | TeachFailed | TeachHowTo | TeachRequest | TextOutput | TokenUsage | TurnDelta | TurnDone | TurnFailed | TurnRequest | TypeTextAction | WaitAction,
     Field(title="Contract"),
-]
-
-
-type GatewayEvent = Annotated[
-    MessageEvent | AnswerEvent | RequestEvent | DevicesEvent | PowerEvent | MemoryEvent | ForgottenEvent | TaskEvent | ConfirmationEvent | StepOutputEvent | MoveEvent | HaltEvent | LaterEvent | LaterRemovedEvent | HowToEvent | HowToRemovedEvent | ScreenSignalEvent | RemoteEvent,
-    Field(discriminator="type"),
 ]

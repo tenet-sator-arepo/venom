@@ -50,7 +50,7 @@ describe("a move", () => {
 
   it("comes only from the fixed menu", () => {
     const named = ScreenMove.options.map((option) => option.shape.name.value).sort();
-    expect(named).toEqual(["click", "key", "open", "pause", "read", "run", "scroll", "type"]);
+    expect(named).toEqual(["click", "key", "open", "pause", "read", "run", "scroll", "secret", "type"]);
     expect(ScreenMove.safeParse({ name: "run", command: "Get-CimInstance Win32_BIOS" }).success).toBe(true);
     expect(ScreenMove.safeParse({ name: "run", command: " " }).success).toBe(false);
     expect(ScreenMove.safeParse({ name: "run", command: "x".repeat(6001) }).success).toBe(false);
@@ -59,6 +59,10 @@ describe("a move", () => {
     expect(ScreenMove.safeParse({ name: "read", file: "Participants_BIC" }).success).toBe(true);
     expect(ScreenMove.safeParse({ name: "read", file: " " }).success).toBe(false);
     expect(ScreenMove.safeParse({ name: "read", file: "notes.txt", text: "write this" }).success).toBe(false);
+    expect(ScreenMove.parse({ name: "secret", mark: 3, kind: "code", asking: "GitHub wants the 6-digit code from your phone" })).toEqual({ name: "secret", mark: 3, kind: "code", digits: null, asking: "GitHub wants the 6-digit code from your phone" });
+    expect(ScreenMove.safeParse({ name: "secret", mark: null, kind: "password", digits: null, asking: "Teams wants your password" }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "secret", mark: 3, kind: "password", digits: null, asking: "Teams wants your password", text: "hunter2" }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "secret", mark: 3, kind: "card", digits: null, asking: "Pay now" }).success).toBe(false);
     expect([...ScreenKey.options]).toEqual([...screenKeys]);
     expect(ScreenKey.safeParse("alt+f4").success).toBe(false);
   });

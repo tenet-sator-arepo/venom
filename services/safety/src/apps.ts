@@ -14,6 +14,7 @@ function reached(move: ScreenMove, seen: Pick<Observation, "app" | "open">): boo
   switch (move.name) {
     case "click":
     case "type":
+    case "secret":
       return own(seen.app);
     case "key":
       return !freeKeys.has(move.key) && own(seen.app);
