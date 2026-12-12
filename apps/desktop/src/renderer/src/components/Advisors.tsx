@@ -139,6 +139,7 @@ function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: bo
   const [kind, setKind] = useState<AdvisorKind>("site");
   const [where, setWhere] = useState("");
   const [browser, setBrowser] = useState("");
+  const [tried, setTried] = useState(false);
   const ready = name.trim().length > 0 && where.trim().length > 0 && !busy;
   const attach = () => onAttach({ name: name.trim(), kind, where: where.trim(), browser: kind === "site" ? browser.trim() || defaultBrowser : null });
   return createPortal(
@@ -148,6 +149,7 @@ function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: bo
         onSubmit={(event) => {
           event.preventDefault();
           if (ready) {
+            setTried(true);
             attach();
           }
         }}
@@ -175,7 +177,7 @@ function AttachAdvisor({ busy, failure, onAttach, onClose }: { readonly busy: bo
         </div>
         <input className={field.text} placeholder={kind === "site" ? "Its address, for example claude.ai or google.com" : "The app's name, for example Claude or ChatGPT"} value={where} maxLength={200} onChange={(event) => setWhere(event.target.value)} />
         {kind === "site" && <input className={field.text} placeholder="Which browser and profile, for example Chrome, profile Slasher (leave empty for your default)" value={browser} maxLength={60} onChange={(event) => setBrowser(event.target.value)} />}
-        {failure !== null && <Trouble reason={failure} />}
+        {tried && failure !== null && !busy && <Trouble reason={failure} />}
         <div className="flex items-center gap-3">
           <span className={`${field.hint} flex-1`}>VENOM uses your own account in it, so asking costs nothing extra.</span>
           <button type="submit" className={button.primary} disabled={!ready}>
