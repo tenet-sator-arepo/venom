@@ -3,7 +3,7 @@ import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ownWindowWords } from "@venom/safety";
 import { thumbnailOf } from "../src/thumbnail.ts";
-import { youFirstWords } from "../src/words.ts";
+import { askingAdvisorWords, youFirstWords } from "../src/words.ts";
 import { handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
@@ -1132,6 +1132,7 @@ describe("Definition of done 4: guidance while it works reaches every move after
     await near.until(goal("completed"));
     const [advisor] = AdvisorList.parse(await (await call(gateway.base, "GET", "/v1/advisors", { token: here.device_token })).json()).advisors;
     expect(advisor).toMatchObject({ asked: 1, helped: 1 });
+    expect(near.events.filter(venom("report", "I'm asking")).map((event) => event.message.text)).toEqual([askingAdvisorWords("My Claude")]);
   });
 
   it("hands the brain its own approach on every later look until it thinks of a new one", async () => {

@@ -122,6 +122,10 @@ export function goalDoneWords(task: Task, answer: string): string {
   return `Done. ${doneAnswer(task, answer)} (${moves(task.moves)} on ${quoted(jobName(task))}.)`;
 }
 
+export function askingAdvisorWords(name: string): string {
+  return `I'm asking ${name} for help with this, and I'll check what it says before I trust it.`;
+}
+
 export const startSeenWords = "Your words already said where to start, so I started straight away.";
 
 export function startIntent({ app, open, profile }: { readonly app: string; readonly open: string | null; readonly profile: string | null }): string {

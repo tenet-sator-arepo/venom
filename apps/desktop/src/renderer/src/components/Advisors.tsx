@@ -204,7 +204,7 @@ function AttachAdvisor({ editing, busy, failure, onAttach, onClose }: AttachProp
 }
 
 export function AdvisorsPanel({ state }: { readonly state: AdvisorsState }) {
-  const { advisors, busy, failure, add, change, remove, reload } = state;
+  const { advisors, busy, failure, checking, add, change, remove, reload } = state;
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -272,6 +272,12 @@ export function AdvisorsPanel({ state }: { readonly state: AdvisorsState }) {
         ))}
       </ul>
       {failure !== null && !open && <Trouble reason={failure} />}
+      {checking !== null && failure === null && (
+        <p className="glass-thin flex items-center gap-2.5 rounded-[14px] px-4 py-3 text-[14px] text-ink">
+          <Icon name="eye" className="h-4 w-4 shrink-0 text-green-400" />
+          VENOM is opening {checking} to check you are signed in. The result shows in Chat.
+        </p>
+      )}
       {advisors.length === 0 ? (
         <div className="glass flex flex-col items-center gap-3 rounded-[20px] px-6 py-10 text-center">
           <Icon name="compass" className="h-8 w-8 text-green-400" />

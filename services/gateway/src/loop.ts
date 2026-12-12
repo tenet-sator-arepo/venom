@@ -56,6 +56,7 @@ import type { SaidKind } from "./runner.ts";
 import { thumbnailOf } from "./thumbnail.ts";
 import {
   answeredWords,
+  askingAdvisorWords,
   carryOnWords,
   circleWords,
   sameBoxWords,
@@ -999,6 +1000,7 @@ export class GoalLoop {
     }
     turn.asked.add(advisor.name);
     await this.#options.advisorAsked(driving.accountId, advisor.name).catch(() => false);
+    await this.#tell(turn.task, "report", askingAdvisorWords(advisor.name), null);
   }
 
   async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
