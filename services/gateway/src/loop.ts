@@ -6,6 +6,7 @@ import {
   screenLimits,
   sureScreenMove,
   type AdvisorBrief,
+  type Lesson,
   type Approach,
   type CommandBody,
   type CommandOutcome,
@@ -211,6 +212,8 @@ interface Turn {
   approach: Approach | null;
   advisors: readonly AdvisorBrief[];
   asked: Set<string>;
+  lessons: readonly Lesson[];
+  failedWays: string[];
   ready: Ready | null;
 }
 
@@ -593,13 +596,14 @@ export class GoalLoop {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
-    const [recalled, earlier, unfinished, howto, replay, advisors] = await Promise.all([
+    const [recalled, earlier, unfinished, howto, replay, advisors, lessons] = await Promise.all([
       memory.recall(task.account_id, task.request_text, requestId).catch(() => ({ memories: [], usage: nothingUsed })),
       this.#options.goals.earlier(task.account_id, task.id).catch(() => null),
       this.#options.goals.unfinished(task.account_id, task.id).catch(() => []),
       this.#options.followed(task.account_id, task.id).catch(() => null),
       task.moves === 0 && carried === null ? this.#options.replay(task.account_id, task.id).catch(() => []) : Promise.resolve([]),
       this.#options.advisors(task.account_id).catch(() => []),
+      this.#options.goals.lessons(task.account_id, task.id).catch(() => []),
     ]);
     const turn: Turn = {
       task,
@@ -626,6 +630,8 @@ export class GoalLoop {
       approach: null,
       advisors,
       asked: new Set(),
+      lessons,
+      failedWays: [],
       ready: null,
     };
     if (needs !== null && !(await this.#offer(driving, turn, "big_job", needs))) {
@@ -727,6 +733,7 @@ export class GoalLoop {
           checklist: turn.task.checklist,
           approach: turn.approach,
           advisors: [...turn.advisors],
+          lessons: [...turn.lessons],
           observation,
         }),
         AbortSignal.any([driving.abort.signal, this.#options.closing]),
@@ -1004,6 +1011,9 @@ export class GoalLoop {
   }
 
   async #follow(driving: Driving, turn: Turn, chosen: NextMove): Promise<void> {
+    if (chosen.approach !== null && turn.approach !== null && chosen.approach.way !== turn.approach.way) {
+      turn.failedWays.push(turn.approach.way);
+    }
     turn.approach = chosen.approach ?? turn.approach;
     await this.#counted(driving, turn, chosen.advisor);
     const steps = chosen.steps ?? turn.steps;
@@ -1359,6 +1369,7 @@ export class GoalLoop {
 
   async #end(driving: Driving, turn: Turn, status: "completed" | "failed" | "cancelled", words: string | null, brief: string | null, result: string = words ?? ""): Promise<void> {
     const ended = await this.#options.goals.end(driving.accountId, driving.taskId, status, result.length > 0 ? result : status, uuidv7(), brief);
+    await this.#options.goals.learn(driving.accountId, driving.taskId, turn.approach?.way ?? null, status === "completed" ? turn.failedWays : [...turn.failedWays, ...(turn.approach === null ? [] : [turn.approach.way])]).catch(() => false);
     if (ended === null) {
       return;
     }

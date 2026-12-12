@@ -9,6 +9,7 @@ from venom_contracts.models import (
     CommandOutput,
     FileReading,
     FollowHowTo,
+    Lesson,
     GoalDone,
     HowToStep,
     MakeMove,
@@ -462,3 +463,12 @@ def test_lists_the_advisors_she_attached_in_her_order() -> None:
 
     assert "Advisors the user attached, in the order she wants them asked:\n1. My Claude: the Claude app on this computer\n2. Google: google.com in Chrome · Slasher" in texts
     assert all("Advisors the user attached" not in text for text in [entry.text for entry in briefing(asked())])
+
+
+def test_shows_the_thinker_what_worked_and_what_failed_in_recent_jobs() -> None:
+    lessons = [Lesson(goal="count the P2P failures", worked=True, way="Count with a script", failed=["Scroll in Excel"]), Lesson(goal="push Engram", worked=False, way="Push with git", failed=["Push with git"])]
+    thought = [entry.text for entry in briefing(asked(approach=None).model_copy(update={"lessons": lessons}))]
+    acting = [entry.text for entry in briefing(asked().model_copy(update={"lessons": lessons}))]
+
+    assert "What you learned from the user's recent jobs, newest first:\n- \"count the P2P failures\" worked by: Count with a script. Ways that failed: Scroll in Excel.\n- \"push Engram\" did not finish. Ways that failed: Push with git." in thought
+    assert all("What you learned" not in text for text in acting)

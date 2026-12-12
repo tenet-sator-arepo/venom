@@ -191,6 +191,20 @@ export const EarlierGoal = z
   })
   .register(contracts, { id: "EarlierGoal" });
 
+export const lessonLimits = {
+  lessons: 12,
+  failed: 6,
+} as const;
+
+export const Lesson = z
+  .strictObject({
+    goal: MessageText,
+    worked: z.boolean(),
+    way: z.string().min(1).max(goalLimits.way).nullable().default(null),
+    failed: z.array(z.string().min(1).max(goalLimits.way)).max(lessonLimits.failed).default([]),
+  })
+  .register(contracts, { id: "Lesson" });
+
 export const MoveRequest = z
   .strictObject({
     request_id: Id,
@@ -208,6 +222,7 @@ export const MoveRequest = z
     checklist: z.array(ChecklistStep).max(goalLimits.steps).default([]),
     approach: Approach.nullable().default(null),
     advisors: z.array(AdvisorBrief).max(advisorLimits.advisors).default([]),
+    lessons: z.array(Lesson).max(lessonLimits.lessons).default([]),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });
@@ -324,6 +339,7 @@ export type TurnDone = z.infer<typeof TurnDone>;
 export type TurnFailed = z.infer<typeof TurnFailed>;
 export type TurnEvent = z.infer<typeof TurnEvent>;
 export type EarlierGoal = z.infer<typeof EarlierGoal>;
+export type Lesson = z.infer<typeof Lesson>;
 export type MoveRequest = z.infer<typeof MoveRequest>;
 export type MoveChosen = z.infer<typeof MoveChosen>;
 export type MoveFailed = z.infer<typeof MoveFailed>;

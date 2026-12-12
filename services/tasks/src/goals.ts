@@ -1,4 +1,4 @@
-import { ChecklistStep, EarlierGoal, GoalQuestion, PastMove, ScreenMove, screenLimits, TaskMove, unfinishedLimit, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
+import { ChecklistStep, EarlierGoal, GoalQuestion, Lesson, lessonLimits, PastMove, ScreenMove, screenLimits, TaskMove, unfinishedLimit, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { Sql } from "postgres";
 import { refuseTasks } from "./errors.ts";
@@ -53,6 +53,8 @@ export interface Goals {
   history(accountId: string, taskId: string): Promise<PastMove[]>;
   earlier(accountId: string, taskId: string): Promise<EarlierGoal | null>;
   unfinished(accountId: string, taskId: string): Promise<EarlierGoal[]>;
+  lessons(accountId: string, taskId: string): Promise<Lesson[]>;
+  learn(accountId: string, taskId: string, way: string | null, failed: readonly string[]): Promise<boolean>;
   resumable(accountId: string): Promise<Resumable[]>;
   carried(accountId: string, taskId: string): Promise<Carried | null>;
   propose(accountId: string, taskId: string, proposal: Proposal, requestId: string): Promise<MoveChange | null>;
@@ -257,6 +259,32 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
         limit ${unfinishedLimit}
       `;
       return rows.map(endedGoal);
+    },
+
+    async lessons(accountId, taskId) {
+      const rows = await sql<{ request_text: string; status: string; lesson: { way?: unknown; failed?: unknown } }[]>`
+        select request_text, status, lesson from tasks
+        where account_id = ${accountId} and kind = 'goal' and id <> ${taskId} and lesson is not null
+          and status in ('completed', 'failed', 'cancelled', 'stopped')
+        order by updated_at desc, id desc
+        limit ${lessonLimits.lessons}
+      `;
+      return rows.flatMap((row) => {
+        const parsed = Lesson.safeParse({ goal: row.request_text, worked: row.status === "completed", way: row.lesson.way ?? null, failed: row.lesson.failed ?? [] });
+        return parsed.success ? [parsed.data] : [];
+      });
+    },
+
+    async learn(accountId, taskId, way, failed) {
+      if (way === null && failed.length === 0) {
+        return false;
+      }
+      const lesson = { way, failed: [...new Set(failed)].slice(-lessonLimits.failed) };
+      const learned = await sql`
+        update tasks set lesson = ${sql.json(lesson)}
+        where id = ${taskId} and account_id = ${accountId} and kind = 'goal'
+      `;
+      return learned.count > 0;
     },
 
     async resumable(accountId) {

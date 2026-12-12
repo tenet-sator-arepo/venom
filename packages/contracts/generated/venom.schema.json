@@ -259,6 +259,9 @@
       "$ref": "#/$defs/LaterRemovedEvent"
     },
     {
+      "$ref": "#/$defs/Lesson"
+    },
+    {
       "$ref": "#/$defs/LiveChallenge"
     },
     {
@@ -3593,6 +3596,45 @@
       ],
       "additionalProperties": false
     },
+    "Lesson": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "$ref": "#/$defs/MessageText"
+        },
+        "worked": {
+          "type": "boolean"
+        },
+        "way": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failed": {
+          "default": [],
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      },
+      "required": [
+        "goal",
+        "worked"
+      ],
+      "additionalProperties": false
+    },
     "ListeningMode": {
       "type": "string",
       "enum": [
@@ -4409,6 +4451,14 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/AdvisorBrief"
+          }
+        },
+        "lessons": {
+          "default": [],
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Lesson"
           }
         },
         "observation": {

@@ -25,6 +25,8 @@ export interface Backend {
   destroy(): Promise<void>;
 }
 
+const closeWaitMs = 8_000;
+
 export async function createBackend(): Promise<Backend> {
   const database: TestDatabase = await createTestDatabase();
   const mailer = recordingMailer();
@@ -40,8 +42,8 @@ export async function createBackend(): Promise<Backend> {
     }
     const { app, store, sql } = running;
     running = null;
-    await app.close();
-    await Promise.all([store.close(), sql.end()]);
+    await Promise.race([app.close(), new Promise<void>((resolve) => setTimeout(resolve, closeWaitMs).unref())]);
+    await Promise.all([store.close(), sql.end({ timeout: 0 })]);
   }
 
   return {

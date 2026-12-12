@@ -156,6 +156,28 @@ describe("a goal is reached one counted move at a time", () => {
     await goals.end(here.account_id, second.id, "cancelled", "Cleaned up after the test.", uuidv7());
   });
 
+  it("keeps the way that worked and the ways that failed for each finished job, newest first, and for its own account only", async () => {
+    const here = await device();
+    const stranger = await device();
+    const worked = await goals.begin(here, here.id, "count the failures in the P2P file", uuidv7());
+    await goals.end(here.account_id, worked.id, "completed", "MTN has the most.", uuidv7());
+    expect(await goals.learn(here.account_id, worked.id, "Count with an Import-Csv script", ["Scroll the sheet in Excel", "Scroll the sheet in Excel"])).toBe(true);
+    const failed = await goals.begin(here, here.id, "push Engram to GitHub", uuidv7());
+    await goals.end(here.account_id, failed.id, "failed", "It did not finish.", uuidv7());
+    await goals.learn(here.account_id, failed.id, "Push with git from the folder", ["Push with git from the folder"]);
+    const quiet = await goals.begin(here, here.id, "open notepad", uuidv7());
+    await goals.end(here.account_id, quiet.id, "completed", "Notepad is open.", uuidv7());
+    expect(await goals.learn(here.account_id, quiet.id, null, [])).toBe(false);
+    expect(await goals.learn(stranger.account_id, worked.id, "Steal it", [])).toBe(false);
+
+    const now = await goals.begin(here, here.id, "count the failures again", uuidv7());
+    expect(await goals.lessons(here.account_id, now.id)).toEqual([
+      { goal: "push Engram to GitHub", worked: false, way: "Push with git from the folder", failed: ["Push with git from the folder"] },
+      { goal: "count the failures in the P2P file", worked: true, way: "Count with an Import-Csv script", failed: ["Scroll the sheet in Excel"] },
+    ]);
+    expect(await goals.lessons(stranger.account_id, now.id)).toEqual([]);
+  });
+
   it("lists the jobs of the last day that did not finish, newest first, with their titles", async () => {
     const here = await device();
     const ended: [string, "completed" | "failed" | "cancelled", string | null][] = [

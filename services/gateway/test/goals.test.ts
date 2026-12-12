@@ -1135,6 +1135,24 @@ describe("Definition of done 4: guidance while it works reaches every move after
     expect(near.events.filter(venom("report", "I'm asking")).map((event) => event.message.text)).toEqual([askingAdvisorWords("My Claude")]);
   });
 
+  it("learns the way that worked and the ways that failed, and hands them to the brain in the next job", async () => {
+    const { here, near } = await account();
+    const scroll = { way: "Scroll the sheet in Excel", backups: ["Count with a script"], done_when: "I can name the top payee" };
+    const script = { way: "Count with a script", backups: [], done_when: "I can name the top payee" };
+    gateway.brain.mover = movesWith([
+      { seen: "The desktop is showing.", approach: scroll, next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },
+      { seen: "Chrome is open.", approach: script, next: { kind: "move", intent: "Open Chrome", effects: [], move: { name: "open", app: "Chrome", open: null, profile: null, window: null } } },
+      { seen: "Chrome is open.", next: { kind: "done", answer: "MTN has the most failures." } },
+    ]);
+    await say(here, "Which payee has the most failures?");
+    await near.until(goal("completed"));
+
+    gateway.brain.mover = movesWith([{ seen: "Notepad is open.", next: { kind: "done", answer: "Notepad is open and ready." } }]);
+    await say(here, "Count the failures again");
+    await near.until((event) => event.type === "task" && event.task.request_text === "Count the failures again" && event.task.status === "completed");
+    expect(gateway.brain.moves.at(-1)?.lessons).toEqual([{ goal: "Which payee has the most failures?", worked: true, way: "Count with a script", failed: ["Scroll the sheet in Excel"] }]);
+  });
+
   it("hands the brain its own approach on every later look until it thinks of a new one", async () => {
     const thought = { way: "Count the failures with a script", backups: ["Read the file whole"], done_when: "I can name the payee with the most failures" };
     const rethought = { way: "Read the file whole", backups: [], done_when: "I can name the payee with the most failures" };
