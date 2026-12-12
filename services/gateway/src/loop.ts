@@ -220,6 +220,7 @@ interface Turn {
   lessons: readonly Lesson[];
   failedWays: string[];
   rules: readonly string[];
+  allowed: Set<number>;
   ready: Ready | null;
 }
 
@@ -640,6 +641,7 @@ export class GoalLoop {
       lessons,
       failedWays: [],
       rules,
+      allowed: new Set(),
       ready: null,
     };
     const named = task.title === null && howto !== null ? await goals.track(task.account_id, task.id, task.checklist, howto.name).catch(() => null) : null;
@@ -848,8 +850,9 @@ export class GoalLoop {
     const spot = point === null ? null : await this.#spot(driving, turn, point);
     const { confirmation_strictness } = await tasks.settings(driving.accountId);
     const judged = judgeMove(choice, observation, confirmation_strictness, spot);
-    const named = choice.rule === null ? undefined : turn.rules[choice.rule - 1];
-    const ruled = named !== undefined ? ownRuleWords(named) : judged.verdict === "go" && choice.move.name !== "pause" ? await this.#guard(driving, turn, choice, observation) : null;
+    const named = choice.rule !== null && turn.rules[choice.rule - 1] !== undefined && !turn.allowed.has(choice.rule) ? choice.rule : null;
+    const flagged = named ?? (judged.verdict === "go" && choice.move.name !== "pause" ? await this.#guard(driving, turn, choice, observation) : null);
+    const ruled = flagged === null ? null : flagged === "unchecked" ? unguardedWords : ownRuleWords(turn.rules[flagged - 1] ?? "");
     const judgement =
       judged.verdict !== "go" ? judged
       : ruled !== null ? { ...judged, verdict: "ask" as const, because: [ruled] }
@@ -880,6 +883,9 @@ export class GoalLoop {
       await this.#tell(proposed.task, "question", moveQuestionWords(proposed.move, judgement.because, turn.target.name), proposed.move.id);
       if (!(await this.#approved(driving, turn, proposed.move.id))) {
         return false;
+      }
+      if (typeof flagged === "number" && judged.verdict === "go") {
+        turn.allowed.add(flagged);
       }
     }
     const answer = await this.#command(driving, turn, { kind: "move", task_id: driving.taskId, move_id: proposed.move.id, move: choice.move, confirmed: judgement.verdict === "ask" }, moveMs(choice.move) + observeMs);
@@ -1208,8 +1214,8 @@ export class GoalLoop {
     return (await this.#open(driving, turn)) && this.#resume(driving, turn, unlockedWords(name));
   }
 
-  async #guard(driving: Driving, turn: Turn, choice: MakeMove, observation: Observation): Promise<string | null> {
-    if (turn.rules.length === 0) {
+  async #guard(driving: Driving, turn: Turn, choice: MakeMove, observation: Observation): Promise<number | "unchecked" | null> {
+    if (turn.rules.every((_, index) => turn.allowed.has(index + 1))) {
       return null;
     }
     const move = `${choice.intent}\n${JSON.stringify(choice.move)}`.slice(0, guardLimits.move);
@@ -1217,11 +1223,10 @@ export class GoalLoop {
       .guard({ request_id: uuidv7(), goal: driving.goal, rules: [...turn.rules], move, window: observation.window }, AbortSignal.any([driving.abort.signal, this.#options.closing]))
       .catch(() => null);
     if (reply === null || reply.type === "failed") {
-      return unguardedWords;
+      return "unchecked";
     }
     turn.spent = addUsage(reply.usage, turn.spent);
-    const rule = reply.rule === null ? undefined : turn.rules[reply.rule - 1];
-    return rule === undefined ? null : ownRuleWords(rule);
+    return reply.rule !== null && turn.rules[reply.rule - 1] !== undefined && !turn.allowed.has(reply.rule) ? reply.rule : null;
   }
 
   async #thinkAgain(driving: Driving, turn: Turn, words = lostThinkingWords): Promise<boolean> {

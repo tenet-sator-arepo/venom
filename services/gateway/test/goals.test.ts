@@ -942,6 +942,25 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     gateway.brain.guardian = guardAs(null);
   });
 
+  it("asks about her rule once per job: after her yes, the same rule never asks again in that job", async () => {
+    const naming: NextMove = { seen: "The save box is open.", next: { kind: "move", intent: "Type the name Speech Two", effects: [], move: { name: "type", text: "Speech Two", mark: 1, enter: false } } };
+    const saving: NextMove = { seen: "The name is typed.", next: { kind: "move", intent: "Click Save to create the file", effects: [], move: { name: "click", mark: 1, point: null, double: false }, rule: 1 } };
+    const { here, near } = await account();
+    await call(gateway.base, "POST", "/v1/rules", { token: here.device_token, body: { words: "ask me before create file" } });
+    gateway.brain.guardian = guardAs(1);
+    gateway.brain.mover = movesWith([naming, saving, saving, finished]);
+    await say(here, "Save the speech as Speech Two");
+    await near.until((event) => venom("question", "Quick check, buddy.")(event) && event.message.text.includes("type the name Speech Two"));
+    const checks = gateway.brain.guarded.length;
+    await say(here, "yes");
+    await near.until((event) => event.type === "task" && event.task.request_text === "Save the speech as Speech Two" && event.task.status === "completed");
+
+    expect(near.events.filter((event) => venom("question", "Quick check, buddy.")(event))).toHaveLength(1);
+    expect(near.moves.slice(-3).map((command) => command.confirmed)).toEqual([true, false, false]);
+    expect(gateway.brain.guarded).toHaveLength(checks);
+    gateway.brain.guardian = guardAs(null);
+  });
+
   it("a no cancels the goal and nothing is clicked", async () => {
     gateway.brain.mover = movesWith([paying, finished]);
     const { here, near } = await account();
