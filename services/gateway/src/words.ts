@@ -92,6 +92,8 @@ export function howToStartWords(name: string, target: string, stepByStep: boolea
 
 export const stepByStepWords = "You asked me to go step by step.";
 
+export const unguardedWords = "I could not check this move against your own rules just now, so I am asking first.";
+
 export function ownRuleWords(rule: string): string {
   return `Your own rule says: "${rule.replace(/\s+/g, " ").trim()}".`;
 }

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ownWindowWords } from "@venom/safety";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { askingAdvisorWords, youFirstWords } from "../src/words.ts";
-import { handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { guardAs, handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -914,6 +914,32 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     expect((await call(gateway.base, "DELETE", `/v1/rules/${rule.id}`, { token: here.device_token })).status).toBe(204);
     expect((await call(gateway.base, "DELETE", `/v1/rules/${rule.id}`, { token: here.device_token })).status).toBe(404);
     expect(OwnRuleList.parse(await (await call(gateway.base, "GET", "/v1/rules", { token: here.device_token })).json()).rules).toEqual([]);
+  });
+
+  it("lets the guardian catch a move her rule covers that the thinker missed, asks when it cannot check, and never checks without rules", async () => {
+    const saving: NextMove = { seen: "Word shows the speech.", next: { kind: "move", intent: "Click Save to save the speech as a file", effects: [], move: { name: "click", mark: 1, point: null, double: false } } };
+    const { here, near } = await account();
+    gateway.brain.mover = movesWith([saving, finished]);
+    await say(here, "Type a speech in Word");
+    await near.until(goal("completed"));
+    expect(gateway.brain.guarded).toHaveLength(0);
+
+    await call(gateway.base, "POST", "/v1/rules", { token: here.device_token, body: { words: "ask me before create file" } });
+    gateway.brain.guardian = guardAs(1);
+    gateway.brain.mover = movesWith([saving, finished]);
+    await say(here, "Type another speech in Word");
+    const caught = (await near.until((event) => venom("question", "Quick check, buddy.")(event) && event.message.text.includes('Your own rule says: "ask me before create file".'))) as MessageEvent;
+    expect(caught.message.move_id).not.toBeNull();
+    expect(gateway.brain.guarded.at(-1)).toMatchObject({ goal: "Type another speech in Word", rules: ["ask me before create file"], window: "Untitled - Notepad" });
+    expect(gateway.brain.guarded.at(-1)?.move).toContain("Click Save to save the speech as a file");
+    await say(here, "yes");
+    await near.until((event) => event.type === "task" && event.task.request_text === "Type another speech in Word" && event.task.status === "completed");
+
+    gateway.brain.guardian = () => ({ type: "failed", reason: "timeout", detail: "The model took too long to answer." });
+    gateway.brain.mover = movesWith([saving, finished]);
+    await say(here, "Type a third speech in Word");
+    await near.until((event) => venom("question", "Quick check, buddy.")(event) && event.message.text.includes("I could not check this move against your own rules just now, so I am asking first."));
+    gateway.brain.guardian = guardAs(null);
   });
 
   it("a no cancels the goal and nothing is clicked", async () => {

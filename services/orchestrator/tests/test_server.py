@@ -4,7 +4,7 @@ import httpx2
 import pytest
 from pydantic import TypeAdapter
 
-from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
+from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, GuardDone, GuardReply, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
 from venom_orchestrator.embedding import EmbeddingCatalogue, EmbeddingService
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import MoveChooser
@@ -208,3 +208,25 @@ async def test_judges_her_words_during_a_job_over_its_own_route() -> None:
     assert response.status_code == 200
     reply = TypeAdapter(JudgeReply).validate_json(response.text)
     assert isinstance(reply, JudgeDone) and reply.kind == "carry_on"
+
+
+async def test_checks_a_move_against_her_own_rules_over_its_own_route() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"rule": 2}', "quick"), structured('{"rule": null}', "quick"), structured('{"rule": 9}', "quick")]})
+    asked = {
+        "request_id": "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e10",
+        "goal": "Type a speech in Word and save it",
+        "rules": ["Ask me before sending an email", "ask me before create file"],
+        "move": 'Click Save to save the speech\n{"name": "click", "mark": 4, "point": null, "double": false}',
+        "window": "Document1 - Word",
+    }
+    async with client(provider) as brain:
+        covered = await brain.post("/v1/guard", json=asked)
+        free = await brain.post("/v1/guard", json=asked)
+        unknown = await brain.post("/v1/guard", json=asked)
+        empty = await brain.post("/v1/guard", json={**asked, "rules": []})
+
+    replies = [TypeAdapter(GuardReply).validate_json(response.text) for response in (covered, free, unknown)]
+    assert all(isinstance(reply, GuardDone) for reply in replies)
+    assert [reply.rule for reply in replies if isinstance(reply, GuardDone)] == [2, None, None]
+    assert empty.status_code == 400
+    assert "Her rules:\n1. Ask me before sending an email\n2. ask me before create file" in provider.calls[0].turns[-1].text

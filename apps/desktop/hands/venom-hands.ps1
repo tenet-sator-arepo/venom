@@ -7,7 +7,7 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::InputEncoding = $utf8
 [Console]::OutputEncoding = $utf8
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing, System.Windows.Forms
 
 Add-Type -Path (Join-Path $PSScriptRoot 'VenomNative.cs') -ReferencedAssemblies System.Drawing
 
@@ -24,6 +24,7 @@ $PictureLimit = 1900000
 $MarkLimit = 60
 $FewMarks = 12
 $TypeLimit = 2000
+$PasteFrom = 80
 
 $Apps = [ordered]@{
     notepad  = @{ Title = 'Notepad'; Words = @('notepad'); Processes = @('notepad'); Classes = @() }
@@ -542,20 +543,71 @@ function ConvertTo-Lines([string]$Text) {
     return ($Text -replace "`r`n", "`n" -replace "`r", "`n")
 }
 
+function Save-Clipboard {
+    try {
+        $now = [System.Windows.Forms.Clipboard]::GetDataObject()
+        if ($null -eq $now) { return $null }
+        $kept = New-Object System.Windows.Forms.DataObject
+        $any = $false
+        foreach ($format in $now.GetFormats($false)) {
+            try {
+                $value = $now.GetData($format, $false)
+                if ($null -ne $value) { $kept.SetData($format, $false, $value); $any = $true }
+            }
+            catch { }
+        }
+        if ($any) { return $kept }
+    }
+    catch { }
+    return $null
+}
+
+function Restore-Clipboard($Kept) {
+    try {
+        if ($null -eq $Kept) { [System.Windows.Forms.Clipboard]::Clear() }
+        else { [System.Windows.Forms.Clipboard]::SetDataObject($Kept, $true, 5, 100) }
+    }
+    catch { }
+}
+
+function Send-Paste([long]$Handle, [string]$Text) {
+    $kept = Save-Clipboard
+    try {
+        $data = New-Object System.Windows.Forms.DataObject
+        $data.SetText(((ConvertTo-Lines $Text) -replace "`n", "`r`n"))
+        [System.Windows.Forms.Clipboard]::SetDataObject($data, $true, 5, 100)
+        if (-not [Venom.Hands]::Chord($Handle, [int[]]@(0x11, 0x56))) { return $false }
+        Start-Sleep -Milliseconds 500
+        return $true
+    }
+    catch { return $false }
+    finally { Restore-Clipboard $kept }
+}
+
+function Send-Text([long]$Handle, [string]$Text) {
+    if (Test-PasswordFocus) { return @{ Done = 0; Password = $true } }
+    if ($Text.Length -ge $PasteFrom -and (Send-Paste $Handle $Text)) { return @{ Done = $Text.Length; Password = $false } }
+    $done = 0
+    while ($done -lt $Text.Length) {
+        if (Test-PasswordFocus) { return @{ Done = $done; Password = $true } }
+        $chunk = $Text.Substring($done, [Math]::Min(32, $Text.Length - $done))
+        $typed = [Venom.Hands]::Type($Handle, $chunk, 10)
+        $done += $typed
+        if ($typed -lt $chunk.Length) { return @{ Done = $done; Password = $false } }
+    }
+    return @{ Done = $done; Password = $false }
+}
+
 function Invoke-TypeText($Request) {
     $window = Resolve-Window $Request
     $text = [string](Get-Arg $Request 'text')
     $title = $window.Name
     if (-not [Venom.Hands]::Focus($window.Handle)) { return New-Result $false "I could not bring '$title' to the front, so I typed nothing." }
     Start-Sleep -Milliseconds 200
-    $done = 0
-    while ($done -lt $text.Length) {
-        if (Test-PasswordFocus) { return New-Result $false "The place to type in '$title' is a password box, and VENOM never types passwords. Typed $done of $($text.Length) characters." @{ typed = $done } }
-        $chunk = $text.Substring($done, [Math]::Min(32, $text.Length - $done))
-        $typed = [Venom.Hands]::Type($window.Handle, $chunk, 10)
-        $done += $typed
-        if ($typed -lt $chunk.Length) { return New-Result $false "'$title' lost focus, so I stopped after $done of $($text.Length) characters." @{ typed = $done } }
-    }
+    $sent = Send-Text $window.Handle $text
+    $done = $sent.Done
+    if ($sent.Password) { return New-Result $false "The place to type in '$title' is a password box, and VENOM never types passwords. Typed $done of $($text.Length) characters." @{ typed = $done } }
+    if ($done -lt $text.Length) { return New-Result $false "'$title' lost focus, so I stopped after $done of $($text.Length) characters." @{ typed = $done } }
     Start-Sleep -Milliseconds 300
     $after = Read-FocusedText
     if ($null -eq $after) {
@@ -1156,14 +1208,10 @@ function Invoke-MoveType($Window, $Move) {
         if (-not [Venom.Hands]::Chord($Window.Handle, $place)) { return New-Result $false "'$($Window.Name)' was not in front, so I typed nothing." }
         Start-Sleep -Milliseconds 120
     }
-    $done = 0
-    while ($done -lt $text.Length) {
-        if (Test-PasswordFocus) { return New-Result $false "The place to type is a password box, and VENOM never types passwords. Typed $done of $($text.Length) characters." @{ typed = $done } }
-        $chunk = $text.Substring($done, [Math]::Min(32, $text.Length - $done))
-        $typed = [Venom.Hands]::Type($Window.Handle, $chunk, 10)
-        $done += $typed
-        if ($typed -lt $chunk.Length) { return New-Result $false "'$($Window.Name)' lost focus, so I stopped after $done of $($text.Length) characters." @{ typed = $done } }
-    }
+    $sent = Send-Text $Window.Handle $text
+    $done = $sent.Done
+    if ($sent.Password) { return New-Result $false "The place to type is a password box, and VENOM never types passwords. Typed $done of $($text.Length) characters." @{ typed = $done } }
+    if ($done -lt $text.Length) { return New-Result $false "'$($Window.Name)' lost focus, so I stopped after $done of $($text.Length) characters." @{ typed = $done } }
     Start-Sleep -Milliseconds 250
     if ($how -eq 'replace') {
         [void][Venom.Hands]::Chord($Window.Handle, [int[]]@(0x2E))

@@ -8,6 +8,11 @@ from venom_contracts.models import (
     AnswerJudgement,
     ConnectorService,
     ConversationEntry,
+    GuardDone,
+    GuardFailed,
+    GuardReply,
+    GuardRequest,
+    GuardVerdict,
     HowToChoice,
     HowToPick,
     Intent,
@@ -45,6 +50,8 @@ HISTORY_CHARACTERS = 24_000
 ANSWER_TOKENS = 3000
 UNDERSTAND_TOKENS = 512
 JUDGE_TOKENS = 256
+
+GUARD_TOKENS = 128
 PLAN_TOKENS = 4000
 ANSWER_CHARACTERS = 16_000
 CUT_NOTICE = "\n\n*The answer was cut here because it reached the length limit.*"
@@ -96,6 +103,37 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return JudgeFailed(type="failed", reason="internal", detail="Judging the words ended without a result.")
+
+    async def guard(self, asked: GuardRequest) -> GuardReply:
+        context = {"request_id": str(asked.request_id)}
+        rules = "\n".join(f"{number}. {rule}" for number, rule in enumerate(asked.rules, 1))
+        text = f"Her rules:\n{rules}\n\nThe job she asked for: {asked.goal}\nThe window in front: {asked.window or 'none'}\nThe move VENOM is about to make:\n{asked.move}"
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="guard",
+            prompt_version=get_prompt("guard").version,
+            messages=[ConversationEntry(speaker="user", text=text)],
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="GuardVerdict"),
+            max_output_tokens=GUARD_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        verdict = GuardVerdict.model_validate_json(text)
+                        rule = verdict.rule if verdict.rule is not None and verdict.rule <= len(asked.rules) else None
+                        log.info("checked the move against her rules: %s", "no rule covers it" if rule is None else f"rule {rule} covers it", extra=context)
+                        return GuardDone(type="guarded", rule=rule, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not check the move against her rules: %s", reason, extra=context)
+                        return GuardFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return GuardFailed(type="failed", reason="internal", detail="Checking her rules ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

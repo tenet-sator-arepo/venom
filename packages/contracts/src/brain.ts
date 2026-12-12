@@ -71,7 +71,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -316,6 +316,41 @@ export const JudgeFailed = z
 
 export const JudgeReply = z.discriminatedUnion("type", [JudgeDone, JudgeFailed]).register(contracts, { id: "JudgeReply" });
 
+export const guardLimits = { move: 7000 } as const;
+
+export const GuardVerdict = z
+  .strictObject({ rule: z.int().min(1).max(ruleLimits.rules).nullable() })
+  .register(contracts, { id: "GuardVerdict" });
+
+export const GuardRequest = z
+  .strictObject({
+    request_id: Id,
+    goal: MessageText,
+    rules: z.array(RuleWords).min(1).max(ruleLimits.rules),
+    move: z.string().min(1).max(guardLimits.move),
+    window: z.string().max(screenLimits.windowTitle),
+  })
+  .register(contracts, { id: "GuardRequest" });
+
+export const GuardDone = z
+  .strictObject({
+    type: z.literal("guarded"),
+    rule: z.int().min(1).max(ruleLimits.rules).nullable(),
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "GuardDone" });
+
+export const GuardFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "GuardFailed" });
+
+export const GuardReply = z.discriminatedUnion("type", [GuardDone, GuardFailed]).register(contracts, { id: "GuardReply" });
+
 export type ConversationEntry = z.infer<typeof ConversationEntry>;
 export type TaskMode = z.infer<typeof TaskMode>;
 export type TurnRequest = z.infer<typeof TurnRequest>;
@@ -356,3 +391,8 @@ export type JudgeRequest = z.infer<typeof JudgeRequest>;
 export type JudgeDone = z.infer<typeof JudgeDone>;
 export type JudgeFailed = z.infer<typeof JudgeFailed>;
 export type JudgeReply = z.infer<typeof JudgeReply>;
+export type GuardVerdict = z.infer<typeof GuardVerdict>;
+export type GuardRequest = z.infer<typeof GuardRequest>;
+export type GuardDone = z.infer<typeof GuardDone>;
+export type GuardFailed = z.infer<typeof GuardFailed>;
+export type GuardReply = z.infer<typeof GuardReply>;

@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, EmbeddingFailure, EmbeddingRequest, JudgeRequest, MoveRequest, TeachRequest, TurnRequest
+from venom_contracts.models import AvailableEngines, EmbeddingFailure, EmbeddingRequest, GuardRequest, JudgeRequest, MoveRequest, TeachRequest, TurnRequest
 from venom_orchestrator.embedding import EmbeddingService
 from venom_orchestrator.moves import MoveChooser
 from venom_orchestrator.teach import Teacher
@@ -59,6 +59,14 @@ def create_app(
         reply = await orchestrator.judge(asked)
         return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
 
+    async def guard(request: Request) -> Response:
+        try:
+            asked = GuardRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        reply = await orchestrator.guard(asked)
+        return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
+
     async def embed(request: Request) -> Response:
         try:
             asked = EmbeddingRequest.model_validate_json(await request.body())
@@ -95,6 +103,7 @@ def create_app(
             Route("/v1/moves", moves, methods=["POST"]),
             Route("/v1/teach", teach, methods=["POST"]),
             Route("/v1/judge", judge, methods=["POST"]),
+            Route("/v1/guard", guard, methods=["POST"]),
             Route("/v1/engines", engines, methods=["GET"]),
             Route("/v1/embeddings", embed, methods=["POST"]),
             Route("/healthz", health, methods=["GET"]),

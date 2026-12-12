@@ -196,6 +196,18 @@
       "$ref": "#/$defs/GoalQuestion"
     },
     {
+      "$ref": "#/$defs/GuardDone"
+    },
+    {
+      "$ref": "#/$defs/GuardFailed"
+    },
+    {
+      "$ref": "#/$defs/GuardRequest"
+    },
+    {
+      "$ref": "#/$defs/GuardVerdict"
+    },
+    {
       "$ref": "#/$defs/HaltEvent"
     },
     {
@@ -2798,6 +2810,136 @@
       ],
       "additionalProperties": false
     },
+    "GuardDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "guarded"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "rule",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "GuardFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "GuardReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/GuardDone"
+        },
+        {
+          "$ref": "#/$defs/GuardFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "GuardRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "goal": {
+          "$ref": "#/$defs/MessageText"
+        },
+        "rules": {
+          "minItems": 1,
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "\\S"
+          }
+        },
+        "move": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 7000
+        },
+        "window": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "request_id",
+        "goal",
+        "rules",
+        "move",
+        "window"
+      ],
+      "additionalProperties": false
+    },
+    "GuardVerdict": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rule"
+      ],
+      "additionalProperties": false
+    },
     "HaltEvent": {
       "type": "object",
       "properties": {
@@ -5339,7 +5481,8 @@
         "act",
         "reply",
         "teach",
-        "judge"
+        "judge",
+        "guard"
       ]
     },
     "PublicKey": {
@@ -7611,7 +7754,8 @@
             "PlanDraft",
             "NextMove",
             "TaughtHowTo",
-            "AnswerJudgement"
+            "AnswerJudgement",
+            "GuardVerdict"
           ]
         }
       },

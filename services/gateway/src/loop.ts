@@ -2,6 +2,7 @@ import {
   engines,
   MoveRequest,
   nothingChanged,
+  guardLimits,
   pauseLimits,
   screenLimits,
   sureScreenMove,
@@ -91,6 +92,7 @@ import {
   startSeenWords,
   sureSeenWords,
   ownRuleWords,
+  unguardedWords,
   stepByStepWords,
   stillWords,
   stillLockedWords,
@@ -814,7 +816,7 @@ export class GoalLoop {
       turn.replayed += 1;
     }
     const step = turn.replay[turn.replayed];
-    if (step === undefined || step.note !== null || driving.guidance.length > 0 || (turn.rules.length > 0 && step.effects.length > 0)) {
+    if (step === undefined || step.note !== null || driving.guidance.length > 0) {
       turn.replay = [];
       return null;
     }
@@ -846,10 +848,11 @@ export class GoalLoop {
     const spot = point === null ? null : await this.#spot(driving, turn, point);
     const { confirmation_strictness } = await tasks.settings(driving.accountId);
     const judged = judgeMove(choice, observation, confirmation_strictness, spot);
-    const ruled = choice.rule === null ? undefined : turn.rules[choice.rule - 1];
+    const named = choice.rule === null ? undefined : turn.rules[choice.rule - 1];
+    const ruled = named !== undefined ? ownRuleWords(named) : judged.verdict === "go" && choice.move.name !== "pause" ? await this.#guard(driving, turn, choice, observation) : null;
     const judgement =
       judged.verdict !== "go" ? judged
-      : ruled !== undefined ? { ...judged, verdict: "ask" as const, because: [ownRuleWords(ruled)] }
+      : ruled !== null ? { ...judged, verdict: "ask" as const, because: [ruled] }
       : turn.howto?.step_by_step === true && choice.move.name !== "pause" ? { ...judged, verdict: "ask" as const, because: [stepByStepWords] }
       : judged;
     const proposed = await goals.propose(
@@ -1203,6 +1206,22 @@ export class GoalLoop {
       await this.#pause(driving, Math.min(left, this.#limits.recheckMs));
     }
     return (await this.#open(driving, turn)) && this.#resume(driving, turn, unlockedWords(name));
+  }
+
+  async #guard(driving: Driving, turn: Turn, choice: MakeMove, observation: Observation): Promise<string | null> {
+    if (turn.rules.length === 0) {
+      return null;
+    }
+    const move = `${choice.intent}\n${JSON.stringify(choice.move)}`.slice(0, guardLimits.move);
+    const reply = await this.#options.brain
+      .guard({ request_id: uuidv7(), goal: driving.goal, rules: [...turn.rules], move, window: observation.window }, AbortSignal.any([driving.abort.signal, this.#options.closing]))
+      .catch(() => null);
+    if (reply === null || reply.type === "failed") {
+      return unguardedWords;
+    }
+    turn.spent = addUsage(reply.usage, turn.spent);
+    const rule = reply.rule === null ? undefined : turn.rules[reply.rule - 1];
+    return rule === undefined ? null : ownRuleWords(rule);
   }
 
   async #thinkAgain(driving: Driving, turn: Turn, words = lostThinkingWords): Promise<boolean> {
