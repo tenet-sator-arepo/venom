@@ -211,7 +211,7 @@ async def test_judges_her_words_during_a_job_over_its_own_route() -> None:
 
 
 async def test_checks_a_move_against_her_own_rules_over_its_own_route() -> None:
-    provider = ScriptedProvider({"quick": [structured('{"rule": 2}', "quick"), structured('{"rule": null}', "quick"), structured('{"rule": 9}', "quick")]})
+    provider = ScriptedProvider({"quick": [structured('{"rule": 2}', "quick"), structured('{"rule": null}', "quick"), structured('{"rule": 9}', "quick"), structured('{"rule": null}', "quick")]})
     asked = {
         "request_id": "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e10",
         "goal": "Type a speech in Word and save it",
@@ -224,9 +224,13 @@ async def test_checks_a_move_against_her_own_rules_over_its_own_route() -> None:
         free = await brain.post("/v1/guard", json=asked)
         unknown = await brain.post("/v1/guard", json=asked)
         empty = await brain.post("/v1/guard", json={**asked, "rules": []})
+        later = await brain.post("/v1/guard", json={**asked, "done": ["Open Word", "Type the speech"]})
 
     replies = [TypeAdapter(GuardReply).validate_json(response.text) for response in (covered, free, unknown)]
     assert all(isinstance(reply, GuardDone) for reply in replies)
     assert [reply.rule for reply in replies if isinstance(reply, GuardDone)] == [2, None, None]
     assert empty.status_code == 400
     assert "Her rules:\n1. Ask me before sending an email\n2. ask me before create file" in provider.calls[0].turns[-1].text
+    assert "What VENOM has done so far in this job, oldest first:\n- nothing yet" in provider.calls[0].turns[-1].text
+    assert later.status_code == 200
+    assert "What VENOM has done so far in this job, oldest first:\n- Open Word\n- Type the speech\nThe window in front" in provider.calls[-1].turns[-1].text

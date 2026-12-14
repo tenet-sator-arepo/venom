@@ -107,7 +107,8 @@ class Orchestrator:
     async def guard(self, asked: GuardRequest) -> GuardReply:
         context = {"request_id": str(asked.request_id)}
         rules = "\n".join(f"{number}. {rule}" for number, rule in enumerate(asked.rules, 1))
-        text = f"Her rules:\n{rules}\n\nThe job she asked for: {asked.goal}\nThe window in front: {asked.window or 'none'}\nThe move VENOM is about to make:\n{asked.move}"
+        done = "\n".join(f"- {intent}" for intent in asked.done) or "- nothing yet"
+        text = f"Her rules:\n{rules}\n\nThe job she asked for: {asked.goal}\nWhat VENOM has done so far in this job, oldest first:\n{done}\nThe window in front: {asked.window or 'none'}\nThe move VENOM is about to make:\n{asked.move}"
         request = ReasoningRequest(
             request_id=asked.request_id,
             role="guard",

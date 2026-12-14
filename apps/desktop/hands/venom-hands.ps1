@@ -1093,6 +1093,7 @@ $script:LastLook = $null
 $SealedLimit = 256
 $ChangeReach = 140
 $ChangePixels = 3
+$StirMs = 2000
 
 function Get-LookWindow {
     if ($null -eq $script:LastLook) { throw 'VENOM has not looked at the screen yet, so it does not know where to act.' }
@@ -1169,11 +1170,14 @@ function Invoke-MoveClick($Window, $Move) {
     $target = Get-Target $Move
     if ($null -eq $target) { return New-Result $false 'I was not told where to click.' }
     $times = if ((Get-Arg $Move 'double') -eq $true) { 2 } else { 1 }
+    $before = [Venom.Hands]::Print()
     if (-not [Venom.Hands]::ClickTimes($Window.Handle, $target.Point[0], $target.Point[1], $times)) {
         return New-Result $false "Something else is covering $($target.Label) in '$($Window.Name)', so I clicked nothing."
     }
+    $stirred = [Venom.Hands]::Stir($before, $target.Point[0], $target.Point[1], $ChangeReach, $StirMs)
     $how = if ($times -eq 2) { 'Double-clicked' } else { 'Clicked' }
-    return New-Result $true "$how $($target.Label) in '$($Window.Name)'." @{ window = $Window.Handle }
+    $quiet = if ($stirred -lt 0) { " Nothing beyond it changed in the next $($StirMs / 1000) seconds, so the page may still be working on it." } else { '' }
+    return New-Result $true "$how $($target.Label) in '$($Window.Name)'.$quiet" @{ window = $Window.Handle; stirred = $stirred }
 }
 
 function Get-TypeCheck($Before, $After, [string]$Text, [string]$How) {

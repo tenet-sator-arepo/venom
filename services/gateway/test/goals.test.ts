@@ -977,6 +977,21 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
     gateway.brain.guardian = guardAs(null);
   });
 
+  it("tells the guardian what VENOM already did in this job, so a button that only opens the form is told apart from the one that finishes", async () => {
+    const naming: NextMove = { seen: "The form is open.", next: { kind: "move", intent: "Type the bucket name", effects: [], move: { name: "type", text: "venom-test", mark: 1, enter: false } } };
+    const creating: NextMove = { seen: "The name is in.", next: { kind: "move", intent: "Click Create bucket to finish", effects: [], move: { name: "click", mark: 1, point: null, double: false } } };
+    const { here, near } = await account();
+    await call(gateway.base, "POST", "/v1/rules", { token: here.device_token, body: { words: "ask me before creating anything" } });
+    gateway.brain.guardian = guardAs(null);
+    gateway.brain.mover = movesWith([naming, creating, finished]);
+    const before = gateway.brain.guarded.length;
+    await say(here, "Create a bucket called venom-test");
+    await near.until((event) => event.type === "task" && event.task.request_text === "Create a bucket called venom-test" && event.task.status === "completed");
+
+    const checked = gateway.brain.guarded.slice(before);
+    expect(checked.map((asked) => asked.done)).toEqual([[], ["Type the bucket name"]]);
+  });
+
   it("a no cancels the goal and nothing is clicked", async () => {
     gateway.brain.mover = movesWith([paying, finished]);
     const { here, near } = await account();

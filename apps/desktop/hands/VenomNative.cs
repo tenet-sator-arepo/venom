@@ -797,24 +797,56 @@ namespace Venom
             {
                 return int.MaxValue;
             }
-            int left = 0;
-            int top = 0;
-            int right = PrintWidth;
-            int bottom = PrintHeight;
-            if (reach > 0)
+            int[] box = Box(x, y, reach);
+            return Count(before, after, box[0], box[1], box[2], box[3], null);
+        }
+
+        public static int Stir(byte[] before, int x, int y, int reach, int limitMs)
+        {
+            if (before == null || before.Length != PrintWidth * PrintHeight)
             {
-                int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));
-                int screenHeight = Math.Max(1, Native.GetSystemMetrics(1));
-                int centerX = x * PrintWidth / screenWidth;
-                int centerY = y * PrintHeight / screenHeight;
-                int spanX = Math.Max(1, reach * PrintWidth / screenWidth);
-                int spanY = Math.Max(1, reach * PrintHeight / screenHeight);
-                left = Math.Max(0, centerX - spanX);
-                top = Math.Max(0, centerY - spanY);
-                right = Math.Min(PrintWidth, centerX + spanX + 1);
-                bottom = Math.Min(PrintHeight, centerY + spanY + 1);
+                return 0;
             }
-            return Count(before, after, left, top, right, bottom, null);
+            int[] box = Box(x, y, reach);
+            bool[] near = new bool[PrintWidth * PrintHeight];
+            for (int row = box[1]; row < box[3]; row++)
+            {
+                for (int column = box[0]; column < box[2]; column++)
+                {
+                    near[row * PrintWidth + column] = true;
+                }
+            }
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < limitMs)
+            {
+                Thread.Sleep(100);
+                if (Count(before, Print(), 0, 0, PrintWidth, PrintHeight, near) > CalmPixels)
+                {
+                    return (int)clock.ElapsedMilliseconds;
+                }
+            }
+            return -(int)clock.ElapsedMilliseconds;
+        }
+
+        private static int[] Box(int x, int y, int reach)
+        {
+            if (reach <= 0)
+            {
+                return new int[] { 0, 0, PrintWidth, PrintHeight };
+            }
+            int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));
+            int screenHeight = Math.Max(1, Native.GetSystemMetrics(1));
+            int centerX = x * PrintWidth / screenWidth;
+            int centerY = y * PrintHeight / screenHeight;
+            int spanX = Math.Max(1, reach * PrintWidth / screenWidth);
+            int spanY = Math.Max(1, reach * PrintHeight / screenHeight);
+            return new int[]
+            {
+                Math.Max(0, centerX - spanX),
+                Math.Max(0, centerY - spanY),
+                Math.Min(PrintWidth, centerX + spanX + 1),
+                Math.Min(PrintHeight, centerY + spanY + 1),
+            };
         }
 
         private static int Count(byte[] before, byte[] after, int left, int top, int right, int bottom, bool[] skip)

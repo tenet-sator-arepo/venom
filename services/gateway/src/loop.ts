@@ -201,6 +201,7 @@ interface Turn {
   readonly earlier: EarlierGoal | null;
   readonly unfinished: readonly EarlierGoal[];
   readonly prior: readonly PastMove[];
+  history: readonly PastMove[];
   readonly target: Device;
   readonly memories: readonly MemoryContext[];
   readonly howto: FollowHowTo | null;
@@ -376,6 +377,13 @@ export function pauseQuestion(stage: PauseStage): GoalQuestion {
 
 export function same(text: string, choice: string | null): boolean {
   return choice !== null && text.trim().toLowerCase() === choice.toLowerCase();
+}
+
+function guardedDone(history: readonly PastMove[]): string[] {
+  return history
+    .filter((made) => made.outcome === "done")
+    .map((made) => made.intent)
+    .slice(-guardLimits.done);
 }
 
 function clickedAt(made: PastMove): string | null {
@@ -625,6 +633,7 @@ export class GoalLoop {
       earlier,
       unfinished: unfinished.filter((left) => left.goal !== driving.goal && left.goal !== driving.resumed),
       prior: carried?.moves ?? [],
+      history: carried?.moves ?? [],
       target,
       memories: recalled.memories.slice(0, 40),
       howto,
@@ -752,7 +761,7 @@ export class GoalLoop {
           resumed: driving.resumed,
           earlier: turn.earlier,
           unfinished: turn.unfinished,
-          moves: [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves),
+          moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
           guidance: driving.guidance,
           memories: turn.memories,
           howto: turn.howto,
@@ -1236,7 +1245,7 @@ export class GoalLoop {
     }
     const move = `${choice.intent}\n${JSON.stringify(choice.move)}`.slice(0, guardLimits.move);
     const reply = await this.#options.brain
-      .guard({ request_id: uuidv7(), goal: driving.goal, rules: [...turn.rules], move, window: observation.window }, AbortSignal.any([driving.abort.signal, this.#options.closing]))
+      .guard({ request_id: uuidv7(), goal: driving.goal, rules: [...turn.rules], move, window: observation.window, done: guardedDone(turn.history) }, AbortSignal.any([driving.abort.signal, this.#options.closing]))
       .catch(() => null);
     if (reply === null || reply.type === "failed") {
       return "unchecked";

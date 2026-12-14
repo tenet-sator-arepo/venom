@@ -294,6 +294,9 @@ type Rule = Annotated[int, Field(ge=1, le=30)]
 type Rule1 = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
 
 
+type DoneItem = Annotated[str, Field(max_length=200, min_length=1)]
+
+
 type Rule2 = Annotated[int, Field(ge=1, le=30)]
 
 
@@ -1602,6 +1605,7 @@ class GuardRequest(BaseModel):
     rules: Annotated[list[Rule1], Field(max_length=30, min_length=1)]
     move: Annotated[str, Field(max_length=7000, min_length=1)]
     window: Annotated[str, Field(max_length=300)]
+    done: Annotated[list[DoneItem], Field(max_length=12)] = []
 
 
 class HowToStep(BaseModel):

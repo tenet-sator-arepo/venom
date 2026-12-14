@@ -317,7 +317,7 @@ export const JudgeFailed = z
 
 export const JudgeReply = z.discriminatedUnion("type", [JudgeDone, JudgeFailed]).register(contracts, { id: "JudgeReply" });
 
-export const guardLimits = { move: 7000 } as const;
+export const guardLimits = { move: 7000, done: 12 } as const;
 
 export const GuardVerdict = z
   .strictObject({ rule: z.int().min(1).max(ruleLimits.rules).nullable() })
@@ -330,6 +330,7 @@ export const GuardRequest = z
     rules: z.array(RuleWords).min(1).max(ruleLimits.rules),
     move: z.string().min(1).max(guardLimits.move),
     window: z.string().max(screenLimits.windowTitle),
+    done: z.array(z.string().min(1).max(screenLimits.intent)).max(guardLimits.done).default([]),
   })
   .register(contracts, { id: "GuardRequest" });
 
