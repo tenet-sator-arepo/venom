@@ -39,6 +39,10 @@ export const screenLimits = {
   secretAsking: 160,
   secretDigits: 12,
   sealedSeconds: 60,
+  places: 80,
+  placeTitle: 80,
+  placeUrl: 300,
+  placeProfile: 120,
 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
@@ -116,6 +120,17 @@ export const FileReading = z
   })
   .register(contracts, { id: "FileReading" });
 
+export const SavedPlace = z
+  .strictObject({
+    browser: z.string().min(1).max(screenLimits.appName),
+    profile: z.string().max(screenLimits.placeProfile),
+    account: z.string().max(screenLimits.placeProfile).nullable().default(null),
+    kind: z.enum(["shortcut", "bookmark"]),
+    title: z.string().max(screenLimits.placeTitle),
+    url: z.string().min(1).max(screenLimits.placeUrl).regex(/^https?:\/\//),
+  })
+  .register(contracts, { id: "SavedPlace" });
+
 export const CommandOutput = z
   .strictObject({
     command: said(screenLimits.command),
@@ -140,6 +155,7 @@ export const Observation = z
     changed: z.array(z.string().min(1).max(screenLimits.change)).max(screenLimits.changes).nullable().default(null),
     reading: FileReading.nullable().default(null),
     ran: CommandOutput.nullable().default(null),
+    places: z.array(SavedPlace).max(screenLimits.places).nullable().default(null),
   })
   .superRefine((seen, context) => {
     if (seen.marks.some((mark, index) => mark.id !== index + 1)) {
@@ -393,6 +409,7 @@ export type ScreenRun = z.infer<typeof ScreenRun>;
 export type ScreenSecretKind = z.infer<typeof ScreenSecretKind>;
 export type ScreenSecret = z.infer<typeof ScreenSecret>;
 export type CommandOutput = z.infer<typeof CommandOutput>;
+export type SavedPlace = z.infer<typeof SavedPlace>;
 export type FileReading = z.infer<typeof FileReading>;
 export type ScreenMove = z.infer<typeof ScreenMove>;
 export type MoveOutcome = z.infer<typeof MoveOutcome>;

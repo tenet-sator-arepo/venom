@@ -386,6 +386,20 @@ describe("gentle when the connection drops", () => {
     expect(near.events.some(venom("report", "Ooh, I cannot reach my thinking"))).toBe(false);
   }, drillMs);
 
+  it("says the thinking models are busy, not her network or credit, when OpenRouter asks to wait, and carries on", async () => {
+    let calls = 0;
+    const script = movesWith([typing, finished]);
+    gateway.brain.mover = (request) => {
+      calls += 1;
+      return calls <= 1 ? { type: "failed", reason: "rate_limited", detail: "The models are busy with other requests right now.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } : script(request);
+    };
+    const { here, near } = await account();
+    await say(here, "Write a packing list in Notepad");
+    await near.until(venom("report", "My thinking models are busy with other requests for a moment, buddy. Your network and your credit are fine."));
+    await near.until(goal("completed"));
+    expect(near.events.some(venom("report", "Ooh, I cannot reach my thinking"))).toBe(false);
+  }, drillMs);
+
   it("pauses with my brain isn't thinking well when every answer is junk, and switches to a stronger engine when she picks it", async () => {
     let calls = 0;
     const script = movesWith([typing, finished]);
@@ -1256,6 +1270,16 @@ describe("Definition of done 4: guidance while it works reaches every move after
     await say(here, "Count the failures again");
     await near.until((event) => event.type === "task" && event.task.request_text === "Count the failures again" && event.task.status === "completed");
     expect(gateway.brain.moves.at(-1)?.lessons).toEqual([{ goal: "Which payee has the most failures?", worked: true, way: "Count with a script", failed: ["Scroll the sheet in Excel"] }]);
+  });
+
+  it("hands the brain her saved places from the first look on every later look of the job", async () => {
+    const saved = [{ browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "shortcut", title: "ASW", url: "https://console.aws.amazon.com/" }] as const;
+    const glancing: Screen = { look: (count) => Observation.parse({ picture: screenPicture, width: 1280, height: 800, window: "New Tab - Google Chrome", app: "chrome", marks, focused: 1, places: count === 1 ? saved : null }) };
+    gateway.brain.mover = movesWith([typing, typing, finished]);
+    const { here, near } = await account(glancing);
+    await say(here, "Open my AWS console");
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.slice(-3).map((asked) => asked.places)).toEqual([saved, saved, saved]);
   });
 
   it("hands the brain its own approach on every later look until it thinks of a new one", async () => {

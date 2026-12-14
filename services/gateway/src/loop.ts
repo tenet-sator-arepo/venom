@@ -9,6 +9,7 @@ import {
   sureScreenMove,
   type AdvisorBrief,
   type Lesson,
+  type SavedPlace,
   type Approach,
   type CommandBody,
   type CommandOutcome,
@@ -75,6 +76,7 @@ import {
   goalPowerWords,
   guidedWords,
   lostDeviceWords,
+  busyThinkingWords,
   lostThinkingWords,
   slowThinkingWords,
   backDeviceWords,
@@ -223,6 +225,7 @@ interface Turn {
   failedWays: string[];
   rules: readonly string[];
   allowed: Set<number>;
+  places: readonly SavedPlace[];
   ready: Ready | null;
 }
 
@@ -646,6 +649,7 @@ export class GoalLoop {
       failedWays: [],
       rules,
       allowed: new Set(),
+      places: [],
       ready: null,
     };
     const named = task.title === null && howto !== null ? await goals.track(task.account_id, task.id, task.checklist, howto.name).catch(() => null) : null;
@@ -701,6 +705,9 @@ export class GoalLoop {
       return this.#offline(turn) ? this.#reconnect(driving, turn) : this.#failed(driving, turn, `I could not look at the screen: ${looked.detail}`);
     }
     const { observation } = looked;
+    if (observation.places !== null) {
+      turn.places = observation.places;
+    }
     await this.#noteFetched(driving, turn, observation);
     noteStill(driving.made, observation.changed, driving.still);
     driving.made = null;
@@ -754,6 +761,7 @@ export class GoalLoop {
           advisors: [...turn.advisors],
           lessons: [...turn.lessons],
           rules: [...turn.rules],
+          places: [...turn.places],
           observation,
         }),
         AbortSignal.any([driving.abort.signal, this.#options.closing]),
@@ -772,7 +780,7 @@ export class GoalLoop {
     if (reply.type === "failed") {
       log.warn({ task_id: driving.taskId, reason: reply.reason, detail: reply.detail }, "the brain did not choose a move");
       if (thinkingHiccups.has(reply.reason)) {
-        return this.#thinkAgain(driving, turn, reply.reason === "timeout" ? slowThinkingWords : lostThinkingWords);
+        return this.#thinkAgain(driving, turn, reply.reason === "timeout" ? slowThinkingWords : reply.reason === "rate_limited" ? busyThinkingWords : lostThinkingWords);
       }
       if (reply.reason === "refused") {
         await this.#end(driving, turn, "failed", goalPowerWords(turn.task, reply.detail), endBriefs.power, reply.detail);

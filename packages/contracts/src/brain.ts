@@ -10,7 +10,7 @@ import { PlanDraft } from "./plan.ts";
 import { ChatDocument, ChecklistStep, ConnectorService, goalLimits, Speaker } from "./records.ts";
 import { contracts } from "./registry.ts";
 import { ruleLimits, RuleWords } from "./rules.ts";
-import { Approach, NextMove, Observation, PastMove, ScreenOpen, screenLimits } from "./screen.ts";
+import { Approach, NextMove, Observation, PastMove, SavedPlace, ScreenOpen, screenLimits } from "./screen.ts";
 
 export const ConversationEntry = z
   .strictObject({
@@ -225,6 +225,7 @@ export const MoveRequest = z
     advisors: z.array(AdvisorBrief).max(advisorLimits.advisors).default([]),
     lessons: z.array(Lesson).max(lessonLimits.lessons).default([]),
     rules: z.array(RuleWords).max(ruleLimits.rules).default([]),
+    places: z.array(SavedPlace).max(screenLimits.places).default([]),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });

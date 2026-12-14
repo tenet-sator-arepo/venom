@@ -280,7 +280,6 @@ async def test_an_answer_without_any_usage_counts_as_free() -> None:
     ("status", "reason", "words", "other_model"),
     [
         (401, "refused", "OpenRouter key", False),
-        (402, "refused", "run out of credit", False),
         (404, "unavailable", "not available", False),
         (429, "rate_limited", "busy", False),
         (503, "unavailable", "having a problem", False),
@@ -295,6 +294,34 @@ async def test_translates_service_errors(status: int, reason: str, words: str, o
     assert raised.value.reason == reason
     assert words in raised.value.detail
     assert raised.value.other_model is other_model
+
+
+def unpaid(reason: str, credits: Mapping[str, object] | None) -> Handler:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/credits"):
+            return httpx2.Response(200, json={"data": credits}) if credits is not None else httpx2.Response(500, json={"error": {"code": 500, "message": "down"}})
+        return httpx2.Response(402, json={"error": {"code": 402, "message": "no credit in flight", "metadata": {"reason": reason}}})
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("reason", "credits", "outcome", "words"),
+    [
+        ("in_flight_budget_exhausted", {"total_credits": 5.12, "total_usage": 0.4}, "rate_limited", "busy"),
+        ("in_flight_budget_exhausted", {"total_credits": 5.0, "total_usage": 4.88}, "refused", "your OpenRouter balance is $0.12, too little for my next move. Add credit at openrouter.ai/settings/credits"),
+        ("insufficient_credits", {"total_credits": 5.0, "total_usage": 4.88}, "refused", "your OpenRouter balance is $0.12"),
+        ("in_flight_budget_exhausted", None, "rate_limited", "busy"),
+        ("insufficient_credits", None, "refused", "has run out of credit. Add credit at openrouter.ai/settings/credits"),
+    ],
+)
+async def test_checks_the_real_balance_before_saying_credit_ran_out(reason: str, credits: Mapping[str, object] | None, outcome: str, words: str) -> None:
+    seen: list[httpx2.Request] = []
+    with pytest.raises(ReasoningError) as raised:
+        await collect(provider(unpaid(reason, credits), seen), call())
+    assert raised.value.reason == outcome
+    assert words in raised.value.detail
+    assert [request.url.path for request in seen] == ["/api/v1/chat/completions", "/api/v1/credits"]
 
 
 async def test_logs_why_a_model_turned_the_request_down(caplog: pytest.LogCaptureFixture) -> None:

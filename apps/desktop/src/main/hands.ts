@@ -19,6 +19,7 @@ import {
   type ScreenDownloads,
   type ScreenMove,
   type ScreenPoint,
+  type SavedPlace,
   type ScreenSecret,
   unsealedWords,
   type SpotCommand,
@@ -61,6 +62,7 @@ export interface HandsOptions {
   readonly readFile?: (file: string) => Promise<FileRead>;
   readonly runCommand?: CommandRunner;
   readonly askSecret?: (request: Omit<SealRequest, "device">, signal: AbortSignal) => Promise<string | null>;
+  readonly places?: () => Promise<readonly SavedPlace[]>;
 }
 
 const partialEndings = [".crdownload", ".part", ".partial", ".tmp"];
@@ -583,7 +585,7 @@ export class Hands {
     if (worker === undefined || worker === null) {
       return null;
     }
-    const looked = await this.#observe(worker, { kind: "observe", task_id: task }, signal);
+    const looked = await this.#observe(worker, { kind: "observe", task_id: task }, signal, false);
     return looked.kind === "observed" && !signal.aborted ? looked.observation : null;
   }
 
@@ -594,7 +596,7 @@ export class Hands {
     }
     switch (command.kind) {
       case "observe":
-        return this.#observe(worker, command, signal);
+        return this.#observe(worker, command, signal, true);
       case "spot":
         return this.#spot(worker, command, signal);
       case "move":
@@ -602,7 +604,7 @@ export class Hands {
     }
   }
 
-  async #observe(worker: HandWorker, { task_id: task }: ObserveCommand, signal: AbortSignal): Promise<Sent> {
+  async #observe(worker: HandWorker, { task_id: task }: ObserveCommand, signal: AbortSignal, fresh: boolean): Promise<Sent> {
     const window = this.#windows.get(task) ?? null;
     const own = this.#options.ownWindows?.() ?? [];
     const behind = window === null ? await this.#ownWindowsInFront(worker, signal) : own;
@@ -633,7 +635,9 @@ export class Hands {
     if (seen.data.calm) {
       this.#movedFrom.delete(task);
     }
-    const observation: Observation = before === undefined ? looked : { ...looked, changed: changesSince(before, looked) };
+    const changed: Observation = before === undefined ? looked : { ...looked, changed: changesSince(before, looked) };
+    const places = fresh ? await this.#places() : null;
+    const observation: Observation = places === null ? changed : { ...changed, places };
     this.#lastLook.delete(task);
     this.#lastLook.set(task, looked);
     this.#forgetOldest(this.#lastLook);
@@ -780,6 +784,18 @@ export class Hands {
       return finished(result.ok ? "done" : "failed", result.ok ? sealedFillWords : clip(result.detail, detailLimit) || "The hands gave no answer.");
     }
     return finished(result.ok ? "done" : "failed", clip(result.detail, detailLimit) || "The hands gave no answer.");
+  }
+
+  async #places(): Promise<SavedPlace[] | null> {
+    const reading = this.#options.places;
+    if (reading === undefined) {
+      return null;
+    }
+    try {
+      return [...(await reading())];
+    } catch {
+      return [];
+    }
   }
 
   async #unseal(task: string, move: ScreenSecret, signal: AbortSignal): Promise<{ readonly kind: "sealed"; readonly secret: string } | Extract<Sent, { kind: "finished" }>> {

@@ -32,6 +32,8 @@ DEFINITIONS = "#/$defs/"
 DROPPED = frozenset({"discriminator", "$defs"})
 CACHED_FAMILIES = ("anthropic/",)
 EPHEMERAL = {"type": "ephemeral"}
+ENOUGH_CREDIT = 1.0
+CREDITS_PAGE = "openrouter.ai/settings/credits"
 
 uncosted: set[str] = set()
 
@@ -68,7 +70,26 @@ class OpenRouterProvider:
         except openai.APIError as error:
             if isinstance(error, openai.APIStatusError) and error.status_code < 500:
                 log.warning("%s turned the request down (%d): %s", call.model, error.status_code, error.message)
+            if isinstance(error, openai.APIStatusError) and error.status_code == 402:
+                raise await self._unpaid(error) from error
             raise translate(error) from error
+
+    async def _unpaid(self, error: openai.APIStatusError) -> ReasoningError:
+        balance = await self._balance()
+        if in_flight(error) and (balance is None or balance >= ENOUGH_CREDIT):
+            return ReasoningError("rate_limited", "The models are busy with other requests right now.")
+        return ReasoningError("refused", out_of_credit(balance))
+
+    async def _balance(self) -> float | None:
+        try:
+            answer = await self._client.get("/credits", cast_to=object)
+        except openai.APIError:
+            return None
+        data = entry(answer, "data")
+        total, used = entry(data, "total_credits"), entry(data, "total_usage")
+        if not isinstance(total, int | float) or not isinstance(used, int | float):
+            return None
+        return max(0.0, float(total) - float(used))
 
     async def _text(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
         stream = await self._client.chat.completions.create(
@@ -251,6 +272,21 @@ def priced(cost: object, model: str) -> int:
         uncosted.add(model)
         log.warning("%s does not say what its answers cost, so they count as free", model)
     return 0
+
+
+def entry(value: object, key: str) -> object:
+    return cast(dict[str, object], value).get(key) if isinstance(value, dict) else None
+
+
+def in_flight(error: openai.APIStatusError) -> bool:
+    told = entry(error.body, "error") or error.body
+    return entry(entry(told, "metadata"), "reason") == "in_flight_budget_exhausted"
+
+
+def out_of_credit(balance: float | None) -> str:
+    if balance is None:
+        return f"Ooh, I am out of thinking power for now, buddy: VENOM's model account has run out of credit. Add credit at {CREDITS_PAGE}, then say carry on."
+    return f"Ooh, I am out of thinking power for now, buddy: your OpenRouter balance is ${balance:.2f}, too little for my next move. Add credit at {CREDITS_PAGE}, then say carry on."
 
 
 def translate(error: openai.APIError) -> ReasoningError:

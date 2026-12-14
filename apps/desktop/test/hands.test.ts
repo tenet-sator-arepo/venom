@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand" | "askSecret"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand" | "askSecret" | "places"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -226,6 +226,7 @@ const look: Observation = {
   changed: null,
   reading: null,
   ran: null,
+  places: null,
   marks: [
     { id: 1, kind: "box", name: "Text editor", editable: true, password: false, box: { x: 10, y: 80, width: 1200, height: 600 } },
     { id: 2, kind: "button", name: "Buy now", editable: false, password: false, box: { x: 1100, y: 20, width: 90, height: 30 } },
@@ -778,5 +779,28 @@ describe("the sealed secret", () => {
     const [, refused] = await answered(2);
     expect(refused).toMatchObject({ outcome: "refused", detail: expect.stringContaining("only into a box") });
     expect(asked).toEqual([]);
+  });
+});
+
+describe("her saved places on the look", () => {
+  it("hands her saved places to every fresh look, never to the look sent back with a move, and never breaks a look", async () => {
+    const saved = [{ browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "shortcut", title: "ASW", url: "https://console.aws.amazon.com/" }] as const;
+    const { hands, answered } = bench(async (request) => (request.op === "observe" ? looked(4242) : ok("Typed 4 characters.", { window: 4242 })), [], undefined, { lookAfterMoves: true, places: async () => saved });
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    const [fresh] = await answered(1);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "type", text: "Milk", mark: 1, enter: false }, confirmed: false }).frame);
+    const [, moved] = await answered(2);
+    expect(fresh !== undefined && "observation" in fresh ? fresh.observation?.places : undefined).toEqual(saved);
+    expect(moved !== undefined && "observation" in moved ? moved.observation?.places : undefined).toBeNull();
+
+    const failing = bench(async () => looked(4242), [], undefined, {
+      places: async () => {
+        throw new Error("locked file");
+      },
+    });
+    failing.hands.receive(signed({ kind: "observe", task_id: randomUUID() }).frame);
+    const [still] = await failing.answered(1);
+    expect(still !== undefined && "observation" in still ? still.observation?.places : undefined).toEqual([]);
   });
 });

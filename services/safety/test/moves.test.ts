@@ -32,6 +32,7 @@ const seen: Observation = {
   changed: null,
   reading: null,
   ran: null,
+  places: null,
 };
 
 function move(chosen: ScreenMove, effects: readonly Effect[] = []): MakeMove {

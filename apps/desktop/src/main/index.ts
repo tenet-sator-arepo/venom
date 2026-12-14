@@ -22,6 +22,7 @@ import { HandHelper } from "./hand-helper.ts";
 import { downloadNames, downloadsBusy, Hands } from "./hands.ts";
 import { computerLink } from "./live-link.ts";
 import { Onboarding } from "./onboarding.ts";
+import { browserHomes, savedPlaces } from "./places.ts";
 import { Sealer } from "./sealer.ts";
 import { expiredNotice, removedNotice, SessionManager } from "./session-manager.ts";
 import { CredentialVault } from "./vault.ts";
@@ -294,6 +295,7 @@ function wire(): void {
       bringForward();
       return sealer.ask({ ...request, device: hostname() }, signal);
     },
+    places: () => savedPlaces(browserHomes(process.env["LOCALAPPDATA"])),
   });
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
   const awake = new Awake(powerSaveBlocker);

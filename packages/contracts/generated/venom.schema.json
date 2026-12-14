@@ -469,6 +469,9 @@
       "$ref": "#/$defs/SafetySettings"
     },
     {
+      "$ref": "#/$defs/SavedPlace"
+    },
+    {
       "$ref": "#/$defs/SaveHowTo"
     },
     {
@@ -4640,6 +4643,14 @@
             "pattern": "\\S"
           }
         },
+        "places": {
+          "default": [],
+          "maxItems": 80,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SavedPlace"
+          }
+        },
         "observation": {
           "$ref": "#/$defs/Observation"
         }
@@ -4904,6 +4915,21 @@
           "anyOf": [
             {
               "$ref": "#/$defs/CommandOutput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "places": {
+          "default": null,
+          "anyOf": [
+            {
+              "maxItems": 80,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SavedPlace"
+              }
             },
             {
               "type": "null"
@@ -6268,6 +6294,57 @@
       "required": [
         "confirmation_strictness",
         "skip_asking"
+      ],
+      "additionalProperties": false
+    },
+    "SavedPlace": {
+      "type": "object",
+      "properties": {
+        "browser": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "profile": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "account": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "shortcut",
+            "bookmark"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^https?:\\/\\/"
+        }
+      },
+      "required": [
+        "browser",
+        "profile",
+        "kind",
+        "title",
+        "url"
       ],
       "additionalProperties": false
     },

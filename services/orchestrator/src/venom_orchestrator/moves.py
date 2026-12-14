@@ -28,6 +28,7 @@ from venom_contracts.models import (
     ReasoningDone,
     ReasoningFailed,
     ReasoningRequest,
+    SavedPlace,
     ScreenClick,
     ScreenDownloads,
     ScreenKeyPress,
@@ -149,6 +150,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(learned(asked.lessons)))
     if asked.rules:
         entries.append(said(ruled(asked.rules)))
+    if asked.places:
+        entries.append(said(placed(asked.places)))
     if asked.guidance:
         lines = (f"- {line}" for line in asked.guidance)
         entries.append(said("\n".join(["What the user said while you worked, oldest first. It stays true for the whole job; where it differs from the goal, the newest words win:", *lines])))
@@ -191,6 +194,17 @@ def learned(lessons: list[Lesson]) -> str:
 def ruled(rules: list[str]) -> str:
     lines = [f"{number}. {rule}" for number, rule in enumerate(rules, 1)]
     return "The user's own rules, in her words. Check the move you choose against each one:\n" + "\n".join(lines)
+
+
+def placed(places: list[SavedPlace]) -> str:
+    groups: dict[tuple[str, str, str | None], list[str]] = {}
+    for place in places:
+        groups.setdefault((place.browser, place.profile, place.account), []).append(f"- {place.kind}: {place.title} {place.url}" if place.title else f"- {place.kind}: {place.url}")
+    lines: list[str] = []
+    for (browser, profile, account), links in groups.items():
+        lines.append(f"{browser}, profile '{profile}'" + (f" ({account})" if account else "") + ":")
+        lines.extend(links)
+    return "The user's saved places, read from her browsers on this computer (shortcuts on the New Tab page first, then bookmarks):\n" + "\n".join(lines)
 
 
 def advised(advisors: list[AdvisorBrief]) -> str:

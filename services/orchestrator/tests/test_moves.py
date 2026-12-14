@@ -20,6 +20,7 @@ from venom_contracts.models import (
     Observation,
     OpenWindow,
     PastMove,
+    SavedPlace,
     ScreenScroll,
     ScreenBox,
     ScreenClick,
@@ -484,3 +485,23 @@ def test_hands_her_own_rules_to_every_look_numbered_in_her_order() -> None:
 
     assert "The user's own rules, in her words. Check the move you choose against each one:\n1. Ask me before sending anything to my boss\n2. Never delete files in Documents without asking me" in told
     assert all("own rules" not in text for text in plain)
+
+
+def test_shows_the_model_her_saved_places_by_browser_profile_with_shortcuts_first() -> None:
+    places = [
+        SavedPlace(browser="Chrome", profile="Your Chrome", account="cedrickngabo03@gmail.com", kind="shortcut", title="ASW", url="https://console.aws.amazon.com/"),
+        SavedPlace(browser="Chrome", profile="Your Chrome", account="cedrickngabo03@gmail.com", kind="bookmark", title="", url="https://www.linkedin.com/feed/"),
+        SavedPlace(browser="Chrome", profile="Slasher", account=None, kind="shortcut", title="GitHub", url="https://github.com/"),
+    ]
+    told = [entry.text for entry in briefing(asked().model_copy(update={"places": places}))]
+    plain = [entry.text for entry in briefing(asked())]
+
+    assert (
+        "The user's saved places, read from her browsers on this computer (shortcuts on the New Tab page first, then bookmarks):\n"
+        "Chrome, profile 'Your Chrome' (cedrickngabo03@gmail.com):\n"
+        "- shortcut: ASW https://console.aws.amazon.com/\n"
+        "- bookmark: https://www.linkedin.com/feed/\n"
+        "Chrome, profile 'Slasher':\n"
+        "- shortcut: GitHub https://github.com/"
+    ) in told
+    assert all("saved places" not in text for text in plain)
