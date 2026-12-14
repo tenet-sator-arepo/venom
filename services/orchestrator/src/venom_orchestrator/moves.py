@@ -53,6 +53,7 @@ log = logging.getLogger("venom.moves")
 MOVE_TOKENS = 4000
 MOVES_PER_ENTRY = 20
 THINKER: EngineId = "titan"
+STARTING_MOVES = 1
 READ_PART = 15_000
 TRAIL_TEXT = 40
 CLICKED_NAME = re.compile(r"mark \d+ '([^']*)'")
@@ -128,7 +129,7 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
     if asked.earlier is not None:
         entries.insert(0, said(f"What the user asked just before this:\n{asked.earlier.goal}\nHow it ended: {flat(asked.earlier.result)}"))
     if unfinished := [goal for goal in asked.unfinished if asked.earlier is None or goal.goal != asked.earlier.goal]:
-        entries.insert(0, said("\n".join(["The user's recent jobs that did not finish, newest first:", *(left(goal) for goal in unfinished)])))
+        entries.insert(0, said("\n".join(["The user's recent jobs that did not finish, newest first. Background only: do not work on them unless the goal asks to continue one:", *(left(goal) for goal in unfinished)])))
     if asked.moves:
         for start, group in enumerate(batched(asked.moves, MOVES_PER_ENTRY)):
             heading = "Moves you made so far, oldest first:" if start == 0 else "More moves, continued:"
@@ -177,7 +178,9 @@ def left(goal: EarlierGoal) -> str:
 
 
 def thinking(asked: MoveRequest) -> bool:
-    return asked.approach is None or (bool(asked.moves) and asked.moves[-1].outcome in ("failed", "refused"))
+    if asked.moves and asked.moves[-1].outcome in ("failed", "refused"):
+        return True
+    return asked.approach is None and len(asked.moves) <= STARTING_MOVES
 
 
 def learned(lessons: list[Lesson]) -> str:

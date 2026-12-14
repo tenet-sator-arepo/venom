@@ -308,7 +308,7 @@ def test_tells_the_model_which_recent_jobs_did_not_finish() -> None:
     texts = [entry.text for entry in briefing(asked(earlier=earlier, unfinished=unfinished))]
 
     assert texts[0] == (
-        "The user's recent jobs that did not finish, newest first:\n"
+        "The user's recent jobs that did not finish, newest first. Background only: do not work on them unless the goal asks to continue one:\n"
         '- "Trending AI model": find the trending AI models on OpenRouter (how it ended: It did not work.)\n'
         "- check my credits (how it ended: It was cancelled.)"
     )
@@ -447,11 +447,13 @@ async def test_thinks_with_the_strong_model_before_the_first_move_and_after_a_fa
         assert isinstance(reply, MoveChosen)
         assert reply.model == SONNET
 
-    provider = ScriptedProvider({HAIKU: [structured(answer, HAIKU)]})
-    reply = await chooser(provider).choose(asked())
-    assert isinstance(reply, MoveChosen)
-    assert reply.model == HAIKU
-    assert [call.model for call in provider.calls] == [HAIKU]
+    done = PastMove(intent="Click Next", move=ScreenClick(name="click", mark=2, point=None, double=False), outcome="done", detail="Clicked Next.")
+    for request in (asked(), asked(approach=None, moves=[done, done])):
+        provider = ScriptedProvider({HAIKU: [structured(answer, HAIKU)]})
+        reply = await chooser(provider).choose(request)
+        assert isinstance(reply, MoveChosen)
+        assert reply.model == HAIKU
+        assert [call.model for call in provider.calls] == [HAIKU]
 
 
 def test_shows_the_model_its_approach_backups_and_what_done_means() -> None:

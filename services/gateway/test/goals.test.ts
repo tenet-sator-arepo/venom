@@ -919,6 +919,8 @@ describe("Definition of done 5 and 6: sensitive moves ask, password boxes are re
 
     const question = (await near.until(venom("question", "Quick check, buddy."))) as MessageEvent;
     expect(question.message.text).toContain('Your own rule says: "Ask me before sending anything to my boss".');
+    const asked = near.events.find((event): event is MoveEvent => event.type === "move" && event.move.status === "asking");
+    expect(asked?.move.detail).toBe('Your own rule says: "Ask me before sending anything to my boss".');
     expect(near.moves).toHaveLength(0);
     expect(gateway.brain.moves.at(-1)?.rules).toEqual(["Ask me before sending anything to my boss"]);
     await say(here, "yes");

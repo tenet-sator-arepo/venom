@@ -6,10 +6,12 @@ import { briefWords, jobTitle } from "../chat-folds.ts";
 import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
+import { useSealed } from "../use-sealed.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Pipe } from "./Pipe.tsx";
+import { SealedBody, useSealing } from "./SealedCard.tsx";
 import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
 
 type Tone = "green" | "amber";
@@ -497,6 +499,8 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const [saying, setSaying] = useState(false);
   const [settings, setSettings] = useState<SafetySettings | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const secret = useSealed(bridge);
+  const sealing = useSealing(secret.ask, secret.seal);
   const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
   const task: Task | null = view.kind === "hidden" || view.kind === "ready" ? null : view.task;
   const question = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" ? view.question.question : null;
@@ -531,18 +535,20 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     };
   }, [bridge, connection]);
 
-  const asking = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" || view.kind === "confirm";
+  const sealingShown = sealing.shown !== null;
+  const asking = sealingShown || view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" || view.kind === "confirm";
+  const empty = view.kind === "hidden" && !sealingShown;
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null) {
       return;
     }
-    const fit = () => void bridge.companionFit(view.kind === "hidden" ? 0 : Math.ceil(element.offsetWidth), view.kind === "hidden" ? 0 : Math.ceil(element.offsetHeight), asking);
+    const fit = () => void bridge.companionFit(empty ? 0 : Math.ceil(element.offsetWidth), empty ? 0 : Math.ceil(element.offsetHeight), asking);
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [bridge, view.kind, asking, question]);
+  }, [bridge, view.kind, asking, question, empty, sealing.sealed]);
 
   const say = async (text: string) => {
     setSaying(true);
@@ -567,14 +573,22 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
 
   return (
     <div ref={root} className="inline-flex p-3 select-none">
-      {view.kind === "ready" && (
+      {sealing.shown !== null && (
+        <div role="alertdialog" aria-label={sealing.sealed ? "Sealed" : sealing.shown.asking} onKeyDown={sealing.key}>
+          <Shell tone="green">
+            <Head eyebrow={sealing.sealed ? "VENOM · Sealed" : "VENOM · Just for you"} title={sealing.sealed ? "Filled in. I carry on." : sealing.shown.asking} tone="green" onStop={stop} onOpen={open} onHide={hide} />
+            <SealedBody sealing={sealing} compact />
+          </Shell>
+        </div>
+      )}
+      {sealing.shown === null && view.kind === "ready" && (
         <Shell tone="green">
           <Head eyebrow="VENOM · Ready" title="What's next, buddy?" tone="green" onStop={null} onOpen={open} onHide={hide} />
           {view.talk !== null ? <Conversation talk={view.talk} onOpen={open} /> : view.last !== null && <Finished task={view.last} onOpen={open} />}
           <TellBar key="ready" placeholder="Ask anything, or tell me what to do" busy={saying} big onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {view.kind === "working" && (
+      {sealing.shown === null && view.kind === "working" && (
         <Shell tone="green">
           <Head eyebrow={view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} />
@@ -582,7 +596,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key="working" placeholder="Add something while I work..." busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {view.kind === "waiting" && (
+      {sealing.shown === null && view.kind === "waiting" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM · Waiting" title="Waiting for you, buddy" tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone="amber" />
@@ -590,7 +604,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key="waiting" placeholder="Say carry on, or anything else" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {view.kind === "ask" && (
+      {sealing.shown === null && view.kind === "ask" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM needs you" title={view.question.question} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone="amber" />
@@ -605,7 +619,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key="ask" placeholder="Or say it any way you like" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {view.kind === "pause" && (
+      {sealing.shown === null && view.kind === "pause" && (
         <Shell tone={pauseLook[view.stage].tone}>
           <Head eyebrow={pauseLook[view.stage].eyebrow} title={view.question.question} tone={pauseLook[view.stage].tone} onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone={pauseLook[view.stage].tone} />
@@ -621,7 +635,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key={`pause-${view.stage}`} placeholder="Or tell me anything" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {view.kind === "stuck" && (
+      {sealing.shown === null && view.kind === "stuck" && (
         <Shell tone="amber">
           <Head eyebrow={stuckLook(view.stuck).eyebrow} title={stuckLook(view.stuck).title} tone="amber" onStop={view.stuck.reason === "big_job" ? null : stop} onOpen={open} onHide={hide} />
           {view.stuck.reason === "big_job" ? <Asked words={view.task.request_text} /> : <Pipe steps={view.task.checklist} tone="amber" />}
@@ -637,9 +651,15 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           />
         </Shell>
       )}
-      {view.kind === "confirm" && (
+      {sealing.shown === null && view.kind === "confirm" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM needs you" title={view.title} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
+          {view.move.detail !== null && (
+            <div className="glass relative flex items-start gap-2.5 rounded-2xl px-3.5 py-3">
+              <Icon name="shield" className="mt-0.5 h-4 w-4 shrink-0 text-green-300 light:text-[#0b7a31]" />
+              <span className="line-clamp-3 text-[14.5px] leading-snug text-ink">{view.move.detail}</span>
+            </div>
+          )}
           <Pipe steps={view.task.checklist} tone="amber" />
           <div className="relative flex items-center gap-2.5">
             <button
@@ -658,7 +678,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
               className="glossy flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[16.5px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
             >
               <Icon name="check" className="h-5 w-5" />
-              Go
+              Yes, do it
             </button>
           </div>
           {view.website && settings !== null && (

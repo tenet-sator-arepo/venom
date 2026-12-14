@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { channels, type AuthView, type Pointing, type SaveResult } from "../shared/bridge.ts";
 import { Api } from "./api.ts";
 import { Attention } from "./attention.ts";
+import { Beckon } from "./beckon.ts";
 import { Awake, awakeLevel } from "./awake.ts";
 import { CompanionController } from "./companion.ts";
 import { VenomTray } from "./tray.ts";
@@ -53,18 +54,6 @@ function broadcast(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send(channel, payload);
   }
-}
-
-function bringForward(): void {
-  const window = mainWindow;
-  if (window === null || window.isDestroyed()) {
-    return;
-  }
-  if (window.isMinimized()) {
-    window.restore();
-  }
-  window.show();
-  window.focus();
 }
 
 function nativeHandle(window: BrowserWindow): number {
@@ -291,10 +280,7 @@ function wire(): void {
     downloading: () => downloadsBusy(app.getPath("downloads")),
     readFile: (file) => readNamed(file, [...new Set([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop"), ...homePlaces()])]),
     downloads: () => downloadNames(app.getPath("downloads")),
-    askSecret: (request, signal) => {
-      bringForward();
-      return sealer.ask({ ...request, device: hostname() }, signal);
-    },
+    askSecret: (request, signal) => sealer.ask({ ...request, device: hostname() }, signal),
     places: () => savedPlaces(browserHomes(process.env["LOCALAPPDATA"])),
   });
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
@@ -308,6 +294,7 @@ function wire(): void {
     workArea: () => displays.getPrimaryDisplay().workArea,
     mark: (mark, words) => tray?.mark(mark, words),
   });
+  const beckon = new Beckon({ window: () => mainWindow, deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null) });
   tray = new VenomTray(appIcon, () => companion.reveal());
   mainChanged = () => companion.mainChanged();
   const onboarding = new Onboarding({ api, device, complete: (session) => sessions.signIn(session) });
@@ -351,10 +338,14 @@ function wire(): void {
   gateway.onEvent((event) => {
     broadcast(channels.event, event);
     companion.follow(event);
+    beckon.follow(event);
   });
   gateway.onCommand((frame) => hands.receive(frame));
   halt.onChange((view) => broadcast(channels.haltChanged, view));
-  sealer.onChange((ask) => broadcast(channels.sealedChanged, ask));
+  sealer.onChange((ask) => {
+    broadcast(channels.sealedChanged, ask);
+    beckon.sealed(ask !== null);
+  });
   gateway.onState((state) => {
     broadcast(channels.connectionChanged, state);
     const view = sessions.view;

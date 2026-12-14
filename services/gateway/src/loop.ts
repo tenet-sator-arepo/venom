@@ -879,7 +879,7 @@ export class GoalLoop {
         move: choice.move,
         effects: judgement.effects,
         verdict: judgement.verdict,
-        detail: judgement.verdict === "refuse" ? (judgement.because[0] ?? null) : null,
+        detail: judgement.verdict === "refuse" || judgement.verdict === "ask" ? (judgement.because[0] ?? null) : null,
         target: targetOf(choice.move, observation),
       },
       uuidv7(),
