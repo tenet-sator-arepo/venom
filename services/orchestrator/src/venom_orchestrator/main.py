@@ -43,7 +43,8 @@ def main() -> None:
     configure_logging(settings.log_level)
     client = create_client(settings.api_key, settings.openrouter_url)
     catalogue = EngineCatalogue(settings.understand_models, test_drive=settings.test_drive)
-    reasoner = Reasoner(OpenRouterProvider(client))
+    provider = OpenRouterProvider(client)
+    reasoner = Reasoner(provider)
     orchestrator = Orchestrator(reasoner, catalogue)
     chooser = MoveChooser(reasoner, catalogue)
     teacher = Teacher(reasoner, catalogue)
@@ -67,7 +68,7 @@ def main() -> None:
             "TEST DRIVE is on: every engine answers with OpenRouter free models. Turn it off when OpenRouter has credit.",
         )
     uvicorn.run(
-        create_app(orchestrator, embeddings, chooser, teacher, background),
+        create_app(orchestrator, embeddings, chooser, teacher, background, provider.diagnose),
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level,

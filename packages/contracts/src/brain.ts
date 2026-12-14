@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AdvisorBrief, advisorLimits } from "./advisors.ts";
-import { MessageText } from "./gateway.ts";
+import { BlockerKind, MessageText } from "./gateway.ts";
 import { FollowHowTo, HowToChoice, howToLimits, HowToPick, TaughtHowTo, TaughtLine } from "./howtos.ts";
 import { MemoryContext } from "./memory.ts";
 import { EngineId, EngineLevel, ModelName, scoreLimits } from "./power.ts";
@@ -353,6 +353,13 @@ export const GuardFailed = z
 
 export const GuardReply = z.discriminatedUnion("type", [GuardDone, GuardFailed]).register(contracts, { id: "GuardReply" });
 
+export const DoctorReply = z
+  .strictObject({
+    blocker: BlockerKind.exclude(["brain"]).nullable(),
+    balance: z.number().nonnegative().nullable().default(null),
+  })
+  .register(contracts, { id: "DoctorReply" });
+
 export type ConversationEntry = z.infer<typeof ConversationEntry>;
 export type TaskMode = z.infer<typeof TaskMode>;
 export type TurnRequest = z.infer<typeof TurnRequest>;
@@ -398,3 +405,4 @@ export type GuardRequest = z.infer<typeof GuardRequest>;
 export type GuardDone = z.infer<typeof GuardDone>;
 export type GuardFailed = z.infer<typeof GuardFailed>;
 export type GuardReply = z.infer<typeof GuardReply>;
+export type DoctorReply = z.infer<typeof DoctorReply>;

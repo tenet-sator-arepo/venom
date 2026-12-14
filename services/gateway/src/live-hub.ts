@@ -1,5 +1,6 @@
 import {
   GatewayEvent,
+  type Blocker,
   type CommandFrame,
   type ConfirmationAnswered,
   type ConfirmRequest,
@@ -116,6 +117,10 @@ function stamp(requestId: string, sequence: number) {
 
 export function devicesEvent(requestId: string, devices: readonly Device[]): GatewayEvent {
   return GatewayEvent.parse({ type: "devices", ...stamp(requestId, 0), devices });
+}
+
+export function blockerEvent(requestId: string, blocker: Blocker | null): GatewayEvent {
+  return GatewayEvent.parse({ type: "blocker", ...stamp(requestId, 0), blocker });
 }
 
 export function powerEvent(requestId: string, power: PowerStatus): GatewayEvent {

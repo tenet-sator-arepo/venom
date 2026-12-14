@@ -1,6 +1,6 @@
-import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type RemoteSpot } from "@venom/contracts";
+import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { writeFile } from "node:fs/promises";
@@ -10,6 +10,7 @@ import { channels, type AuthView, type Pointing, type SaveResult } from "../shar
 import { Api } from "./api.ts";
 import { Attention } from "./attention.ts";
 import { Beckon } from "./beckon.ts";
+import { BlockerController, type FixResult } from "./blocker.ts";
 import { Awake, awakeLevel } from "./awake.ts";
 import { CompanionController } from "./companion.ts";
 import { VenomTray } from "./tray.ts";
@@ -27,6 +28,7 @@ import { browserHomes, savedPlaces } from "./places.ts";
 import { Sealer } from "./sealer.ts";
 import { expiredNotice, removedNotice, SessionManager } from "./session-manager.ts";
 import { CredentialVault } from "./vault.ts";
+import { rejoinWifi } from "./wifi.ts";
 
 const config = loadConfig();
 
@@ -187,6 +189,62 @@ function createCompanion(): BrowserWindow {
   return window;
 }
 
+const creditsPage = "https://openrouter.ai/settings/credits";
+const keysPage = "https://openrouter.ai/settings/keys";
+const itNote = [
+  "Hello IT team,",
+  "",
+  "VENOM, the assistant on my computer, cannot reach openrouter.ai on port 443.",
+  "Our network checks secure connections and presents a certificate this computer does not trust, so the connection is refused.",
+  "Could you allow openrouter.ai through the inspection, or add our company root certificate to this computer's Windows certificate store?",
+  "",
+  "Thank you.",
+].join("\n");
+
+function createBlocker(): BrowserWindow {
+  const window = new BrowserWindow({
+    title: "VENOM",
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    focusable: true,
+    icon: appIcon,
+    webPreferences: securePreferences,
+  });
+  window.setAlwaysOnTop(true, "screen-saver");
+  window.setContentProtection(true);
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  loadRenderer(window, "blocker");
+  return window;
+}
+
+const blockerSize = { width: 600, height: 720 };
+
+function centerCard(window: BrowserWindow) {
+  return {
+    isDestroyed: () => window.isDestroyed(),
+    show: () => {
+      const area = displays.getPrimaryDisplay().workArea;
+      const width = Math.min(blockerSize.width, area.width);
+      const height = Math.min(blockerSize.height, area.height);
+      window.setBounds({ x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.round((area.height - height) / 2), width, height });
+      window.show();
+      window.focus();
+    },
+    hide: () => window.hide(),
+  };
+}
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     title: config.profile === null ? "VENOM" : `VENOM (${config.profile})`,
@@ -294,6 +352,33 @@ function wire(): void {
     workArea: () => displays.getPrimaryDisplay().workArea,
     mark: (mark, words) => tray?.mark(mark, words),
   });
+  const fixBlocker = async (kind: BlockerKind): Promise<FixResult> => {
+    switch (kind) {
+      case "credit":
+        await openLink(creditsPage);
+        return "handed";
+      case "key":
+        await openLink(keysPage);
+        return "handed";
+      case "company":
+        clipboard.writeText(itNote);
+        return "handed";
+      case "brain":
+        return "handed";
+      case "offline":
+        return (await rejoinWifi()) ? "waiting" : "failed";
+      case "models": {
+        const now = await gateway.power();
+        const next = now.ok && now.power.engine === "oracle" ? "turbo" : "oracle";
+        return (await gateway.chooseEngine(next)).ok ? "waiting" : "failed";
+      }
+    }
+  };
+  const blocker = new BlockerController({
+    create: () => centerCard(createBlocker()),
+    deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
+    fix: fixBlocker,
+  });
   const beckon = new Beckon({ window: () => mainWindow, deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null) });
   tray = new VenomTray(appIcon, () => companion.reveal());
   mainChanged = () => companion.mainChanged();
@@ -339,6 +424,12 @@ function wire(): void {
     broadcast(channels.event, event);
     companion.follow(event);
     beckon.follow(event);
+    blocker.follow(event);
+    attention.follow(event);
+  });
+  blocker.onChange((state) => {
+    broadcast(channels.blockerChanged, state);
+    companion.blocked(state.held !== null || state.shown !== null);
   });
   gateway.onCommand((frame) => hands.receive(frame));
   halt.onChange((view) => broadcast(channels.haltChanged, view));
@@ -420,6 +511,8 @@ function wire(): void {
   handle(channels.halt, () => halt.view);
   handle(channels.sealed, () => sealer.view);
   handle(channels.seal, (id, secret) => (typeof id === "string" && (secret === null || (typeof secret === "string" && secret.length <= sealedLength)) ? sealer.answer(id, secret) : false));
+  handle(channels.blocker, () => blocker.state);
+  handle(channels.blockerAct, (action) => blocker.act(action));
   handle(channels.tasks, () => gateway.tasks());
   handle(channels.drill, (kind) => {
     const parsed = DrillKind.safeParse(kind);
@@ -474,6 +567,7 @@ function wire(): void {
 
   app.on("before-quit", () => {
     companion.close();
+    blocker.close();
     tray?.destroy();
     awake.set("none");
     attention.stop();

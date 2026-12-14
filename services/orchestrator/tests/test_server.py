@@ -4,11 +4,11 @@ import httpx2
 import pytest
 from pydantic import TypeAdapter
 
-from venom_contracts.models import AvailableEngines, EmbeddingFailure, Embeddings, GuardDone, GuardReply, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
+from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardDone, GuardReply, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
 from venom_orchestrator.embedding import EmbeddingCatalogue, EmbeddingService
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import MoveChooser
-from venom_orchestrator.server import create_app
+from venom_orchestrator.server import Diagnose, create_app
 from venom_orchestrator.teach import Teacher
 from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.openrouter_provider import ListedModel
@@ -42,6 +42,7 @@ def client(
     catalogue: EngineCatalogue | None = None,
     embedder: FixedEmbedder | None = None,
     embedding_model: str | None = "openai/text-embedding-3-small",
+    diagnose: Diagnose | None = None,
 ) -> httpx2.AsyncClient:
     embeddings = EmbeddingCatalogue(embedding_model or "openai/text-embedding-3-small")
     if embedding_model is None:
@@ -53,6 +54,8 @@ def client(
         EmbeddingService(embedder or FixedEmbedder(), embeddings),
         MoveChooser(reasoner, engines),
         Teacher(reasoner, engines),
+        None,
+        diagnose,
     )
     return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://brain")
 
@@ -234,3 +237,16 @@ async def test_checks_a_move_against_her_own_rules_over_its_own_route() -> None:
     assert "What VENOM has done so far in this job, oldest first:\n- nothing yet" in provider.calls[0].turns[-1].text
     assert later.status_code == 200
     assert "What VENOM has done so far in this job, oldest first:\n- Open Word\n- Type the speech\nThe window in front" in provider.calls[-1].turns[-1].text
+
+
+async def test_answers_the_doctor_with_what_the_provider_found_and_nothing_without_one() -> None:
+    async def credit() -> DoctorReply:
+        return DoctorReply(blocker="credit", balance=0.12)
+
+    async with client(ScriptedProvider({})) as plain:
+        quiet = await plain.get("/v1/doctor")
+    async with client(ScriptedProvider({}), diagnose=credit) as doctored:
+        found = await doctored.get("/v1/doctor")
+
+    assert DoctorReply.model_validate_json(quiet.text).blocker is None
+    assert DoctorReply.model_validate_json(found.text) == DoctorReply(blocker="credit", balance=0.12)

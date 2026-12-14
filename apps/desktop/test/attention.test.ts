@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GatewayEvent, Task } from "@venom/contracts";
 import { Attention } from "../src/main/attention.ts";
 
 interface Desk {
@@ -30,6 +31,18 @@ describe("noticing her hand on the mouse or keyboard while VENOM works", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("stops watching the moment the job ends, even while she keeps using the computer", () => {
+    const state = desk();
+    state.attention.started("job", false);
+    state.attention.finished("job", false);
+    state.idle = 0;
+    vi.advanceTimersByTime(2000);
+    expect(state.told).toEqual(["job"]);
+    state.attention.follow({ type: "task", task: { id: "job", status: "completed" } as Task } as GatewayEvent);
+    vi.advanceTimersByTime(60_000);
+    expect(state.told).toEqual(["job"]);
   });
 
   it("tells the cloud once when she uses the computer between VENOM's moves", () => {

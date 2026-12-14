@@ -1,6 +1,6 @@
 import asyncio
 import json
-from collections.abc import AsyncGenerator, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import aclosing, asynccontextmanager, suppress
 
 from pydantic import ValidationError
@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, EmbeddingFailure, EmbeddingRequest, GuardRequest, JudgeRequest, MoveRequest, TeachRequest, TurnRequest
+from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, JudgeRequest, MoveRequest, TeachRequest, TurnRequest
 from venom_orchestrator.embedding import EmbeddingService
 from venom_orchestrator.moves import MoveChooser
 from venom_orchestrator.teach import Teacher
@@ -19,6 +19,7 @@ from venom_reasoning.errors import ReasoningError
 NDJSON = "application/x-ndjson"
 
 type Background = Callable[[], Coroutine[object, object, None]]
+type Diagnose = Callable[[], Awaitable[DoctorReply]]
 
 
 def create_app(
@@ -27,6 +28,7 @@ def create_app(
     chooser: MoveChooser,
     teacher: Teacher,
     background: Background | None = None,
+    diagnose: Diagnose | None = None,
 ) -> Starlette:
     async def turns(request: Request) -> Response:
         try:
@@ -67,6 +69,10 @@ def create_app(
         reply = await orchestrator.guard(asked)
         return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
 
+    async def doctor(_request: Request) -> Response:
+        reply = DoctorReply(blocker=None) if diagnose is None else await diagnose()
+        return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
+
     async def embed(request: Request) -> Response:
         try:
             asked = EmbeddingRequest.model_validate_json(await request.body())
@@ -104,6 +110,7 @@ def create_app(
             Route("/v1/teach", teach, methods=["POST"]),
             Route("/v1/judge", judge, methods=["POST"]),
             Route("/v1/guard", guard, methods=["POST"]),
+            Route("/v1/doctor", doctor, methods=["GET"]),
             Route("/v1/engines", engines, methods=["GET"]),
             Route("/v1/embeddings", embed, methods=["POST"]),
             Route("/healthz", health, methods=["GET"]),

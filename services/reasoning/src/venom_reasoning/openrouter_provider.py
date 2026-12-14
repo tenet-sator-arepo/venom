@@ -1,7 +1,8 @@
+import asyncio
 import logging
 import re
 import ssl
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import cast
 
@@ -19,6 +20,7 @@ from openai.types.chat import (
 )
 from pydantic import BaseModel
 
+from venom_contracts.models import DoctorReply
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.provider import Completion, ModelCall, ProviderEvent, TextChunk, Thinking, Turn
 
@@ -34,6 +36,9 @@ CACHED_FAMILIES = ("anthropic/",)
 EPHEMERAL = {"type": "ephemeral"}
 ENOUGH_CREDIT = 1.0
 CREDITS_PAGE = "openrouter.ai/settings/credits"
+REACH_SECONDS = 8.0
+
+type Reach = Callable[[str, int], Awaitable[None]]
 
 uncosted: set[str] = set()
 
@@ -55,10 +60,37 @@ def create_client(api_key: str, base_url: str = OPENROUTER_URL) -> openai.AsyncO
     )
 
 
+async def reach_securely(host: str, port: int) -> None:
+    _, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ssl.create_default_context(), server_hostname=host), REACH_SECONDS)
+    writer.close()
+
+
 class OpenRouterProvider:
-    def __init__(self, client: openai.AsyncOpenAI) -> None:
+    def __init__(self, client: openai.AsyncOpenAI, reach: Reach = reach_securely) -> None:
         self._client = client
+        self._reach = reach
         self._unforced: set[str] = set()
+
+    async def diagnose(self) -> DoctorReply:
+        address = self._client.base_url
+        try:
+            await self._reach(address.host, address.port or 443)
+        except ssl.SSLCertVerificationError:
+            return DoctorReply(blocker="company")
+        except OSError:
+            return DoctorReply(blocker="offline")
+        try:
+            await self._client.get("/key", cast_to=object)
+        except openai.AuthenticationError:
+            return DoctorReply(blocker="key")
+        except openai.APIConnectionError:
+            return DoctorReply(blocker="offline")
+        except openai.APIError:
+            return DoctorReply(blocker="models")
+        balance = await self._balance()
+        if balance is not None and balance < ENOUGH_CREDIT:
+            return DoctorReply(blocker="credit", balance=round(balance, 2))
+        return DoctorReply(blocker="models", balance=None if balance is None else round(balance, 2))
 
     async def stream(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
         try:

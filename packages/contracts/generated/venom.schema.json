@@ -67,6 +67,12 @@
       "$ref": "#/$defs/AvailableEngines"
     },
     {
+      "$ref": "#/$defs/Blocker"
+    },
+    {
+      "$ref": "#/$defs/BlockerEvent"
+    },
+    {
       "$ref": "#/$defs/CallConnectorAction"
     },
     {
@@ -149,6 +155,9 @@
     },
     {
       "$ref": "#/$defs/DiscardPlan"
+    },
+    {
+      "$ref": "#/$defs/DoctorReply"
     },
     {
       "$ref": "#/$defs/DraftStep"
@@ -1328,6 +1337,93 @@
       ],
       "additionalProperties": false
     },
+    "Blocker": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/BlockerKind"
+        },
+        "task_id": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "balance": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "BlockerEvent": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "blocker"
+        },
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "emitted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "blocker": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Blocker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "request_id",
+        "sequence",
+        "emitted_at",
+        "blocker"
+      ],
+      "additionalProperties": false
+    },
+    "BlockerKind": {
+      "type": "string",
+      "enum": [
+        "offline",
+        "company",
+        "key",
+        "credit",
+        "models",
+        "brain"
+      ]
+    },
     "CallConnectorAction": {
       "type": "object",
       "properties": {
@@ -2203,6 +2299,44 @@
       ],
       "additionalProperties": false
     },
+    "DoctorReply": {
+      "type": "object",
+      "properties": {
+        "blocker": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "offline",
+                "company",
+                "key",
+                "credit",
+                "models"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "balance": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "blocker"
+      ],
+      "additionalProperties": false
+    },
     "DraftStep": {
       "type": "object",
       "properties": {
@@ -2694,6 +2828,9 @@
         },
         {
           "$ref": "#/$defs/RemoteEvent"
+        },
+        {
+          "$ref": "#/$defs/BlockerEvent"
         }
       ],
       "discriminator": {

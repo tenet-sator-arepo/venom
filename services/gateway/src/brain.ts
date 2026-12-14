@@ -1,6 +1,8 @@
-import { AvailableEngines, EmbeddingFailure, Embeddings, GuardReply, JudgeReply, MoveReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type JudgeRequest, type MoveRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
+import { AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, JudgeReply, MoveReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type JudgeRequest, type MoveRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
+
+const doctorMs = 20_000;
 
 export interface Brain {
   turn(request: TurnRequest, signal: AbortSignal): AsyncGenerator<TurnEvent>;
@@ -8,6 +10,7 @@ export interface Brain {
   teach(request: TeachRequest, signal: AbortSignal): Promise<TeachReply>;
   judge(request: JudgeRequest, signal: AbortSignal): Promise<JudgeReply>;
   guard(request: GuardRequest, signal: AbortSignal): Promise<GuardReply>;
+  doctor(signal: AbortSignal): Promise<DoctorReply>;
   engines(): Promise<readonly EngineId[]>;
   embed(request: EmbeddingRequest): Promise<Embeddings>;
 }
@@ -49,6 +52,7 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
   const teachEndpoint = new URL("/v1/teach", url);
   const judgeEndpoint = new URL("/v1/judge", url);
   const guardEndpoint = new URL("/v1/guard", url);
+  const doctorEndpoint = new URL("/v1/doctor", url);
   const enginesEndpoint = new URL("/v1/engines", url);
   const embeddingsEndpoint = new URL("/v1/embeddings", url);
 
@@ -91,6 +95,18 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
 
     async guard(request, signal) {
       return posted(guardEndpoint, request, signal, guardMs, GuardReply);
+    },
+
+    async doctor(signal) {
+      try {
+        const response = await fetch(doctorEndpoint, { headers: { accept: "application/json" }, signal: AbortSignal.any([signal, AbortSignal.timeout(doctorMs)]) });
+        if (!response.ok) {
+          throw new BrainError("refused", { cause: new Error(`brain answered ${response.status}`) });
+        }
+        return DoctorReply.parse(await response.json());
+      } catch (error) {
+        throw error instanceof BrainError ? error : new BrainError("unreachable", { cause: error });
+      }
     },
 
     async engines() {

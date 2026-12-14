@@ -5,6 +5,7 @@ import type {
   AdvisorChange,
   AdvisorList,
   ApiErrorCode,
+  BlockerKind,
   ChangeHowTo,
   ChatDocument,
   HowTo,
@@ -117,6 +118,26 @@ export interface SealedAsk {
   readonly seconds: number;
 }
 
+export type BlockerStage = "ask" | "fixing" | "handed" | "clear";
+
+export type BlockerAction = "fix" | "close" | "tuck" | "show";
+
+export interface BlockerView {
+  readonly kind: BlockerKind;
+  readonly stage: BlockerStage;
+  readonly balance: number | null;
+}
+
+export interface BlockerHeld {
+  readonly kind: BlockerKind;
+  readonly balance: number | null;
+}
+
+export interface BlockerState {
+  readonly shown: BlockerView | null;
+  readonly held: BlockerHeld | null;
+}
+
 export type HaltView =
   | { readonly kind: "idle" }
   | { readonly kind: "stopping" }
@@ -202,6 +223,9 @@ export interface VenomBridge {
   sealed(): Promise<SealedAsk | null>;
   seal(id: string, secret: string | null): Promise<boolean>;
   onSealed(listener: (ask: SealedAsk | null) => void): () => void;
+  blocker(): Promise<BlockerState>;
+  blockerAct(action: BlockerAction): Promise<void>;
+  onBlocker(listener: (state: BlockerState) => void): () => void;
   tasks(): Promise<TasksResult>;
   drill(kind: DrillKind): Promise<TaskResult>;
   taskControl(taskId: string, control: TaskControl): Promise<TaskResult>;
@@ -277,6 +301,9 @@ export const channels = {
   sealed: "venom:sealed",
   seal: "venom:seal",
   sealedChanged: "venom:sealed-changed",
+  blocker: "venom:blocker",
+  blockerAct: "venom:blocker-act",
+  blockerChanged: "venom:blocker-changed",
   tasks: "venom:tasks",
   drill: "venom:drill",
   taskControl: "venom:task-control",

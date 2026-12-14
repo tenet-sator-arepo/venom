@@ -52,6 +52,8 @@ export class CompanionController {
   #window: CompanionWindow | null = null;
   #engaged: string | null = null;
   #tucked = false;
+  #blocked = false;
+  #forced = false;
   #size: { readonly width: number; readonly height: number } | null = null;
 
   constructor(options: CompanionOptions) {
@@ -123,7 +125,21 @@ export class CompanionController {
     this.#options.mark("plain", "VENOM · click to open");
   }
 
+  blocked(on: boolean): void {
+    if (this.#blocked === on) {
+      return;
+    }
+    this.#blocked = on;
+    this.#forced = false;
+    if (on) {
+      this.#current()?.hide();
+    } else if (this.#showing() && this.#size !== null) {
+      this.#place();
+    }
+  }
+
   reveal(): void {
+    this.#forced = this.#blocked;
     this.#tucked = false;
     this.#options.mark("plain", "VENOM");
     if (!this.#aside()) {
@@ -165,7 +181,7 @@ export class CompanionController {
   }
 
   #showing(): boolean {
-    return !this.#tucked && this.#aside();
+    return !this.#tucked && this.#aside() && (!this.#blocked || this.#forced);
   }
 
   #place(): CompanionWindow {

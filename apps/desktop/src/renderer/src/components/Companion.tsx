@@ -6,10 +6,12 @@ import { briefWords, jobTitle } from "../chat-folds.ts";
 import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
+import { useBlocker } from "../use-blocker.ts";
 import { useSealed } from "../use-sealed.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { blockerWords } from "./blocker-words.ts";
 import { Pipe } from "./Pipe.tsx";
 import { SealedBody, useSealing } from "./SealedCard.tsx";
 import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
@@ -75,6 +77,17 @@ function Round({ icon, label, onClick, danger = false }: { readonly icon: IconNa
   );
 }
 
+function StopOrb({ onClick }: { readonly onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label="Stop" title="Stop" className="group relative grid h-10 w-10 shrink-0 place-items-center rounded-full transition-transform duration-200 ease-ui active:scale-90">
+      <span className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_50%_40%,#2a0d10,#0a0405_70%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_18px_-4px_rgba(255,64,64,0.7)] transition-shadow duration-200 group-hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_26px_-2px_rgba(255,64,64,0.95)] light:bg-[radial-gradient(circle_at_50%_40%,#ffffff,#fdecec_75%)] light:shadow-[inset_0_1px_0_#fff,0_0_0_1px_rgba(240,58,58,0.25),0_6px_14px_-8px_rgba(240,58,58,0.6)]" />
+      <span className="absolute inset-0 animate-dial rounded-full [mask:radial-gradient(circle,transparent_17px,black_18px)]" style={{ background: "conic-gradient(from 0deg, transparent 0deg, #ff4d4d 70deg, #ffb3b3 110deg, transparent 160deg, transparent 220deg, #ff4d4d 300deg, transparent 350deg)" }} />
+      <span className="absolute inset-[5px] rounded-full border border-red-400/25" />
+      <span className="relative h-[11px] w-[11px] rounded-[3px] bg-[linear-gradient(160deg,#ff8a8a,#f03a3a_55%,#b31818)] shadow-[0_0_10px_2px_rgba(255,60,60,0.85),inset_0_1px_0_rgba(255,255,255,0.55)] transition-transform duration-200 group-hover:scale-110" />
+    </button>
+  );
+}
+
 function Close({ onClick }: { readonly onClick: () => void }) {
   return (
     <button
@@ -114,7 +127,7 @@ function Head({ eyebrow, title, tone, onStop, onOpen, onHide }: HeadProps) {
         </span>
         <h1 className="line-clamp-3 text-[18.5px] leading-snug font-bold text-ink">{title}</h1>
       </div>
-      {onStop !== null && <Round icon="stop" label="Stop" onClick={onStop} danger />}
+      {onStop !== null && <StopOrb onClick={onStop} />}
       <Close onClick={onHide} />
     </div>
   );
@@ -501,8 +514,10 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const root = useRef<HTMLDivElement>(null);
   const secret = useSealed(bridge);
   const sealing = useSealing(secret.ask, secret.seal);
-  const view = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
-  const task: Task | null = view.kind === "hidden" || view.kind === "ready" ? null : view.task;
+  const { held } = useBlocker(bridge);
+  const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
+  const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
+  const view = held === null ? live : ({ kind: "hidden" } as const);
   const question = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
@@ -537,7 +552,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
 
   const sealingShown = sealing.shown !== null;
   const asking = sealingShown || view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" || view.kind === "confirm";
-  const empty = view.kind === "hidden" && !sealingShown;
+  const empty = view.kind === "hidden" && !sealingShown && held === null;
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null) {
@@ -548,7 +563,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [bridge, view.kind, asking, question, empty, sealing.sealed]);
+  }, [bridge, view.kind, asking, question, empty, sealing.sealed, held?.kind]);
 
   const say = async (text: string) => {
     setSaying(true);
@@ -580,6 +595,22 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
             <SealedBody sealing={sealing} compact />
           </Shell>
         </div>
+      )}
+      {sealing.shown === null && held !== null && (
+        <Shell tone="green">
+          <Head eyebrow="VENOM · On hold" title={blockerWords[held.kind].title(held.balance)} tone="green" onStop={stop} onOpen={open} onHide={hide} />
+          <div className="glass relative flex items-center gap-3 rounded-2xl px-3.5 py-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-green-400/[0.12] text-green-300 shadow-[0_0_0_1px_rgba(77,255,138,0.5)] light:text-[#0b7a31]">
+              <Icon name={blockerWords[held.kind].icon} className="h-4 w-4" />
+            </span>
+            <span className="flex-1 text-[14.5px] leading-snug text-ink">{blockerWords[held.kind].handed[1]}</span>
+          </div>
+          {task !== null && <Pipe steps={task.checklist} />}
+          <button type="button" onClick={() => void bridge.blockerAct("show")} className="glass flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold text-ink transition-transform active:scale-[0.98]">
+            <Icon name="sparkle" className="h-4 w-4 text-green-300 light:text-[#0b7a31]" />
+            Show me what's wrong
+          </button>
+        </Shell>
       )}
       {sealing.shown === null && view.kind === "ready" && (
         <Shell tone="green">

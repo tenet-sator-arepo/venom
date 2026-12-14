@@ -43,6 +43,7 @@ function label(event: GatewayEvent): string {
     case "howto_removed":
     case "screen_signal":
     case "remote":
+    case "blocker":
       return event.type;
   }
 }

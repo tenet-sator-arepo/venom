@@ -1,7 +1,8 @@
-import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent, unsealedWords } from "@venom/contracts";
+import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type BlockerEvent, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent, unsealedWords } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { ownWindowWords } from "@venom/safety";
+import { BrainError } from "../src/brain.ts";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { askingAdvisorWords, endBriefs, youFirstWords } from "../src/words.ts";
 import { guardAs, handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
@@ -116,6 +117,10 @@ function venom(kind: MessageEvent["message"]["kind"], starts: string) {
 
 function answered(requestId: string) {
   return (event: GatewayEvent): event is MessageEvent => event.type === "message" && event.message.speaker === "venom" && event.request_id === requestId;
+}
+
+function blockers(events: readonly GatewayEvent[]) {
+  return events.flatMap((event) => (event.type === "blocker" ? [event.blocker] : []));
 }
 
 function goal(status: Task["status"]) {
@@ -362,6 +367,8 @@ describe("gentle when the connection drops", () => {
       calls += 1;
       return calls <= 4 ? { type: "failed", reason: "unavailable", detail: "The model service could not be reached.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } : script(request);
     };
+    gateway.brain.doctored = "unreachable";
+    const diagnosed = gateway.brain.diagnosed;
     const { here, near } = await account();
     await say(here, "Write a shopping list in Notepad");
     const lost = (await near.until(venom("report", "Ooh, I cannot reach my thinking right now, buddy"))) as MessageEvent;
@@ -370,6 +377,9 @@ describe("gentle when the connection drops", () => {
     await near.until(goal("completed"));
     expect(near.events.filter(venom("report", "Ooh, I cannot reach my thinking"))).toHaveLength(1);
     expect(near.moves).toHaveLength(1);
+    expect(blockers(near.events)).toEqual([{ kind: "brain", task_id: lost.message.task_id, balance: null }, null]);
+    expect(gateway.brain.diagnosed - diagnosed).toBe(1);
+    gateway.brain.doctored = { blocker: "models", balance: null };
   }, drillMs);
 
   it("says the thinking models were slow, not the network, when every model took too long, and carries on", async () => {
@@ -398,6 +408,7 @@ describe("gentle when the connection drops", () => {
     await near.until(venom("report", "My thinking models are busy with other requests for a moment, buddy. Your network and your credit are fine."));
     await near.until(goal("completed"));
     expect(near.events.some(venom("report", "Ooh, I cannot reach my thinking"))).toBe(false);
+    expect(blockers(near.events).map((blocker) => blocker?.kind ?? null)).toEqual(["models", null]);
   }, drillMs);
 
   it("pauses with my brain isn't thinking well when every answer is junk, and switches to a stronger engine when she picks it", async () => {
@@ -487,6 +498,7 @@ describe("gentle when the connection drops", () => {
   }, drillMs);
 
   it("pauses kindly at once when the model account is out of credit", async () => {
+    gateway.brain.doctored = { blocker: "credit", balance: 0.12 };
     gateway.brain.mover = () => ({ type: "failed", reason: "refused", detail: "Ooh, I am out of thinking power for now, buddy: VENOM's model account has run out of credit and needs more before I can carry on.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } });
     const { here, near } = await account();
     await say(here, "Open Notepad");
@@ -495,6 +507,10 @@ describe("gentle when the connection drops", () => {
     const ended = (await near.until(goal("failed"))) as TaskEvent;
     expect(ended.task.brief).toBe("Not enough power left");
     expect(gateway.brain.moves.filter((request) => request.goal === "Open Notepad")).toHaveLength(1);
+    await near.until((event) => event.type === "blocker");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(blockers(near.events)).toEqual([{ kind: "credit", task_id: ended.task.id, balance: 0.12 }]);
+    gateway.brain.doctored = { blocker: "models", balance: null };
   });
 });
 
@@ -577,6 +593,30 @@ describe("gentle when she takes the mouse or keyboard", () => {
     expect(((await near.until(answered(carry))) as MessageEvent).message.text).toBe("Okay, carrying on.");
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
+  });
+
+  it("never counts what she does while VENOM is blocked, and carries on by itself when the brain is back", async () => {
+    let down = true;
+    const script = movesWith([typing, finished]);
+    gateway.brain.doctored = "unreachable";
+    gateway.brain.mover = async (request) => {
+      if (down) {
+        throw new BrainError("malformed", { cause: new Error("the brain stopped in the middle of its answer") });
+      }
+      return script(request);
+    };
+    const { here, near } = await account();
+    await say(here, "Write a packing list in Notepad");
+    const blocked = (await near.until((event) => event.type === "blocker" && event.blocker !== null)) as BlockerEvent;
+    expect(blocked.blocker?.kind).toBe("brain");
+    const taskId = blocked.blocker?.task_id ?? "";
+    expect(await interrupt(here, taskId)).toBe(204);
+    down = false;
+
+    await near.until(goal("completed"));
+    expect(near.events.some(venom("report", "Ooh, you go first, buddy."))).toBe(false);
+    expect(blockers(near.events).at(-1)).toBeNull();
+    gateway.brain.doctored = { blocker: "models", balance: null };
   });
 
   async function calmly(test: (calm: RunningGateway, here: DeviceSession, near: ActingDevice, touch: (taskId: string) => Promise<number>) => Promise<void>): Promise<void> {

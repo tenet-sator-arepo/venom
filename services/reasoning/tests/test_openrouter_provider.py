@@ -424,3 +424,49 @@ def test_the_client_trusts_the_certificates_the_computer_trusts(monkeypatch: pyt
     assert len(made) == 1
     assert made[0].verify_mode == ssl.CERT_REQUIRED
     assert made[0].check_hostname
+
+
+def doctored(handler: Handler, seen: list[httpx2.Request], problem: BaseException | None, reached: list[tuple[str, int]]) -> OpenRouterProvider:
+    async def reach(host: str, port: int) -> None:
+        reached.append((host, port))
+        if problem is not None:
+            raise problem
+
+    client = openai.AsyncOpenAI(
+        api_key="sk-or-test",
+        base_url="https://openrouter.test/api/v1",
+        max_retries=0,
+        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(lambda request: seen.append(request) or handler(request))),
+    )
+    return OpenRouterProvider(client, reach)
+
+
+def account(key: int, credits: Mapping[str, object] | None) -> Handler:
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/key"):
+            return httpx2.Response(key, json={"data": {"label": "venom"}} if key == 200 else {"error": {"code": key, "message": "No auth credentials found"}})
+        return httpx2.Response(200, json={"data": credits}) if credits is not None else httpx2.Response(500, json={"error": {"code": 500, "message": "down"}})
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("problem", "key", "credits", "blocker", "balance", "asked"),
+    [
+        (ssl.SSLCertVerificationError("self-signed certificate in certificate chain"), 200, None, "company", None, []),
+        (ConnectionRefusedError("no route"), 200, None, "offline", None, []),
+        (TimeoutError(), 200, None, "offline", None, []),
+        (None, 401, None, "key", None, ["/api/v1/key"]),
+        (None, 200, {"total_credits": 5.0, "total_usage": 4.88}, "credit", 0.12, ["/api/v1/key", "/api/v1/credits"]),
+        (None, 200, {"total_credits": 5.12, "total_usage": 0.4}, "models", 4.72, ["/api/v1/key", "/api/v1/credits"]),
+        (None, 503, None, "models", None, ["/api/v1/key"]),
+    ],
+)
+async def test_the_doctor_finds_where_the_connection_breaks(problem: BaseException | None, key: int, credits: Mapping[str, object] | None, blocker: str, balance: float | None, asked: list[str]) -> None:
+    seen: list[httpx2.Request] = []
+    reached: list[tuple[str, int]] = []
+    reply = await doctored(account(key, credits), seen, problem, reached).diagnose()
+
+    assert (reply.blocker, reply.balance) == (blocker, balance)
+    assert reached == [("openrouter.test", 443)]
+    assert [request.url.path for request in seen] == asked

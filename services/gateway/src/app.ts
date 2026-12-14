@@ -14,7 +14,7 @@ import type { Brain } from "./brain.ts";
 import type { GatewayContext } from "./context.ts";
 import { installErrorHandling } from "./errors.ts";
 import { asksForLater, keptWords, laterTitle } from "./later.ts";
-import { confirmationEvent, devicesEvent, forgottenEvent, haltEvent, howToEvent, howToRemovedEvent, laterEvent, laterRemovedEvent, LiveHub, memoryEvent, messageEvent, moveEvent, powerEvent, stepOutputEvent, taskEvent } from "./live-hub.ts";
+import { blockerEvent, confirmationEvent, devicesEvent, forgottenEvent, haltEvent, howToEvent, howToRemovedEvent, laterEvent, laterRemovedEvent, LiveHub, memoryEvent, messageEvent, moveEvent, powerEvent, stepOutputEvent, taskEvent } from "./live-hub.ts";
 import { GoalLoop, type LoopLimits } from "./loop.ts";
 import { phoneRoutes, type PhoneApp } from "./phone.ts";
 import { LiveRequests } from "./requests.ts";
@@ -198,6 +198,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
     publishTask: (accountId, requestId, task) => hub.publishToAccount(accountId, taskEvent(requestId, task)),
     publishMove: (accountId, requestId, move, picture) => hub.publishToAccount(accountId, moveEvent(requestId, move, picture)),
     publishPower: (accountId, requestId, status) => hub.publishToAccount(accountId, powerEvent(requestId, status)),
+    publishBlocker: (accountId, requestId, blocker) => hub.publishToAccount(accountId, blockerEvent(requestId, blocker)),
     followed: (accountId, taskId) => store.followedHowTo({ accountId, taskId }),
     replay: (accountId, taskId) => store.howToReplay({ accountId, taskId }),
     advisors: async (accountId) => (await store.advisors(accountId)).filter((advisor) => advisor.on).map(({ name, kind, where, browser }) => ({ name, kind, where, browser })),

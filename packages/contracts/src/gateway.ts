@@ -287,6 +287,24 @@ export const RemoteEvent = z
   })
   .register(contracts, { id: "RemoteEvent" });
 
+export const BlockerKind = z.enum(["offline", "company", "key", "credit", "models", "brain"]).register(contracts, { id: "BlockerKind" });
+
+export const Blocker = z
+  .strictObject({
+    kind: BlockerKind,
+    task_id: Id.nullable().default(null),
+    balance: z.number().nonnegative().nullable().default(null),
+  })
+  .register(contracts, { id: "Blocker" });
+
+export const BlockerEvent = z
+  .strictObject({
+    type: z.literal("blocker"),
+    ...eventFields,
+    blocker: Blocker.nullable(),
+  })
+  .register(contracts, { id: "BlockerEvent" });
+
 export const GatewayEvent = z
   .discriminatedUnion("type", [
     MessageEvent,
@@ -307,6 +325,7 @@ export const GatewayEvent = z
     HowToRemovedEvent,
     ScreenSignalEvent,
     RemoteEvent,
+    BlockerEvent,
   ])
   .register(contracts, { id: "GatewayEvent" });
 
@@ -323,6 +342,9 @@ export type RequestEvent = z.infer<typeof RequestEvent>;
 export type AnswerEvent = z.infer<typeof AnswerEvent>;
 export type DevicesEvent = z.infer<typeof DevicesEvent>;
 export type PowerEvent = z.infer<typeof PowerEvent>;
+export type BlockerKind = z.infer<typeof BlockerKind>;
+export type Blocker = z.infer<typeof Blocker>;
+export type BlockerEvent = z.infer<typeof BlockerEvent>;
 export type MemoryEvent = z.infer<typeof MemoryEvent>;
 export type ForgottenEvent = z.infer<typeof ForgottenEvent>;
 export type TaskEvent = z.infer<typeof TaskEvent>;

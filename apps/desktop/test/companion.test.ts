@@ -171,6 +171,26 @@ describe("the companion window on the laptop", () => {
     return { control, companion, main };
   }
 
+  it("steps away while VENOM is blocked, comes only when she opens it from the tray, and is back by itself once the block clears", () => {
+    const { control, companion } = controller();
+    control.follow(taskEvent(goal("running")));
+    control.fit(424, 300, false);
+    expect(companion.visible).toBe(true);
+
+    control.blocked(true);
+    expect(companion.visible).toBe(false);
+    control.fit(424, 320, false);
+    expect(companion.visible).toBe(false);
+    control.reveal();
+    expect(companion.visible).toBe(true);
+
+    control.blocked(false);
+    control.blocked(true);
+    expect(companion.visible).toBe(false);
+    control.blocked(false);
+    expect(companion.visible).toBe(true);
+  });
+
   it("minimizes VENOM when a job starts here, sits above the taskbar, and stays when the job ends", () => {
     const { control, companion, main } = controller();
     control.follow(taskEvent(goal("running")));

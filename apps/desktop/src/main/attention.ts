@@ -1,3 +1,7 @@
+import type { GatewayEvent, Task } from "@venom/contracts";
+
+const endedStatuses: ReadonlySet<Task["status"]> = new Set(["completed", "failed", "stopped", "cancelled"]);
+
 export interface AttentionOptions {
   readonly idleSeconds: () => number;
   readonly ownFocused: () => boolean;
@@ -67,6 +71,12 @@ export class Attention {
     if (moving) {
       this.#moving = Math.max(0, this.#moving - 1);
       this.#quietUntil = now + this.#graceMs;
+    }
+  }
+
+  follow(event: GatewayEvent): void {
+    if (event.type === "task" && event.task.id === this.#task && endedStatuses.has(event.task.status)) {
+      this.stop();
     }
   }
 
