@@ -4092,11 +4092,25 @@
         },
         "then": {
           "default": [],
-          "maxItems": 3,
+          "maxItems": 8,
           "type": "array",
           "items": {
             "$ref": "#/$defs/SureMove"
           }
+        },
+        "finish": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "rule": {
           "default": null,

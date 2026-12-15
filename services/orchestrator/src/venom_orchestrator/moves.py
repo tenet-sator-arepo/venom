@@ -147,7 +147,7 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(approached(asked.approach)))
     if asked.advisors:
         entries.append(said(advised(asked.advisors)))
-    if asked.lessons and thinking(asked):
+    if asked.lessons and (starting(asked) or thinking(asked)):
         entries.append(said(learned(asked.lessons)))
     if asked.rules:
         entries.append(said(ruled(asked.rules)))
@@ -178,8 +178,10 @@ def left(goal: EarlierGoal) -> str:
 
 
 def thinking(asked: MoveRequest) -> bool:
-    if asked.moves and asked.moves[-1].outcome in ("failed", "refused"):
-        return True
+    return bool(asked.moves) and asked.moves[-1].outcome in ("failed", "refused")
+
+
+def starting(asked: MoveRequest) -> bool:
     return asked.approach is None and len(asked.moves) <= STARTING_MOVES
 
 
@@ -397,7 +399,9 @@ def out_of_reach(chosen: NextMove, seen: Observation) -> str | None:
 
 def summary(chosen: NextMove) -> str:
     match chosen.next:
-        case MakeMove(intent=intent, move=move):
-            return f"to {described(move)} ({intent})"
+        case MakeMove(intent=intent, move=move, then=then, finish=finish):
+            planned = f", then {len(then)} more without looking" if then else ""
+            ending = ", and finish" if finish is not None else ""
+            return f"to {described(move)} ({intent}){planned}{ending}"
         case choice:
             return f"to {choice.kind}"

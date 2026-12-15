@@ -857,20 +857,20 @@ describe("step by step: a short follow-up hears what was asked just before", () 
 });
 
 describe("sure moves: one thought, several moves, each checked on the screen", () => {
-  const clickThenType: NextMove = {
-    seen: "Notepad is open and empty.",
-    title: "Shopping list",
-    next: {
-      kind: "move",
-      intent: "Click the text editor",
-      effects: [],
-      move: { name: "click", mark: 1, point: null, double: false },
-      then: [
-        { intent: "Type the shopping list", effects: [], name: "type", text: "Milk, bread, eggs", mark: 1 },
-        { intent: "Select the whole list", effects: [], name: "key", key: "ctrl+a" },
-      ],
-    },
+  const clickThenTypeMove: Extract<NextMove["next"], { kind: "move" }> = {
+    kind: "move",
+    intent: "Click the text editor",
+    effects: [],
+    move: { name: "click", mark: 1, point: null, double: false },
+    then: [
+      { intent: "Type the shopping list", effects: [], name: "type", text: "Milk, bread, eggs", mark: 1 },
+      { intent: "Select the whole list", effects: [], name: "key", key: "ctrl+a" },
+    ],
   };
+
+  const clickThenType: NextMove = { seen: "Notepad is open and empty.", title: "Shopping list", next: clickThenTypeMove };
+
+  const planned: NextMove = { seen: "Notepad is open and empty.", title: "Shopping list", next: { ...clickThenTypeMove, finish: "Your shopping list is in Notepad." } };
 
   it("makes the sure moves without asking the model again, and says Done once with the job's name", async () => {
     gateway.brain.mover = movesWith([clickThenType, { seen: "The list is typed.", next: { kind: "done", answer: "Done — Your shopping list is in Notepad." } }]);
@@ -896,6 +896,64 @@ describe("sure moves: one thought, several moves, each checked on the screen", (
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["click"]);
     expect(gateway.brain.moves.length - before).toBe(2);
+  });
+
+  it("finishes the job after the planned moves without asking the model again", async () => {
+    gateway.brain.mover = movesWith([planned]);
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list");
+
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect(near.moves.map((command) => command.move.name)).toEqual(["click", "type", "key"]);
+    expect(gateway.brain.moves.length - before).toBe(1);
+    expect(ended.task.result).toBe("Done. Your shopping list is in Notepad.");
+  });
+
+  it("asks the model again instead of finishing when the screen no longer fits the plan", async () => {
+    const changing: Screen = { look: (count) => (count <= 1 ? notepad.look(count) : Observation.parse({ ...notepad.look(count), marks: marks.filter((mark) => mark.id !== 1).map((mark, index) => ({ ...mark, id: index + 1 })), focused: null })) };
+    gateway.brain.mover = movesWith([planned, finished]);
+    const { here, near } = await account(changing);
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["click"]);
+    expect(gateway.brain.moves.length - before).toBe(2);
+  });
+
+  it("brings an open window forward and types into it in the same thought", async () => {
+    const behind: Screen = {
+      look: (count) =>
+        Observation.parse({
+          ...notepad.look(count),
+          window: count <= 1 ? "venom - Visual Studio Code" : "Untitled - Notepad",
+          app: count <= 1 ? "Code" : "Notepad",
+          open: [
+            { number: 1, app: "Code", title: "venom - Visual Studio Code" },
+            { number: 2, app: "Notepad", title: "Untitled - Notepad" },
+          ],
+        }),
+    };
+    const forward: NextMove = {
+      seen: "VS Code is in front and Notepad is open behind it.",
+      next: {
+        kind: "move",
+        intent: "Bring Notepad to the front",
+        effects: [],
+        move: { name: "open", app: "Notepad", open: null, profile: null, window: 2 },
+        then: [{ intent: "Type the shopping list", effects: [], name: "type", text: "Milk, bread, eggs", mark: null }],
+        finish: "Your shopping list is in Notepad.",
+      },
+    };
+    gateway.brain.mover = movesWith([forward]);
+    const { here, near } = await account(behind);
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list in the open Notepad");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move.name)).toEqual(["open", "type"]);
+    expect(gateway.brain.moves.length - before).toBe(1);
   });
 });
 

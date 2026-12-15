@@ -439,6 +439,9 @@ class LockReport(BaseModel):
     locked: bool
 
 
+type Finish = Annotated[str, Field(max_length=4000, min_length=1, pattern="\\S")]
+
+
 type MemoryContent = Annotated[str, Field(max_length=500, min_length=1, pattern="\\S")]
 
 
@@ -2654,7 +2657,8 @@ class MakeMove(BaseModel):
     intent: Annotated[str, Field(max_length=200, min_length=1, pattern="\\S")]
     effects: Annotated[list[Effect], Field(max_length=5)]
     move: ScreenMove
-    then: Annotated[list[SureMove], Field(max_length=3, validate_default=True)] = []
+    then: Annotated[list[SureMove], Field(max_length=8, validate_default=True)] = []
+    finish: Finish | None = None
     rule: Rule2 | None = None
 
 

@@ -285,7 +285,7 @@ export const PastMove = z
   })
   .register(contracts, { id: "PastMove" });
 
-export const sureLimit = 3;
+export const sureLimit = 8;
 
 export const SureMove = z
   .strictObject({
@@ -317,6 +317,7 @@ export const MakeMove = z
     effects: z.array(Effect).max(5),
     move: ScreenMove,
     then: z.array(SureMove).max(sureLimit).default([]),
+    finish: said(screenLimits.answer).nullable().default(null),
     rule: z.int().min(1).max(ruleLimits.rules).nullable().default(null),
   })
   .register(contracts, { id: "MakeMove" });

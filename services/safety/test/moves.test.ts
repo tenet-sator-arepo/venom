@@ -36,7 +36,7 @@ const seen: Observation = {
 };
 
 function move(chosen: ScreenMove, effects: readonly Effect[] = []): MakeMove {
-  return { kind: "move", intent: "Do the next thing", effects: [...effects], move: chosen, then: [], rule: null };
+  return { kind: "move", intent: "Do the next thing", effects: [...effects], move: chosen, then: [], finish: null, rule: null };
 }
 
 const click = (target: number): MakeMove => move({ name: "click", mark: target, point: null, double: false });

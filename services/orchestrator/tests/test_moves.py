@@ -437,10 +437,10 @@ def test_tells_the_model_first_what_its_last_move_changed() -> None:
     assert all("What your last move changed" not in line for line in briefing(asked())[-1].text.splitlines())
 
 
-async def test_thinks_with_the_strong_model_before_the_first_move_and_after_a_failure() -> None:
+async def test_thinks_with_the_strong_model_only_after_a_failure_and_starts_on_the_fast_one() -> None:
     answer = move_json('{"name": "type", "text": "hello", "mark": 1, "enter": false}')
     failed = PastMove(intent="Type hello", move=ScreenType(name="type", text="hello", mark=1, enter=False), outcome="failed", detail="Nothing was typed.")
-    for request in (asked(approach=None), asked(moves=[failed])):
+    for request in (asked(moves=[failed]), asked(approach=None, moves=[failed])):
         provider = ScriptedProvider({SONNET: [structured(answer, SONNET)]})
         reply = await chooser(provider).choose(request)
 
@@ -448,7 +448,7 @@ async def test_thinks_with_the_strong_model_before_the_first_move_and_after_a_fa
         assert reply.model == SONNET
 
     done = PastMove(intent="Click Next", move=ScreenClick(name="click", mark=2, point=None, double=False), outcome="done", detail="Clicked Next.")
-    for request in (asked(), asked(approach=None, moves=[done, done])):
+    for request in (asked(), asked(approach=None), asked(approach=None, moves=[done, done])):
         provider = ScriptedProvider({HAIKU: [structured(answer, HAIKU)]})
         reply = await chooser(provider).choose(request)
         assert isinstance(reply, MoveChosen)

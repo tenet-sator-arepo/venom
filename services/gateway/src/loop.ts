@@ -216,6 +216,7 @@ interface Turn {
   start: ScreenOpen | null;
   sure: ReplayStep[];
   sureOf: number;
+  finish: string | null;
   deadline: number;
   spent: TokenUsage;
   budget: number;
@@ -326,17 +327,27 @@ function intoClicked(move: ScreenMove, before: ScreenMove, observation: Observat
 
 export function sureSteps(then: readonly SureMove[], observation: Observation, first: ScreenMove): ReplayStep[] {
   const steps: ReplayStep[] = [];
+  const front = broughtForward(first, observation);
   let before = first;
   for (const sure of then) {
     const made = sureScreenMove(sure);
-    if (made === null) {
+    if (made === null || (front !== null && (made.name === "click" || (made.name === "type" && made.mark !== null)))) {
       break;
     }
     const move = intoClicked(made, before, observation);
-    steps.push({ number: steps.length + 1, said: sure.intent, note: null, move, effects: sure.effects, target: targetOf(move, observation) });
+    const target = front === null ? targetOf(move, observation) : { kind: null, name: null, window: front };
+    steps.push({ number: steps.length + 1, said: sure.intent, note: null, move, effects: sure.effects, target });
     before = move;
   }
   return steps;
+}
+
+function broughtForward(move: ScreenMove, observation: Observation): string | null {
+  if (move.name !== "open" || move.window === null) {
+    return null;
+  }
+  const title = observation.open.find((window) => window.number === move.window)?.title.trim() ?? "";
+  return title === "" ? null : title;
 }
 
 export function scrollsBack(move: ScreenMove, past: readonly PastMove[]): boolean {
@@ -680,6 +691,7 @@ export class GoalLoop {
       start: carried === null && howto === null && replay.length === 0 ? start : null,
       sure: [],
       sureOf: 0,
+      finish: null,
       deadline: Date.now() + this.#limits.totalMs,
       spent: recalled.usage,
       budget: this.#limits.moves,
@@ -761,7 +773,7 @@ export class GoalLoop {
     const start = startable(turn.start, observation);
     turn.start = null;
     if (start !== null) {
-      return this.#move(driving, turn, observation, picture, startSeenWords, { kind: "move", intent: startIntent(start), effects: [], move: start, then: [], rule: null });
+      return this.#move(driving, turn, observation, picture, startSeenWords, { kind: "move", intent: startIntent(start), effects: [], move: start, then: [], finish: null, rule: null });
     }
     const known = this.#known(driving, turn, observation);
     if (known !== null) {
@@ -778,8 +790,16 @@ export class GoalLoop {
       const carried = await this.#move(driving, turn, observation, picture, sureSeenWords(turn.sureOf - turn.sure.length, turn.sureOf), sure);
       if (turn.failures > 0) {
         turn.sure = [];
+        turn.finish = null;
       }
       return carried;
+    }
+    const finish = turn.finish;
+    turn.finish = null;
+    if (finish !== null && turn.failures === 0) {
+      await this.#options.advisorsHelped(driving.accountId, [...turn.asked]).catch(() => undefined);
+      await this.#end(driving, turn, "completed", goalDoneWords(turn.task, finish), null, `Done. ${doneAnswer(turn.task, finish)}`);
+      return false;
     }
     const engine = await this.#admit(driving, turn);
     if (engine === null) {
@@ -860,6 +880,7 @@ export class GoalLoop {
         const carried = await this.#move(driving, turn, observation, picture, seen, next);
         turn.sure = carried && turn.failures === 0 ? sureSteps(next.then, observation, next.move) : [];
         turn.sureOf = turn.sure.length;
+        turn.finish = carried && turn.failures === 0 && turn.sure.length === next.then.length ? next.finish : null;
         return carried;
       }
     }
@@ -870,6 +891,9 @@ export class GoalLoop {
     const known = step === undefined ? null : knownMove(step, observation);
     if (known === null) {
       turn.sure = [];
+      if (step !== undefined) {
+        turn.finish = null;
+      }
     }
     return known;
   }
