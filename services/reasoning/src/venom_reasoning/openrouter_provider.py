@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import cast
 
 import openai
+import truststore
 from openai.types import CompletionUsage
 from openai.types.chat import (
     ChatCompletionChunk,
@@ -56,12 +57,16 @@ def create_client(api_key: str, base_url: str = OPENROUTER_URL) -> openai.AsyncO
         default_headers=ATTRIBUTION,
         max_retries=1,
         timeout=openai.Timeout(120.0, connect=10.0),
-        http_client=openai.DefaultAsyncHttpxClient(verify=ssl.create_default_context()),
+        http_client=openai.DefaultAsyncHttpxClient(verify=trusted_context()),
     )
 
 
+def trusted_context() -> ssl.SSLContext:
+    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+
+
 async def reach_securely(host: str, port: int) -> None:
-    _, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ssl.create_default_context(), server_hostname=host), REACH_SECONDS)
+    _, writer = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=trusted_context(), server_hostname=host), REACH_SECONDS)
     writer.close()
 
 

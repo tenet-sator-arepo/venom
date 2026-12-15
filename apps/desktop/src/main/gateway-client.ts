@@ -1,6 +1,7 @@
 import {
   AddPower,
   ApplyHowTo,
+  BlockerCheck,
   ChangeHowTo,
   CommandFrame,
   ConfirmationAnswered,
@@ -86,6 +87,7 @@ import type {
   TaskStopResult,
 } from "../shared/bridge.ts";
 import type { Api, Result } from "./api.ts";
+import type { Checked } from "./blocker.ts";
 import type { DeviceTrust } from "./session-manager.ts";
 
 export interface LiveProof {
@@ -729,6 +731,15 @@ export class GatewayClient {
   async interrupted(taskId: string): Promise<StepResult> {
     const result = await this.#api.request("POST", `/v1/tasks/${encodeURIComponent(taskId)}/interrupted`, { token: this.#token });
     return result.ok ? { ok: true } : result;
+  }
+
+  async reloadBlocker(taskId: string): Promise<Checked> {
+    const result = await this.#api.request("POST", `/v1/tasks/${encodeURIComponent(taskId)}/blocker/reload`, { schema: BlockerCheck, token: this.#token });
+    return result.ok ? result.value.blocker : "failed";
+  }
+
+  async resumeBlocker(taskId: string): Promise<boolean> {
+    return (await this.#api.request("POST", `/v1/tasks/${encodeURIComponent(taskId)}/blocker/resume`, { token: this.#token })).ok;
   }
 
   async screenSignal(toDeviceId: unknown, sessionId: unknown, signal: unknown): Promise<StepResult> {

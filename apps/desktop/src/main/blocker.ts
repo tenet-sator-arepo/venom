@@ -1,5 +1,5 @@
-import type { BlockerKind, GatewayEvent, Task } from "@venom/contracts";
-import type { BlockerHeld, BlockerStage, BlockerState, BlockerView } from "../shared/bridge.ts";
+import type { Blocker, BlockerKind, GatewayEvent, Task } from "@venom/contracts";
+import type { BlockerHeld, BlockerState, BlockerView } from "../shared/bridge.ts";
 
 export interface BlockerWindow {
   isDestroyed(): boolean;
@@ -7,16 +7,18 @@ export interface BlockerWindow {
   hide(): void;
 }
 
-export type FixResult = "handed" | "waiting" | "failed";
+export type FixResult = "handed" | "failed";
+
+export type Checked = Blocker | null | "failed";
 
 export interface BlockerOptions {
   readonly create: () => BlockerWindow;
   readonly deviceId: () => string | null;
   readonly fix: (kind: BlockerKind) => Promise<FixResult>;
-  readonly settleMs?: number;
+  readonly reload: (taskId: string) => Promise<Checked>;
+  readonly resume: (taskId: string) => Promise<boolean>;
 }
 
-const settleMs = 1800;
 const endedStatuses: ReadonlySet<Task["status"]> = new Set(["completed", "failed", "stopped", "cancelled"]);
 
 export class BlockerController {
@@ -27,8 +29,8 @@ export class BlockerController {
   #window: BlockerWindow | null = null;
   #view: BlockerView | null = null;
   #held: BlockerHeld | null = null;
+  #task: string | null = null;
   #dismissed: BlockerKind | null = null;
-  #timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: BlockerOptions) {
     this.#options = options;
@@ -59,18 +61,13 @@ export class BlockerController {
     }
     const { blocker } = event;
     if (blocker === null) {
-      this.#held = null;
-      this.#dismissed = null;
-      if (this.#view !== null && this.#view.stage !== "handed") {
-        this.#settle("clear");
-      } else {
-        this.#emit();
-      }
+      this.#release();
       return;
     }
     if (blocker.task_id !== null && this.#elsewhere.has(blocker.task_id)) {
       return;
     }
+    this.#task = blocker.task_id;
     this.#held = blocker.task_id !== null && this.#ended.has(blocker.task_id) ? null : { kind: blocker.kind, balance: blocker.balance };
     if (blocker.kind === this.#dismissed) {
       this.#emit();
@@ -91,59 +88,94 @@ export class BlockerController {
     if (view === null) {
       return;
     }
-    if (action === "close" || action === "tuck") {
-      this.#dismissed = view.kind;
-      this.#hide();
-      return;
-    }
-    if (action !== "fix" || view.stage !== "ask") {
-      return;
-    }
-    this.#set({ ...view, stage: "fixing" });
-    const result = await this.#options.fix(view.kind).catch((): FixResult => "failed");
-    if (this.#view?.kind !== view.kind || this.#view.stage !== "fixing") {
-      return;
-    }
-    if (result === "handed") {
-      this.#dismissed = view.kind;
-      this.#settle("handed");
-    } else if (result === "failed") {
-      this.#set({ ...view, stage: "ask" });
+    switch (action) {
+      case "close":
+      case "tuck":
+        this.#dismissed = view.kind;
+        this.#hide();
+        return;
+      case "fix":
+        return this.#fix(view);
+      case "reload":
+        return this.#reload(view);
+      case "resume":
+        return this.#resume(view);
     }
   }
 
   close(): void {
-    this.#stopTimer();
     this.#view = null;
     this.#current()?.hide();
   }
 
+  async #fix(view: BlockerView): Promise<void> {
+    if (view.stage !== "ask" && view.stage !== "still") {
+      return;
+    }
+    this.#set({ ...view, stage: "fixing" });
+    const result = await this.#options.fix(view.kind).catch((): FixResult => "failed");
+    if (this.#still(view, "fixing")) {
+      this.#set({ ...view, stage: result === "handed" ? "handed" : view.stage });
+    }
+  }
+
+  async #reload(view: BlockerView): Promise<void> {
+    const task = this.#task;
+    if (task === null || (view.stage !== "ask" && view.stage !== "handed" && view.stage !== "still")) {
+      return;
+    }
+    this.#set({ ...view, stage: "checking" });
+    const found = await this.#options.reload(task).catch((): Checked => "failed");
+    if (!this.#still(view, "checking")) {
+      return;
+    }
+    if (found === null) {
+      this.#set({ ...view, stage: "clear" });
+    } else if (found === "failed" || found.kind === view.kind) {
+      this.#set({ ...view, stage: "still", balance: found === "failed" ? view.balance : found.balance });
+    } else {
+      this.#held = { kind: found.kind, balance: found.balance };
+      this.#set({ kind: found.kind, stage: "ask", balance: found.balance });
+    }
+  }
+
+  async #resume(view: BlockerView): Promise<void> {
+    const task = this.#task;
+    if (task === null || view.stage !== "clear") {
+      return;
+    }
+    const resumed = await this.#options.resume(task).catch(() => false);
+    if (!resumed) {
+      this.#release();
+      return;
+    }
+    this.#dismissed = null;
+    this.#hide();
+  }
+
+  #still(view: BlockerView, stage: BlockerView["stage"]): boolean {
+    return this.#view?.kind === view.kind && this.#view.stage === stage;
+  }
+
+  #release(): void {
+    this.#held = null;
+    this.#task = null;
+    this.#dismissed = null;
+    if (this.#view !== null) {
+      this.#hide();
+    } else {
+      this.#emit();
+    }
+  }
+
   #open(view: BlockerView): void {
-    this.#stopTimer();
     this.#set(view);
     this.#ensure().show();
   }
 
-  #settle(stage: BlockerStage): void {
-    if (this.#view === null) {
-      return;
-    }
-    this.#set({ ...this.#view, stage });
-    this.#stopTimer();
-    this.#timer = setTimeout(() => this.#hide(), this.#options.settleMs ?? settleMs);
-  }
-
   #hide(): void {
-    this.#stopTimer();
     this.#set(null);
     this.#current()?.hide();
-  }
-
-  #stopTimer(): void {
-    if (this.#timer !== null) {
-      clearTimeout(this.#timer);
-      this.#timer = null;
-    }
   }
 
   #set(view: BlockerView | null): void {

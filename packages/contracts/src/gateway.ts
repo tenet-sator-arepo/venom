@@ -305,6 +305,12 @@ export const BlockerEvent = z
   })
   .register(contracts, { id: "BlockerEvent" });
 
+export const BlockerCheck = z
+  .strictObject({
+    blocker: Blocker.nullable().default(null),
+  })
+  .register(contracts, { id: "BlockerCheck" });
+
 export const GatewayEvent = z
   .discriminatedUnion("type", [
     MessageEvent,
@@ -344,6 +350,7 @@ export type DevicesEvent = z.infer<typeof DevicesEvent>;
 export type PowerEvent = z.infer<typeof PowerEvent>;
 export type BlockerKind = z.infer<typeof BlockerKind>;
 export type Blocker = z.infer<typeof Blocker>;
+export type BlockerCheck = z.infer<typeof BlockerCheck>;
 export type BlockerEvent = z.infer<typeof BlockerEvent>;
 export type MemoryEvent = z.infer<typeof MemoryEvent>;
 export type ForgottenEvent = z.infer<typeof ForgottenEvent>;

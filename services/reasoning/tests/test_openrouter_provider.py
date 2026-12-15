@@ -6,10 +6,12 @@ from typing import cast
 import httpx2
 import openai
 import pytest
+import truststore
 
 from venom_contracts.models import NextMove, PlanDraft
+from venom_reasoning import openrouter_provider
 from venom_reasoning.errors import ReasoningError
-from venom_reasoning.openrouter_provider import ATTRIBUTION, ListedModel, OpenRouterProvider, create_client, listed_models, portable, uncosted
+from venom_reasoning.openrouter_provider import ATTRIBUTION, ListedModel, OpenRouterProvider, create_client, listed_models, portable, trusted_context, uncosted
 from venom_reasoning.provider import Completion, ModelCall, ProviderEvent, TextChunk, Thinking, Turn
 
 pytestmark = pytest.mark.anyio
@@ -410,20 +412,20 @@ async def test_lists_models_and_which_can_use_tools_and_see() -> None:
     assert seen[0].url.path == "/api/v1/models"
 
 
-def test_the_client_trusts_the_certificates_the_computer_trusts(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_trusts_the_certificates_the_computer_trusts_and_never_switches_checking_off(monkeypatch: pytest.MonkeyPatch) -> None:
     made: list[ssl.SSLContext] = []
-    real = ssl.create_default_context
 
-    def remembered(*args: object, **kwargs: object) -> ssl.SSLContext:
-        context = real()
+    def remembered() -> ssl.SSLContext:
+        context = trusted_context()
         made.append(context)
         return context
 
-    monkeypatch.setattr(ssl, "create_default_context", remembered)
+    monkeypatch.setattr(openrouter_provider, "trusted_context", remembered)
     create_client("key")
     assert len(made) == 1
+    assert isinstance(made[0], truststore.SSLContext)
     assert made[0].verify_mode == ssl.CERT_REQUIRED
-    assert made[0].check_hostname
+    assert made[0].check_hostname is True
 
 
 def doctored(handler: Handler, seen: list[httpx2.Request], problem: BaseException | None, reached: list[tuple[str, int]]) -> OpenRouterProvider:

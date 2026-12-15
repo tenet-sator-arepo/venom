@@ -722,11 +722,13 @@ version = "0.0.0"
 source = { editable = "services/reasoning" }
 dependencies = [
     { name = "openai" },
+    { name = "truststore" },
     { name = "venom-contracts" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "openai", specifier = "==3.29.0" },
+    { name = "truststore", specifier = "==0.10.5" },
     { name = "venom-contracts", editable = "packages/contracts" },
 ]

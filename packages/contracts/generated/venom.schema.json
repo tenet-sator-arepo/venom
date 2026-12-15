@@ -70,6 +70,9 @@
       "$ref": "#/$defs/Blocker"
     },
     {
+      "$ref": "#/$defs/BlockerCheck"
+    },
+    {
       "$ref": "#/$defs/BlockerEvent"
     },
     {
@@ -1371,6 +1374,23 @@
       "required": [
         "kind"
       ],
+      "additionalProperties": false
+    },
+    "BlockerCheck": {
+      "type": "object",
+      "properties": {
+        "blocker": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Blocker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "additionalProperties": false
     },
     "BlockerEvent": {

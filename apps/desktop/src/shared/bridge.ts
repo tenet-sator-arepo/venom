@@ -118,9 +118,9 @@ export interface SealedAsk {
   readonly seconds: number;
 }
 
-export type BlockerStage = "ask" | "fixing" | "handed" | "clear";
+export type BlockerStage = "ask" | "fixing" | "handed" | "checking" | "still" | "clear";
 
-export type BlockerAction = "fix" | "close" | "tuck" | "show";
+export type BlockerAction = "fix" | "reload" | "resume" | "close" | "tuck" | "show";
 
 export interface BlockerView {
   readonly kind: BlockerKind;

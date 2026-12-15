@@ -4,7 +4,7 @@ import { useBlocker } from "../use-blocker.ts";
 import { useTheme } from "../use-theme.ts";
 import { blockerLines, blockerWords } from "./blocker-words.ts";
 import { Gem } from "./Emblem.tsx";
-import { Icon } from "./Icon.tsx";
+import { Icon, type IconName } from "./Icon.tsx";
 
 type Shade = readonly [string, string, string];
 
@@ -114,7 +114,7 @@ function Aurora({ light }: { readonly light: boolean }) {
 function Orb({ view, shade, light }: { readonly view: BlockerView; readonly shade: Shade; readonly light: boolean }) {
   const [a, b, c] = shade;
   const settled = view.stage === "clear" || view.stage === "handed";
-  const fixing = view.stage === "fixing";
+  const fixing = view.stage === "fixing" || view.stage === "checking";
   const filled = settled ? 1 : fixing ? 0.62 : 0;
   return (
     <div className="relative grid h-[300px] w-[300px] place-items-center">
@@ -166,11 +166,85 @@ function Orb({ view, shade, light }: { readonly view: BlockerView; readonly shad
   );
 }
 
+function Primary({ text, icon, light, accent, second, onClick }: { readonly text: string; readonly icon: IconName; readonly light: boolean; readonly accent: string; readonly second: string; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      autoFocus
+      onClick={onClick}
+      className="relative flex h-[54px] items-center gap-3 overflow-hidden rounded-full px-8 text-[16px] font-semibold backdrop-blur-xl transition-transform active:scale-[0.98]"
+      style={{
+        color: light ? "#03140a" : "#ffffff",
+        background: light ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.06)",
+        boxShadow: `0 0 0 1px ${accent}cc, 0 0 36px -6px ${accent}, inset 0 1px 0 rgba(255,255,255,${light ? 1 : 0.25}), inset 0 0 22px ${accent}33`,
+      }}
+    >
+      <span className="vb-shimmer absolute inset-y-0 -left-1/2 w-1/2 skew-x-[-20deg]" style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent)" }} />
+      <span className="relative grid h-7 w-7 place-items-center rounded-full" style={{ background: `linear-gradient(135deg, ${accent}, ${second})`, color: "#03100a" }}>
+        <Icon name={icon} className="h-3.5 w-3.5" />
+      </span>
+      <span className="relative">{text}</span>
+      <kbd className="relative rounded-md px-2 py-0.5 font-mono text-[11px]" style={{ background: light ? "rgba(4,16,10,0.06)" : "rgba(255,255,255,0.1)", color: light ? "rgba(4,16,10,0.5)" : "rgba(255,255,255,0.5)" }}>
+        ↵
+      </kbd>
+    </button>
+  );
+}
+
+function Ghost({ text, icon, light, accent, onClick }: { readonly text: string; readonly icon: IconName; readonly light: boolean; readonly accent: string; readonly onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-[36px] items-center gap-2 rounded-full px-4 text-[13.5px] font-semibold transition-transform active:scale-[0.97]"
+      style={{ color: light ? "#0b7a31" : accent, background: light ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.035)", boxShadow: `0 0 0 1px ${accent}55` }}
+    >
+      <Icon name={icon} className="h-3.5 w-3.5" />
+      {text}
+    </button>
+  );
+}
+
+function Quiet({ text, light, onClick }: { readonly text: string; readonly light: boolean; readonly onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="px-2 text-[13.5px] font-medium" style={{ color: light ? "rgba(4,16,10,0.45)" : "rgba(255,255,255,0.42)" }}>
+      {text}
+    </button>
+  );
+}
+
+function Moves({ view, light, accent, second, act }: { readonly view: BlockerView; readonly light: boolean; readonly accent: string; readonly second: string; readonly act: (action: BlockerAction) => void }) {
+  const words = blockerWords[view.kind];
+  const paint = { light, accent };
+  const waiting = view.stage === "fixing" || view.stage === "checking";
+  if (waiting) {
+    return (
+      <div className="mt-7 flex items-center gap-2">
+        {[0, 1, 2].map((dot) => (
+          <span key={dot} className="vb-twinkle h-2 w-2 rounded-full" style={{ background: accent, boxShadow: `0 0 12px ${accent}`, animationDelay: `${dot * 0.3}s`, animationDuration: "1.2s" }} />
+        ))}
+      </div>
+    );
+  }
+  const reload = { text: "Reload", icon: "retry" as IconName, action: "reload" as const };
+  const fix = words.fix === null ? null : { text: words.fix, icon: words.fixIcon, action: "fix" as const };
+  const main = view.stage === "clear" ? { text: "Resume", icon: "play" as IconName, action: "resume" as const } : view.stage === "ask" ? (fix ?? reload) : reload;
+  const side = view.stage === "ask" && fix !== null ? reload : view.stage === "still" ? fix : null;
+  return (
+    <div className="mt-7 flex flex-col items-center gap-3.5">
+      <Primary text={main.text} icon={main.icon} second={second} onClick={() => act(main.action)} {...paint} />
+      <div className="flex items-center gap-3">
+        {side !== null && <Ghost text={side.text} icon={side.icon} onClick={() => act(side.action)} {...paint} />}
+        <Quiet text={view.stage === "clear" ? "Later" : "Not now"} light={light} onClick={() => act("close")} />
+      </div>
+    </div>
+  );
+}
+
 function Scene({ view, light, act }: { readonly view: BlockerView; readonly light: boolean; readonly act: (action: BlockerAction) => void }) {
   const shade = view.stage === "clear" ? clearGreen : venomGreen;
   const [a, b, c] = shade;
   const lines = blockerLines(view);
-  const words = blockerWords[view.kind];
   return (
     <div className="grid h-screen w-screen place-items-center select-none">
       <style>{motion}</style>
@@ -215,40 +289,7 @@ function Scene({ view, light, act }: { readonly view: BlockerView; readonly ligh
             <p className="mt-2.5 max-w-[400px] text-[15px] leading-relaxed" style={{ color: light ? "#3d5246" : "rgba(255,255,255,0.62)" }}>
               {lines.whisper}
             </p>
-            {view.stage === "ask" && (
-              <div className="mt-7 flex flex-col items-center gap-3.5">
-                <button
-                  type="button"
-                  autoFocus
-                  onClick={() => act("fix")}
-                  className="relative flex h-[54px] items-center gap-3 overflow-hidden rounded-full px-8 text-[16px] font-semibold backdrop-blur-xl transition-transform active:scale-[0.98]"
-                  style={{
-                    color: light ? "#03140a" : "#ffffff",
-                    background: light ? "rgba(255,255,255,0.8)" : "rgba(255,255,255,0.06)",
-                    boxShadow: `0 0 0 1px ${a}cc, 0 0 36px -6px ${a}, inset 0 1px 0 rgba(255,255,255,${light ? 1 : 0.25}), inset 0 0 22px ${a}33`,
-                  }}
-                >
-                  <span className="vb-shimmer absolute inset-y-0 -left-1/2 w-1/2 skew-x-[-20deg]" style={{ background: "linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent)" }} />
-                  <span className="relative grid h-7 w-7 place-items-center rounded-full" style={{ background: `linear-gradient(135deg, ${a}, ${b})`, color: "#03100a" }}>
-                    <Icon name={words.icon === "lock" ? "lock" : "sparkle"} className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="relative">{words.fix}</span>
-                  <kbd className="relative rounded-md px-2 py-0.5 font-mono text-[11px]" style={{ background: light ? "rgba(4,16,10,0.06)" : "rgba(255,255,255,0.1)", color: light ? "rgba(4,16,10,0.5)" : "rgba(255,255,255,0.5)" }}>
-                    ↵
-                  </kbd>
-                </button>
-                <button type="button" onClick={() => act("close")} className="text-[13.5px] font-medium" style={{ color: light ? "rgba(4,16,10,0.45)" : "rgba(255,255,255,0.42)" }}>
-                  Not now
-                </button>
-              </div>
-            )}
-            {view.stage === "fixing" && (
-              <div className="mt-7 flex items-center gap-2">
-                {[0, 1, 2].map((dot) => (
-                  <span key={dot} className="vb-twinkle h-2 w-2 rounded-full" style={{ background: a, boxShadow: `0 0 12px ${a}`, animationDelay: `${dot * 0.3}s`, animationDuration: "1.2s" }} />
-                ))}
-              </div>
-            )}
+            <Moves view={view} light={light} accent={a} second={b} act={act} />
           </div>
         </div>
       </section>

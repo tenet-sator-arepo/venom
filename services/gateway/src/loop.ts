@@ -193,6 +193,7 @@ interface Driving {
   readonly still: Set<string>;
   readonly orders: Map<EngineId, readonly string[]>;
   blocked: boolean;
+  carryOn: boolean;
 }
 
 interface Clicked {
@@ -215,7 +216,7 @@ interface Turn {
   start: ScreenOpen | null;
   sure: ReplayStep[];
   sureOf: number;
-  readonly deadline: number;
+  deadline: number;
   spent: TokenUsage;
   budget: number;
   failures: number;
@@ -531,7 +532,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), blocked: false };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), blocked: false, carryOn: false };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -573,6 +574,25 @@ export class GoalLoop {
     if (driving.pause === "soon") {
       this.#wake(driving);
     }
+    return true;
+  }
+
+  async reload(accountId: string, taskId: string): Promise<Blocker | null | undefined> {
+    const driving = this.#driving.get(taskId);
+    if (driving === undefined || driving.accountId !== accountId || !driving.blocked) {
+      return undefined;
+    }
+    const found = await this.#diagnose(driving);
+    return found.blocker === null || found.blocker === "models" ? null : { kind: found.blocker, task_id: taskId, balance: found.balance };
+  }
+
+  resume(accountId: string, taskId: string): boolean {
+    const driving = this.#driving.get(taskId);
+    if (driving === undefined || driving.accountId !== accountId || !driving.blocked) {
+      return false;
+    }
+    driving.carryOn = true;
+    this.#wake(driving);
     return true;
   }
 
@@ -809,9 +829,12 @@ export class GoalLoop {
         return this.#thinkAgain(driving, turn, reply.reason === "timeout" ? slowThinkingWords : reply.reason === "rate_limited" ? busyThinkingWords : lostThinkingWords);
       }
       if (reply.reason === "refused") {
-        await this.#end(driving, turn, "failed", goalPowerWords(turn.task, reply.detail), endBriefs.power, reply.detail);
-        await this.#blocked(driving, lastingBlockers);
-        return false;
+        const waited = await this.#stuck(driving, turn, reply.detail, lastingBlockers);
+        if (waited === null) {
+          await this.#end(driving, turn, "failed", goalPowerWords(turn.task, reply.detail), endBriefs.power, reply.detail);
+          return false;
+        }
+        return waited;
       }
       return this.#stumbled(driving, turn);
     }
@@ -1278,7 +1301,10 @@ export class GoalLoop {
     }
     turn.hiccups += 1;
     if (turn.hiccups === 1) {
-      await this.#blocked(driving);
+      const waited = await this.#stuck(driving, turn, words, null);
+      if (waited !== null) {
+        return waited;
+      }
     }
     const wait = Math.min(this.#limits.retryMs * turn.hiccups, longestThinkingWaitMs);
     if (Date.now() + wait > turn.deadline) {
@@ -1316,14 +1342,33 @@ export class GoalLoop {
     return true;
   }
 
-  async #blocked(driving: Driving, lasting: ReadonlySet<BlockerKind> | null = null): Promise<void> {
-    const found = await this.#options.brain.doctor(driving.abort.signal).catch((): Diagnosis => ({ blocker: "brain", balance: null }));
+  async #stuck(driving: Driving, turn: Turn, words: string, only: ReadonlySet<BlockerKind> | null): Promise<boolean | null> {
+    const found = await this.#diagnose(driving);
     const kind = found.blocker;
-    if (kind === null || driving.abort.signal.aborted || (lasting !== null && !lasting.has(kind))) {
-      return;
+    if (kind === null || kind === "models" || driving.abort.signal.aborted || (only !== null && !only.has(kind))) {
+      return null;
     }
-    driving.blocked = lasting === null;
+    if (turn.held !== "thinking" && !(await this.#hold(driving, turn, "thinking", words))) {
+      return false;
+    }
+    driving.blocked = true;
+    driving.carryOn = false;
     this.#options.publishBlocker(driving.accountId, uuidv7(), { kind, task_id: driving.taskId, balance: found.balance });
+    const since = Date.now();
+    while (!driving.carryOn) {
+      if (driving.abort.signal.aborted || this.#options.closing.aborted) {
+        return false;
+      }
+      await this.#pause(driving, this.#limits.totalMs);
+    }
+    driving.carryOn = false;
+    turn.deadline += Date.now() - since;
+    turn.hiccups = 0;
+    return true;
+  }
+
+  #diagnose(driving: Driving): Promise<Diagnosis> {
+    return this.#options.brain.doctor(driving.abort.signal).catch((): Diagnosis => ({ blocker: "brain", balance: null }));
   }
 
   #unblock(driving: Driving): void {

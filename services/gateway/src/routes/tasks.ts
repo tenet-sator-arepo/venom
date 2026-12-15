@@ -1,4 +1,4 @@
-import { CommandReport, ConfirmAnswer, Id, ObservationReport, SpotReport, StepOutputChunk, TaskControl, TaskDrill, TaskMoves } from "@venom/contracts";
+import { BlockerCheck, CommandReport, ConfirmAnswer, Id, ObservationReport, SpotReport, StepOutputChunk, TaskControl, TaskDrill, TaskMoves } from "@venom/contracts";
 import { refuseTasks } from "@venom/tasks";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -15,6 +15,8 @@ const MoveParams = z.strictObject({ task_id: Id, move_id: Id });
 const lookBodyLimit = 3 * 1024 * 1024;
 
 const notWaiting = "That command is not waiting for an answer.";
+
+const notHeld = "That job is not waiting on a blocker.";
 
 export function taskRoutes(app: FastifyInstance, context: GatewayContext): void {
   const { tasks, goals, runner, loop, acting, broadcastTask } = context;
@@ -70,6 +72,25 @@ export function taskRoutes(app: FastifyInstance, context: GatewayContext): void 
     const { task_id } = TaskParams.parse(request.params);
     if (!loop.interrupted(device.id, task_id)) {
       throw notFound("VENOM is not working on that job on this device.");
+    }
+    return reply.code(204).send();
+  });
+
+  app.post("/v1/tasks/:task_id/blocker/reload", async (request) => {
+    const { account_id } = requireSignedIn(request);
+    const { task_id } = TaskParams.parse(request.params);
+    const blocker = await loop.reload(account_id, task_id);
+    if (blocker === undefined) {
+      throw notFound(notHeld);
+    }
+    return BlockerCheck.parse({ blocker });
+  });
+
+  app.post("/v1/tasks/:task_id/blocker/resume", async (request, reply) => {
+    const { account_id } = requireSignedIn(request);
+    const { task_id } = TaskParams.parse(request.params);
+    if (!loop.resume(account_id, task_id)) {
+      throw notFound(notHeld);
     }
     return reply.code(204).send();
   });

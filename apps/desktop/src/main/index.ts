@@ -366,11 +366,11 @@ function wire(): void {
       case "brain":
         return "handed";
       case "offline":
-        return (await rejoinWifi()) ? "waiting" : "failed";
+        return (await rejoinWifi()) ? "handed" : "failed";
       case "models": {
         const now = await gateway.power();
         const next = now.ok && now.power.engine === "oracle" ? "turbo" : "oracle";
-        return (await gateway.chooseEngine(next)).ok ? "waiting" : "failed";
+        return (await gateway.chooseEngine(next)).ok ? "handed" : "failed";
       }
     }
   };
@@ -378,6 +378,8 @@ function wire(): void {
     create: () => centerCard(createBlocker()),
     deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
     fix: fixBlocker,
+    reload: (taskId) => gateway.reloadBlocker(taskId),
+    resume: (taskId) => gateway.resumeBlocker(taskId),
   });
   const beckon = new Beckon({ window: () => mainWindow, deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null) });
   tray = new VenomTray(appIcon, () => companion.reveal());

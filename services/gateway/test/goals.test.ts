@@ -123,6 +123,15 @@ function blockers(events: readonly GatewayEvent[]) {
   return events.flatMap((event) => (event.type === "blocker" ? [event.blocker] : []));
 }
 
+async function reload(session: DeviceSession, taskId: string): Promise<{ readonly status: number; readonly blocker: unknown }> {
+  const response = await call(gateway.base, "POST", `/v1/tasks/${taskId}/blocker/reload`, { token: session.device_token });
+  return { status: response.status, blocker: response.status === 200 ? ((await response.json()) as { blocker: unknown }).blocker : undefined };
+}
+
+async function resume(session: DeviceSession, taskId: string): Promise<number> {
+  return (await call(gateway.base, "POST", `/v1/tasks/${taskId}/blocker/resume`, { token: session.device_token })).status;
+}
+
 function goal(status: Task["status"]) {
   return (event: GatewayEvent): event is TaskEvent => event.type === "task" && event.task.kind === "goal" && event.task.status === status;
 }
@@ -360,26 +369,33 @@ describe("gentle when the connection drops", () => {
     expect(again.moves).toHaveLength(1);
   }, drillMs);
 
-  it("holds the job while the thinking service cannot be reached, and carries on when it answers again", async () => {
-    let calls = 0;
+  it("holds the job on a blocker until she clicks Reload and then Resume, and never carries on by itself", async () => {
+    let down = true;
     const script = movesWith([typing, finished]);
-    gateway.brain.mover = (request) => {
-      calls += 1;
-      return calls <= 4 ? { type: "failed", reason: "unavailable", detail: "The model service could not be reached.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } : script(request);
-    };
+    gateway.brain.mover = (request) => (down ? { type: "failed", reason: "unavailable", detail: "The model service could not be reached.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } : script(request));
     gateway.brain.doctored = "unreachable";
     const diagnosed = gateway.brain.diagnosed;
     const { here, near } = await account();
     await say(here, "Write a shopping list in Notepad");
     const lost = (await near.until(venom("report", "Ooh, I cannot reach my thinking right now, buddy"))) as MessageEvent;
-    expect(lost.message.task_id).not.toBeNull();
+    const taskId = lost.message.task_id ?? "";
+    await near.until((event) => event.type === "blocker" && event.blocker !== null);
+    expect(await reload(here, taskId)).toEqual({ status: 200, blocker: { kind: "brain", task_id: taskId, balance: null } });
+    down = false;
+    gateway.brain.doctored = { blocker: "models", balance: null };
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(near.events.some(goal("completed"))).toBe(false);
+    expect(near.moves).toHaveLength(0);
+    expect(await reload(here, taskId)).toEqual({ status: 200, blocker: null });
+    expect(await resume(here, taskId)).toBe(204);
     await near.until(venom("report", "I can think again."));
     await near.until(goal("completed"));
     expect(near.events.filter(venom("report", "Ooh, I cannot reach my thinking"))).toHaveLength(1);
     expect(near.moves).toHaveLength(1);
-    expect(blockers(near.events)).toEqual([{ kind: "brain", task_id: lost.message.task_id, balance: null }, null]);
-    expect(gateway.brain.diagnosed - diagnosed).toBe(1);
-    gateway.brain.doctored = { blocker: "models", balance: null };
+    expect(blockers(near.events)).toEqual([{ kind: "brain", task_id: taskId, balance: null }, null]);
+    expect(gateway.brain.diagnosed - diagnosed).toBe(3);
+    expect(await resume(here, taskId)).toBe(404);
+    expect((await reload(here, taskId)).status).toBe(404);
   }, drillMs);
 
   it("says the thinking models were slow, not the network, when every model took too long, and carries on", async () => {
@@ -408,7 +424,7 @@ describe("gentle when the connection drops", () => {
     await near.until(venom("report", "My thinking models are busy with other requests for a moment, buddy. Your network and your credit are fine."));
     await near.until(goal("completed"));
     expect(near.events.some(venom("report", "Ooh, I cannot reach my thinking"))).toBe(false);
-    expect(blockers(near.events).map((blocker) => blocker?.kind ?? null)).toEqual(["models", null]);
+    expect(blockers(near.events)).toEqual([]);
   }, drillMs);
 
   it("pauses with my brain isn't thinking well when every answer is junk, and switches to a stronger engine when she picks it", async () => {
@@ -497,21 +513,26 @@ describe("gentle when the connection drops", () => {
     expect(poor.near.events.some((event) => event.type === "task" && event.task.asking?.stuck != null)).toBe(false);
   }, drillMs);
 
-  it("pauses kindly at once when the model account is out of credit", async () => {
+  it("holds the job when the model account is out of credit, and carries on once she adds credit and clicks Resume", async () => {
+    let unpaid = true;
+    const script = movesWith([typing, finished]);
     gateway.brain.doctored = { blocker: "credit", balance: 0.12 };
-    gateway.brain.mover = () => ({ type: "failed", reason: "refused", detail: "Ooh, I am out of thinking power for now, buddy: VENOM's model account has run out of credit and needs more before I can carry on.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } });
+    gateway.brain.mover = (request) => (unpaid ? { type: "failed", reason: "refused", detail: "Ooh, I am out of thinking power for now, buddy: VENOM's model account has run out of credit and needs more before I can carry on.", usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } } : script(request));
     const { here, near } = await account();
     await say(here, "Open Notepad");
     const paused = (await near.until(venom("report", "Ooh, I am out of thinking power for now, buddy"))) as MessageEvent;
-    expect(paused.message.text).toContain('I paused "Open Notepad" after 0 moves. Say carry on when you are ready, and I will pick it up from the screen.');
-    const ended = (await near.until(goal("failed"))) as TaskEvent;
-    expect(ended.task.brief).toBe("Not enough power left");
-    expect(gateway.brain.moves.filter((request) => request.goal === "Open Notepad")).toHaveLength(1);
-    await near.until((event) => event.type === "blocker");
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(blockers(near.events)).toEqual([{ kind: "credit", task_id: ended.task.id, balance: 0.12 }]);
+    const taskId = paused.message.task_id ?? "";
+    await near.until((event) => event.type === "blocker" && event.blocker !== null);
+    expect(near.events.some(goal("failed"))).toBe(false);
+    expect(blockers(near.events)).toEqual([{ kind: "credit", task_id: taskId, balance: 0.12 }]);
+    expect(await reload(here, taskId)).toEqual({ status: 200, blocker: { kind: "credit", task_id: taskId, balance: 0.12 } });
+    unpaid = false;
     gateway.brain.doctored = { blocker: "models", balance: null };
-  });
+    expect(await reload(here, taskId)).toEqual({ status: 200, blocker: null });
+    expect(await resume(here, taskId)).toBe(204);
+    await near.until(goal("completed"));
+    expect(blockers(near.events).at(-1)).toBeNull();
+  }, drillMs);
 });
 
 describe("the device in use, and a locked computer", () => {
@@ -595,7 +616,7 @@ describe("gentle when she takes the mouse or keyboard", () => {
     expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
   });
 
-  it("never counts what she does while VENOM is blocked, and carries on by itself when the brain is back", async () => {
+  it("never counts what she does while VENOM is blocked, and carries on when she clicks Resume", async () => {
     let down = true;
     const script = movesWith([typing, finished]);
     gateway.brain.doctored = "unreachable";
@@ -612,6 +633,8 @@ describe("gentle when she takes the mouse or keyboard", () => {
     const taskId = blocked.blocker?.task_id ?? "";
     expect(await interrupt(here, taskId)).toBe(204);
     down = false;
+    gateway.brain.doctored = { blocker: "models", balance: null };
+    expect(await resume(here, taskId)).toBe(204);
 
     await near.until(goal("completed"));
     expect(near.events.some(venom("report", "Ooh, you go first, buddy."))).toBe(false);
