@@ -2,7 +2,8 @@ import { progressOf, type GatewayEvent, type Message, type Task, type TaskMove }
 import { describe, expect, it, vi } from "vitest";
 import { CompanionController, type CompanionWindow, type MainWindow } from "../src/main/companion.ts";
 import { companionView, confirmTitle, lastTalk, saidDuring } from "../src/renderer/src/companion-state.ts";
-import { headView, talkingMs } from "../src/renderer/src/head-view.ts";
+import { headLook, headView } from "../src/renderer/src/head-view.ts";
+import type { CallState } from "../src/renderer/src/voice/call.ts";
 
 const accountId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const deviceId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -110,33 +111,53 @@ describe("what the companion on the screen shows", () => {
 });
 
 describe("VENOM's head, only for what she says out loud", () => {
-  const shown = (task: Task, moves: readonly TaskMove[] = [opening("done")]) => headView(companionView([task], () => moves, deviceId));
+  const away: CallState = { phase: "away", heard: null, note: null };
+  const view = (task: Task, moves: readonly TaskMove[] = [opening("done")]) => companionView([task], () => moves, deviceId);
+  const shown = (task: Task, moves?: readonly TaskMove[]) => headView(view(task, moves), false);
 
   it("comes only for what she says by voice, and leaves everything she types to the popup", () => {
     expect(shown(goal("running"))).toBeNull();
     expect(shown(goal("running", { direct: true }))).toBeNull();
     expect(shown(goal("completed", { result: "Done. Gmail is open." }))).toBeNull();
-    expect(shown(goal("running", { spoken: true }))).toMatchObject({ mood: "think", busy: true, choices: [] });
-    expect(headView({ kind: "ready", last: null, talk: null })).toBeNull();
+    expect(shown(goal("running", { spoken: true }))).toMatchObject({ line: null, busy: true, choices: [] });
+    expect(headView({ kind: "ready", last: null, talk: null }, false)).toBeNull();
   });
 
-  it("says what happened and stays for the next thing", () => {
-    expect(shown(goal("completed", { spoken: true, result: "Done. Chrome is open now." }))).toMatchObject({ mood: "talk", words: "Chrome is open now.", busy: false });
-    expect(shown(goal("stopped", { spoken: true }))).toMatchObject({ words: "I stopped there." });
+  it("comes over anything while she is talking to it", () => {
+    expect(headView(view(goal("running")), true)).toMatchObject({ words: "On it..." });
+    expect(headView({ kind: "ready", last: null, talk: null }, true)).toMatchObject({ line: null, busy: false });
   });
 
-  it("asks with her choices, and a move that needs her gets a no and a yes", () => {
+  it("says what happened", () => {
+    expect(headView(view(goal("completed", { spoken: true, result: "Done. Chrome is open now." })), true)).toMatchObject({ line: { key: taskId, words: "Chrome is open now.", tap: false }, busy: false });
+    expect(headView(view(goal("stopped", { spoken: true })), true)).toMatchObject({ words: "I stopped there." });
+  });
+
+  it("asks with her choices, and a move that needs her waits for a tap", () => {
     const which = goal("awaiting_confirmation", { spoken: true, asking: { question: "Which one, buddy?", choices: ["Work", "Home"], stuck: null, pause: null } });
-    expect(shown(which)).toMatchObject({ words: "Which one, buddy?", choices: [{ words: "Work", kind: "say" }, { words: "Home", kind: "say" }] });
-    expect(shown(goal("awaiting_confirmation", { spoken: true }), [opening("asking")])).toMatchObject({ words: "Open mail.google.com?", choices: [{ kind: "decline" }, { kind: "approve" }] });
+    expect(shown(which)).toMatchObject({ line: { tap: false }, choices: [{ words: "Work", kind: "say" }, { words: "Home", kind: "say" }] });
+    expect(shown(goal("awaiting_confirmation", { spoken: true }), [opening("asking")])).toMatchObject({ line: { words: "Open mail.google.com?", tap: true }, choices: [{ kind: "decline" }, { kind: "approve" }] });
   });
 
   it("answers a question she asks between two instructions", () => {
-    const last = goal("completed", { spoken: true });
     const asked = line("06", "user", "what is a tab?", "2026-12-02T08:05:00.000Z");
-    expect(headView({ kind: "ready", last, talk: { asked, reply: null, writing: null, failure: null } })).toMatchObject({ mood: "think" });
-    expect(headView({ kind: "ready", last, talk: { asked, reply: line("07", "venom", "One **page** in the browser.", "2026-12-02T08:05:02.000Z"), writing: null, failure: null } })).toMatchObject({ mood: "talk", words: "One page in the browser." });
-    expect(talkingMs("Done.")).toBeLessThan(talkingMs("Done, and the page you wanted is open."));
+    const talk = { asked, reply: null, writing: null, failure: null };
+    expect(headView({ kind: "ready", last: null, talk }, true)).toMatchObject({ line: null });
+    const reply = line("07", "venom", "One **page** in the browser.", "2026-12-02T08:05:02.000Z");
+    expect(headView({ kind: "ready", last: null, talk: { ...talk, reply } }, true)).toMatchObject({ line: { key: reply.id, words: "One page in the browser." } });
+  });
+
+  it("listens, thinks and talks with its face", () => {
+    const ended = headView(view(goal("completed", { spoken: true, result: "Done. Chrome is open now." })), true);
+    const asking = headView(view(goal("awaiting_confirmation", { spoken: true }), [opening("asking")]), true);
+    if (ended === null || asking === null) {
+      throw new Error("The head is missing.");
+    }
+    expect(headLook(ended, { ...away, phase: "listening" }, true)).toMatchObject({ mode: "listen", words: "I'm listening" });
+    expect(headLook(ended, { ...away, phase: "waiting", heard: "open my mail" }, true)).toMatchObject({ mode: "think", words: '"open my mail"' });
+    expect(headLook(ended, { ...away, phase: "speaking" }, true)).toMatchObject({ mode: "talk", words: "Chrome is open now." });
+    expect(headLook(asking, { ...away, phase: "waiting" }, true)).toMatchObject({ mode: "rest", choices: [{ kind: "decline" }, { kind: "approve" }] });
+    expect(headLook(ended, { ...away, note: "No microphone." }, true)).toMatchObject({ mode: "rest", words: "No microphone." });
   });
 });
 
@@ -297,6 +318,18 @@ describe("the companion window on the laptop", () => {
     expect(companion.visible).toBe(true);
     main.restore();
     control.mainChanged();
+    expect(companion.visible).toBe(false);
+  });
+
+  it("shows the head over the open VENOM window when she calls it, also after she hid it", () => {
+    const { control, companion, main } = controller();
+    control.tuck();
+    control.call();
+    control.fit(404, 330, false, "crown");
+    expect(companion.visible).toBe(true);
+    expect(main.minimized).toBe(false);
+    control.fit(0, 0, false);
+    control.fit(424, 260, false, "corner");
     expect(companion.visible).toBe(false);
   });
 

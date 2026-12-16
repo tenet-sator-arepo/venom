@@ -1,0 +1,46 @@
+import { useEffect, useRef, useState } from "react";
+import type { VenomBridge } from "../../shared/bridge.ts";
+import { Call, type CallState, type Line } from "./voice/call.ts";
+import { listen, play } from "./voice/sound.ts";
+
+export function useVoice(bridge: VenomBridge, line: Line | null, working: boolean, open: boolean): { readonly call: CallState; readonly end: () => void; readonly wait: () => void } {
+  const [state, setState] = useState<CallState>({ phase: "away", heard: null, note: null });
+  const latest = useRef({ line, working, open });
+  latest.current = { line, working, open };
+  const [call] = useState(
+    () =>
+      new Call({
+        listen,
+        hear: async (audio) => {
+          const heard = await bridge.hear(audio);
+          return heard.ok ? { ok: true, text: heard.text } : { ok: false, reason: heard.reason };
+        },
+        send: (text) => bridge.send(text, true),
+        speak: async (words) => {
+          const spoken = await bridge.speak(words);
+          return spoken.ok ? spoken.audio : null;
+        },
+        play,
+        working: () => latest.current.working,
+        changed: setState,
+      }),
+  );
+  useEffect(() => {
+    const stop = bridge.onVoice(() => {
+      if (latest.current.open) {
+        call.press(latest.current.line);
+      }
+    });
+    return () => {
+      stop();
+      call.end();
+    };
+  }, [bridge, call]);
+  useEffect(() => call.saw(line), [call, line?.key, line?.words, state.phase]);
+  useEffect(() => {
+    if (!open && state.phase !== "away" && state.phase !== "waiting") {
+      call.end();
+    }
+  }, [call, open, state.phase]);
+  return { call: state, end: () => call.end(), wait: () => call.wait(latest.current.line) };
+}

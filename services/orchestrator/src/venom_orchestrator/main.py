@@ -15,6 +15,7 @@ from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.embeddings import OpenRouterEmbedder, listed_embedding_models
 from venom_reasoning.openrouter_provider import OpenRouterProvider, create_client, listed_models
 from venom_reasoning.reasoner import Reasoner
+from venom_reasoning.voice import OpenRouterVoice
 
 
 class RequestIdDefault(logging.Filter):
@@ -68,7 +69,7 @@ def main() -> None:
             "TEST DRIVE is on: every engine answers with OpenRouter free models. Turn it off when OpenRouter has credit.",
         )
     uvicorn.run(
-        create_app(orchestrator, embeddings, chooser, teacher, background, provider.diagnose),
+        create_app(orchestrator, embeddings, chooser, teacher, background, provider.diagnose, OpenRouterVoice(client)),
         host=settings.host,
         port=settings.port,
         log_level=settings.log_level,

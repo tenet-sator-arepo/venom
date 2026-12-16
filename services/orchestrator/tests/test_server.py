@@ -4,16 +4,18 @@ import httpx2
 import pytest
 from pydantic import TypeAdapter
 
-from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardDone, GuardReply, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, TeachDone, TeachReply, TurnDone, TurnEvent
+from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardDone, GuardReply, HearReply, HearRequest, JudgeDone, JudgeReply, MoveChosen, MoveFailed, MoveReply, SpeakReply, SpeakRequest, TeachDone, TeachReply, TokenUsage, TurnDone, TurnEvent
 from venom_orchestrator.embedding import EmbeddingCatalogue, EmbeddingService
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import MoveChooser
 from venom_orchestrator.server import Diagnose, create_app
 from venom_orchestrator.teach import Teacher
 from venom_orchestrator.turns import Orchestrator
+from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.reasoner import Reasoner
 from venom_reasoning.testing import FixedEmbedder, ScriptedProvider, answer, structured
+from venom_reasoning.voice import Voice
 
 pytestmark = pytest.mark.anyio
 
@@ -43,6 +45,7 @@ def client(
     embedder: FixedEmbedder | None = None,
     embedding_model: str | None = "openai/text-embedding-3-small",
     diagnose: Diagnose | None = None,
+    voice: Voice | None = None,
 ) -> httpx2.AsyncClient:
     embeddings = EmbeddingCatalogue(embedding_model or "openai/text-embedding-3-small")
     if embedding_model is None:
@@ -56,6 +59,7 @@ def client(
         Teacher(reasoner, engines),
         None,
         diagnose,
+        voice,
     )
     return httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url="http://brain")
 
@@ -250,3 +254,28 @@ async def test_answers_the_doctor_with_what_the_provider_found_and_nothing_witho
 
     assert DoctorReply.model_validate_json(quiet.text).blocker is None
     assert DoctorReply.model_validate_json(found.text) == DoctorReply(blocker="credit", balance=0.12)
+
+
+async def test_hears_and_speaks_or_says_why_not() -> None:
+    class Scripted:
+        async def hear(self, asked: HearRequest) -> HearReply:
+            if asked.audio == "AAAA":
+                raise ReasoningError("rate_limited", "Too many at once.")
+            return HearReply(text="open chrome", model="ear", usage=TokenUsage(input_tokens=0, output_tokens=0, cost_micro_usd=3))
+
+        async def speak(self, asked: SpeakRequest) -> SpeakReply:
+            return SpeakReply(audio="SUQz", model="mouth", usage=TokenUsage(input_tokens=0, output_tokens=0, cost_micro_usd=len(asked.text)))
+
+    request_id = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01"
+    async with client(ScriptedProvider({}), voice=Scripted()) as brain:
+        heard = await brain.post("/v1/voice/hear", json={"request_id": request_id, "audio": "UklGRg=="})
+        away = await brain.post("/v1/voice/hear", json={"request_id": request_id, "audio": "AAAA"})
+        spoken = await brain.post("/v1/voice/speak", json={"request_id": request_id, "text": "Hello"})
+        empty = await brain.post("/v1/voice/speak", json={"request_id": request_id, "text": ""})
+    async with client(ScriptedProvider({})) as brain:
+        missing = await brain.post("/v1/voice/speak", json={"request_id": request_id, "text": "Hello"})
+
+    assert heard.json()["text"] == "open chrome"
+    assert (away.status_code, away.json()["error"]) == (503, "rate_limited")
+    assert spoken.json()["usage"]["cost_micro_usd"] == 5
+    assert (empty.status_code, missing.status_code) == (400, 503)

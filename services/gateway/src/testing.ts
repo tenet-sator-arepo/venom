@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, NextMove, TurnEvent, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ScreenOpen, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
+import { EngineId, NextMove, TurnEvent, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type HearRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ScreenOpen, type SpeakRequest, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
 import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
@@ -23,6 +23,9 @@ export interface ScriptedBrain extends Brain {
   readonly lessons: TeachRequest[];
   readonly judged: JudgeRequest[];
   readonly guarded: GuardRequest[];
+  readonly heard: HearRequest[];
+  readonly said: SpeakRequest[];
+  hears: string | null;
   script: BrainScript;
   mover: MoveScript;
   teacher: TeachScript;
@@ -109,6 +112,9 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     lessons: [],
     judged: [],
     guarded: [],
+    heard: [],
+    said: [],
+    hears: "open chrome",
     script,
     mover: giveUp,
     teacher: () => ({ type: "failed", reason: "not_configured", detail: "No how-to was scripted." }),
@@ -136,6 +142,17 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     async guard(request) {
       brain.guarded.push(request);
       return brain.guardian(request);
+    },
+    async hear(request) {
+      brain.heard.push(request);
+      if (brain.hears === null) {
+        throw new BrainError("refused", { cause: new Error("the listening model is away") });
+      }
+      return { text: brain.hears, model: "scripted-ear", usage: scriptedUsage };
+    },
+    async speak(request) {
+      brain.said.push(request);
+      return { audio: "SUQz", model: "scripted-mouth", usage: scriptedUsage };
     },
     async doctor() {
       brain.diagnosed += 1;

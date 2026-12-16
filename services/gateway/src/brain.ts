@@ -1,8 +1,9 @@
-import { AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, JudgeReply, MoveReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type JudgeRequest, type MoveRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
+import { AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, MoveReply, SpeakReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type MoveRequest, type SpeakRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
 
 const doctorMs = 20_000;
+const voiceMs = 30_000;
 
 export interface Brain {
   turn(request: TurnRequest, signal: AbortSignal): AsyncGenerator<TurnEvent>;
@@ -10,6 +11,8 @@ export interface Brain {
   teach(request: TeachRequest, signal: AbortSignal): Promise<TeachReply>;
   judge(request: JudgeRequest, signal: AbortSignal): Promise<JudgeReply>;
   guard(request: GuardRequest, signal: AbortSignal): Promise<GuardReply>;
+  hear(request: HearRequest, signal: AbortSignal): Promise<HearReply>;
+  speak(request: SpeakRequest, signal: AbortSignal): Promise<SpeakReply>;
   doctor(signal: AbortSignal): Promise<DoctorReply>;
   engines(): Promise<readonly EngineId[]>;
   embed(request: EmbeddingRequest): Promise<Embeddings>;
@@ -52,6 +55,8 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
   const teachEndpoint = new URL("/v1/teach", url);
   const judgeEndpoint = new URL("/v1/judge", url);
   const guardEndpoint = new URL("/v1/guard", url);
+  const hearEndpoint = new URL("/v1/voice/hear", url);
+  const speakEndpoint = new URL("/v1/voice/speak", url);
   const doctorEndpoint = new URL("/v1/doctor", url);
   const enginesEndpoint = new URL("/v1/engines", url);
   const embeddingsEndpoint = new URL("/v1/embeddings", url);
@@ -95,6 +100,14 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
 
     async guard(request, signal) {
       return posted(guardEndpoint, request, signal, guardMs, GuardReply);
+    },
+
+    async hear(request, signal) {
+      return posted(hearEndpoint, request, signal, voiceMs, HearReply);
+    },
+
+    async speak(request, signal) {
+      return posted(speakEndpoint, request, signal, voiceMs, SpeakReply);
     },
 
     async doctor(signal) {

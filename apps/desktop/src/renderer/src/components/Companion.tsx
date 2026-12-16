@@ -6,7 +6,8 @@ import { briefWords, jobTitle } from "../chat-folds.ts";
 import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
-import { headView, type HeadChoice } from "../head-view.ts";
+import { headLook, headView, type HeadChoice } from "../head-view.ts";
+import { useVoice } from "../use-voice.ts";
 import { useBlocker } from "../use-blocker.ts";
 import { useSealed } from "../use-sealed.ts";
 import { useTasks } from "../use-tasks.ts";
@@ -519,8 +520,13 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const { held } = useBlocker(bridge);
   const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
   const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
-  const head = held === null && sealing.shown === null ? headView(live) : null;
-  const view = held === null && head === null ? live : ({ kind: "hidden" } as const);
+  const [called, setCalled] = useState(false);
+  const seen = headView(live, true);
+  const free = held === null && sealing.shown === null;
+  const { call, end, wait } = useVoice(bridge, seen?.line ?? null, live.kind !== "hidden" && live.kind !== "ready", free && seen !== null);
+  const inCall = call.phase !== "away" || call.note !== null;
+  const head = free ? headView(live, inCall) : null;
+  const view = held === null && head === null && !called ? live : ({ kind: "hidden" } as const);
   const question = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
@@ -587,8 +593,25 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     }
     await tasks.answerMove(view.task.id, view.move.id, "approve");
   };
+  const [told, setTold] = useState<string | null>(null);
+  useEffect(() => {
+    if (inCall) {
+      setCalled(true);
+    } else if (called) {
+      if (live.kind === "ready") {
+        void bridge.companionHide();
+      }
+      setCalled(false);
+    }
+  }, [bridge, inCall, called, live.kind]);
+  useEffect(() => {
+    if (call.phase === "speaking" || call.phase === "listening") {
+      setTold(seen?.line?.key ?? null);
+    }
+  }, [call.phase, seen?.line?.key]);
   const through = useCallback((on: boolean) => void bridge.companionThrough(on), [bridge]);
   const choose = (choice: HeadChoice) => {
+    wait();
     if (choice.kind === "say") {
       void say(choice.words);
     } else if (live.kind === "confirm") {
@@ -599,7 +622,18 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
 
   return (
     <div ref={root} className={`inline-flex select-none ${head === null ? "p-3" : "px-3 pb-3"}`}>
-      {head !== null && <Face view={head} busy={saying} stop={stop === null ? null : <StopOrb onClick={stop} />} onSay={(text) => void say(text)} onChoose={choose} onHide={hide} onThrough={through} />}
+      {head !== null && (
+        <Face
+          look={headLook(head, call, head.line?.key === told)}
+          stop={stop === null ? null : <StopOrb onClick={stop} />}
+          onChoose={choose}
+          onHide={() => {
+            end();
+            hide();
+          }}
+          onThrough={through}
+        />
+      )}
       {sealing.shown !== null && (
         <div role="alertdialog" aria-label={sealing.sealed ? "Sealed" : sealing.shown.asking} onKeyDown={sealing.key}>
           <Shell tone="green">

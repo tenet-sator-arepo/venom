@@ -189,7 +189,7 @@ class Orchestrator:
 
         request = self._request(
             turn,
-            "reply",
+            "talk" if turn.spoken else "reply",
             [*history, current(turn)],
             TextOutput(kind="text"),
             ANSWER_TOKENS,

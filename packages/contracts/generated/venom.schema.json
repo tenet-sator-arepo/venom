@@ -223,6 +223,18 @@
       "$ref": "#/$defs/HaltEvent"
     },
     {
+      "$ref": "#/$defs/HearAudio"
+    },
+    {
+      "$ref": "#/$defs/HeardWords"
+    },
+    {
+      "$ref": "#/$defs/HearReply"
+    },
+    {
+      "$ref": "#/$defs/HearRequest"
+    },
+    {
       "$ref": "#/$defs/HowTo"
     },
     {
@@ -593,6 +605,18 @@
     },
     {
       "$ref": "#/$defs/SkipStep"
+    },
+    {
+      "$ref": "#/$defs/SpeakReply"
+    },
+    {
+      "$ref": "#/$defs/SpeakRequest"
+    },
+    {
+      "$ref": "#/$defs/SpeakWords"
+    },
+    {
+      "$ref": "#/$defs/SpokenAudio"
     },
     {
       "$ref": "#/$defs/SpotCommand"
@@ -3162,6 +3186,75 @@
       ],
       "additionalProperties": false
     },
+    "HearAudio": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2400000,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        }
+      },
+      "required": [
+        "audio"
+      ],
+      "additionalProperties": false
+    },
+    "HeardWords": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "HearReply": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "text",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "HearRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "audio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2400000,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        }
+      },
+      "required": [
+        "request_id",
+        "audio"
+      ],
+      "additionalProperties": false
+    },
     "HowTo": {
       "type": "object",
       "properties": {
@@ -5727,7 +5820,8 @@
         "reply",
         "teach",
         "judge",
-        "guard"
+        "guard",
+        "talk"
       ]
     },
     "PublicKey": {
@@ -7669,6 +7763,79 @@
         "venom"
       ]
     },
+    "SpeakReply": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000000,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "audio",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "SpeakRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "request_id",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "SpeakWords": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "SpokenAudio": {
+      "type": "object",
+      "properties": {
+        "audio": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000000,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        }
+      },
+      "required": [
+        "audio"
+      ],
+      "additionalProperties": false
+    },
     "SpotCommand": {
       "type": "object",
       "properties": {
@@ -9215,6 +9382,10 @@
           "items": {
             "$ref": "#/$defs/ResumableJob"
           }
+        },
+        "spoken": {
+          "default": false,
+          "type": "boolean"
         },
         "text": {
           "$ref": "#/$defs/MessageText"

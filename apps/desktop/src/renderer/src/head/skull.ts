@@ -1,3 +1,5 @@
+export type HeadMode = "rest" | "listen" | "think" | "talk";
+
 export const skullMap = { across: 256, up: 320, low: -1.75, high: 1.119 } as const;
 
 type Spot = readonly [number, number, number];

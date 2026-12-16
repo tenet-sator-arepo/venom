@@ -9,6 +9,7 @@ import {
   EngineId,
   EngineList,
   GatewayEvent,
+  HeardWords,
   HowTo,
   HowToApplied,
   HowToList,
@@ -38,6 +39,7 @@ import {
   PowerStatus,
   RemoteSession,
   SafetySettings,
+  SpokenAudio,
   SendMessageAccepted,
   SendRemote,
   SendScreenSignal,
@@ -79,7 +81,9 @@ import type {
   PowerResult,
   PowerScoresResult,
   SafetyResult,
+  HearResult,
   SendResult,
+  SpeakResult,
   StepResult,
   TaughtResult,
   TaskResult,
@@ -133,6 +137,7 @@ const howToGone = "That how-to is no longer kept.";
 
 const howToUnreadable = "VENOM could not read that change to the how-to.";
 const lessonUnreadable = "VENOM could not read that how-to. Try a little shorter, buddy.";
+const voiceMs = 35_000;
 const teachMs = 160_000;
 const signalUnreadable = "VENOM could not read that live screen signal.";
 const remoteUnreadable = "VENOM could not read that touch.";
@@ -243,14 +248,32 @@ export class GatewayClient {
     return result.value;
   }
 
-  async send(text: unknown): Promise<SendResult> {
+  async hear(audio: unknown): Promise<HearResult> {
+    const result = await this.#api.request("POST", "/v1/voice/hear", { schema: HeardWords, body: { audio }, token: this.#token, timeoutMs: voiceMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, text: result.value.text };
+  }
+
+  async speak(text: unknown): Promise<SpeakResult> {
+    const result = await this.#api.request("POST", "/v1/voice/speak", { schema: SpokenAudio, body: { text }, token: this.#token, timeoutMs: voiceMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, audio: result.value.audio };
+  }
+
+  async send(text: unknown, spoken = false): Promise<SendResult> {
     const parsed = MessageText.safeParse(text);
     if (!parsed.success) {
       return { ok: false, code: "invalid_request", reason: "Write something before sending." };
     }
     const result = await this.#api.request("POST", "/v1/messages", {
       schema: SendMessageAccepted,
-      body: { text: parsed.data },
+      body: { text: parsed.data, spoken },
       token: this.#token,
     });
     if (!result.ok) {

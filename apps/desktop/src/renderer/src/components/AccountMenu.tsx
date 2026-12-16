@@ -1,6 +1,8 @@
 import { ruleLimits, type Account, type DrillKind, type OwnRule, type SkippableEffect } from "@venom/contracts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTheme } from "../use-theme.ts";
+import { pitchRange } from "../voice/pitch.ts";
+import { keepPitch, storedPitch } from "../voice/saved-pitch.ts";
 import { button, field, text } from "../ui.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
@@ -118,6 +120,32 @@ function OwnRules({ rules, saving, onAdd, onRemove }: { readonly rules: readonly
   );
 }
 
+function VoicePitch() {
+  const [pitch, setPitch] = useState(storedPitch);
+  return (
+    <label className="flex flex-col gap-2 py-3">
+      <span className="text-[14.5px] font-semibold text-ink">How deep I speak</span>
+      <input
+        type="range"
+        min={pitchRange.lowest}
+        max={pitchRange.highest}
+        step={pitchRange.step}
+        value={pitch}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          setPitch(next);
+          keepPitch(next);
+        }}
+        className="w-full accent-green-500 light:[color-scheme:light]"
+      />
+      <span className="flex justify-between text-[12.5px] text-ink-muted">
+        <span>Deep bass</span>
+        <span>Very thin</span>
+      </span>
+    </label>
+  );
+}
+
 function Group({ label, children }: { readonly label: string; readonly children: ReactNode }) {
   return (
     <section aria-label={label} className="flex flex-col gap-1.5">
@@ -208,6 +236,12 @@ export function AccountMenu({ account, rules, rulesBusy, onAddRule, onRemoveRule
               <Switch on={theme === "dark"} label="Dark theme" disabled={false} hint={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"} onFlip={flipTheme} />
             </Row>
           </Group>
+          {window.venom.frame !== undefined && (
+            <Group label="My voice">
+              <Row icon="mic" title="Talk to me" note="Press Ctrl + Shift + Space, anywhere on this computer" tile="tile-green" />
+              <VoicePitch />
+            </Group>
+          )}
           <Group label="Ask me before">
             {effects.map(({ effect, label, icon }) => {
               const asks = !skipped.includes(effect);

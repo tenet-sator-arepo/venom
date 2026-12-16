@@ -49,6 +49,7 @@ const rendererDevUrl = process.env["ELECTRON_RENDERER_URL"];
 const rendererFile = join(import.meta.dirname, "../renderer/index.html");
 const trustedOrigin = rendererDevUrl === undefined ? "file://" : new URL(rendererDevUrl).origin;
 const haltShortcut = "CommandOrControl+Shift+Backspace";
+const voiceShortcut = "CommandOrControl+Shift+Space";
 const sealedLength = 256;
 const unreadable = { ok: false, code: "invalid_request", reason: "VENOM could not read that request." } as const;
 
@@ -179,7 +180,7 @@ function createCompanion(): BrowserWindow {
     alwaysOnTop: true,
     focusable: true,
     icon: appIcon,
-    webPreferences: securePreferences,
+    webPreferences: { ...securePreferences, autoplayPolicy: "no-user-gesture-required" },
   });
   window.setAlwaysOnTop(true, "screen-saver");
   window.setContentProtection(true);
@@ -503,7 +504,7 @@ function wire(): void {
   handle(channels.teachHowTo, (said, draft) => gateway.teachHowTo(said, draft));
   handle(channels.keepTaughtHowTo, (howto) => gateway.keepTaughtHowTo(howto));
   handle(channels.history, () => gateway.history());
-  handle(channels.send, (text) => gateway.send(text));
+  handle(channels.send, (text, spoken) => gateway.send(text, spoken === true));
   handle(channels.retry, (requestId) => gateway.retry(requestId));
   handle(channels.stop, () => {
     if (sessions.view.kind === "signed_in") {
@@ -566,6 +567,16 @@ function wire(): void {
   })) {
     console.warn(`[venom] the stop shortcut ${haltShortcut} is taken by another app; use the Stop switch instead`);
   }
+  if (!globalShortcut.register(voiceShortcut, () => {
+    if (sessions.view.kind === "signed_in") {
+      companion.call();
+      broadcast(channels.voiceCalled, null);
+    }
+  })) {
+    console.warn(`[venom] the voice shortcut ${voiceShortcut} is taken by another app`);
+  }
+  handle(channels.hear, (audio) => gateway.hear(audio));
+  handle(channels.speak, (words) => gateway.speak(words));
   handle(channels.connection, () => gateway.state);
 
   app.on("before-quit", () => {

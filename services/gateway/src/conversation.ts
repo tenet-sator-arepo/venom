@@ -94,7 +94,7 @@ async function remember(exchange: Exchange, question: Question): Promise<Remembe
 }
 
 async function answer(exchange: Exchange, question: Question): Promise<void> {
-  const { store, brain, memory, loop, engine, trace, device, signal } = exchange;
+  const { store, brain, memory, loop, engine, spoken, trace, device, signal } = exchange;
   const asked = question.message;
   const remembered = await remember(exchange, question);
   const [history, recall, target, howtos, resumable, learnedFrom] = await Promise.all([
@@ -119,6 +119,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
     task_mode: target === null ? "plan" : "loop",
     howtos: howToChoices(offered, learnedFrom),
     jobs: jobs.map((job, index) => ({ number: index + 1, title: job.title, goal: job.goal })),
+    spoken,
     text: withoutLaterAsk(asked.text),
   });
   const spentBeforeAnswer = addUsage(recall.usage, remembered?.usage ?? nothingUsed);

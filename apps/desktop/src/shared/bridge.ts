@@ -174,6 +174,10 @@ export interface FrameBridge {
   onMaximized(listener: (maximized: boolean) => void): () => void;
 }
 
+export type HearResult = { readonly ok: true; readonly text: string } | Failure;
+
+export type SpeakResult = { readonly ok: true; readonly audio: string } | Failure;
+
 export type CompanionPlace = "corner" | "crown";
 
 export interface VenomBridge {
@@ -217,7 +221,7 @@ export interface VenomBridge {
   teachHowTo(said: readonly TaughtLine[], draft: TaughtHowTo | null): Promise<TaughtResult>;
   keepTaughtHowTo(howto: KeepTaughtHowTo): Promise<HowToResult>;
   history(): Promise<MessageHistory>;
-  send(text: string): Promise<SendResult>;
+  send(text: string, spoken?: boolean): Promise<SendResult>;
   retry(requestId: string): Promise<SendResult>;
   stop(): Promise<void>;
   halt(): Promise<HaltView>;
@@ -246,6 +250,9 @@ export interface VenomBridge {
   pointer(): Promise<Pointing | null>;
   companionFit(width: number, height: number, focus: boolean, place: CompanionPlace): Promise<void>;
   companionThrough(through: boolean): Promise<void>;
+  hear(audio: string): Promise<HearResult>;
+  speak(words: string): Promise<SpeakResult>;
+  onVoice(listener: () => void): () => void;
   companionOpen(): Promise<void>;
   companionHide(): Promise<void>;
   connection(): Promise<ConnectionState>;
@@ -325,6 +332,9 @@ export const channels = {
   pointer: "venom:pointer",
   companionFit: "venom:companion-fit",
   companionThrough: "venom:companion-through",
+  hear: "venom:hear",
+  speak: "venom:speak",
+  voiceCalled: "venom:voice-called",
   companionOpen: "venom:companion-open",
   companionHide: "venom:companion-hide",
   frameMinimize: "venom:frame-minimize",

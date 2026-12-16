@@ -21,6 +21,7 @@ import { LiveRequests } from "./requests.ts";
 import { TaskRunner, type SaidKind } from "./runner.ts";
 import { advisorRoutes } from "./routes/advisors.ts";
 import { ruleRoutes } from "./routes/rules.ts";
+import { voiceRoutes } from "./routes/voice.ts";
 import { deviceRoutes } from "./routes/devices.ts";
 import { identityRoutes } from "./routes/identity.ts";
 import { howToRoutes } from "./routes/howtos.ts";
@@ -302,6 +303,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
   laterRoutes(app, context);
   advisorRoutes(app, context);
   ruleRoutes(app, context);
+  voiceRoutes(app, context);
   howToRoutes(app, context);
   safetyRoutes(app, context);
   taskRoutes(app, context);

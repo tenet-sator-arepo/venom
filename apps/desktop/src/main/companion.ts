@@ -143,6 +143,14 @@ export class CompanionController {
     }
   }
 
+  call(): void {
+    this.#ensure();
+    if (this.#tucked) {
+      this.#tucked = false;
+      this.#options.mark("plain", "VENOM");
+    }
+  }
+
   reveal(): void {
     this.#forced = this.#blocked;
     this.#tucked = false;
@@ -203,7 +211,7 @@ export class CompanionController {
   }
 
   #showing(): boolean {
-    return !this.#tucked && this.#alone() && (!this.#blocked || this.#forced);
+    return !this.#tucked && (this.#alone() || this.#at === "crown") && (!this.#blocked || this.#forced);
   }
 
   #place(): CompanionWindow {

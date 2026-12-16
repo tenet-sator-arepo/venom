@@ -3,18 +3,19 @@ import json
 from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import aclosing, asynccontextmanager, suppress
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, JudgeRequest, MoveRequest, TeachRequest, TurnRequest
+from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, MoveRequest, SpeakRequest, TeachRequest, TurnRequest
 from venom_orchestrator.embedding import EmbeddingService
 from venom_orchestrator.moves import MoveChooser
 from venom_orchestrator.teach import Teacher
 from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.errors import ReasoningError
+from venom_reasoning.voice import Voice
 
 NDJSON = "application/x-ndjson"
 
@@ -29,6 +30,7 @@ def create_app(
     teacher: Teacher,
     background: Background | None = None,
     diagnose: Diagnose | None = None,
+    voice: Voice | None = None,
 ) -> Starlette:
     async def turns(request: Request) -> Response:
         try:
@@ -85,6 +87,20 @@ def create_app(
             return Response(failure.model_dump_json(), status_code=503, media_type="application/json")
         return Response(result.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
 
+    async def hear(request: Request) -> Response:
+        try:
+            asked = HearRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        return Response(status_code=503) if voice is None else await told(voice.hear(asked))
+
+    async def speak(request: Request) -> Response:
+        try:
+            asked = SpeakRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        return Response(status_code=503) if voice is None else await told(voice.speak(asked))
+
     async def engines(_request: Request) -> Response:
         available = AvailableEngines(available=orchestrator.catalogue.available())
         return Response(available.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
@@ -112,11 +128,22 @@ def create_app(
             Route("/v1/guard", guard, methods=["POST"]),
             Route("/v1/doctor", doctor, methods=["GET"]),
             Route("/v1/engines", engines, methods=["GET"]),
+            Route("/v1/voice/hear", hear, methods=["POST"]),
+            Route("/v1/voice/speak", speak, methods=["POST"]),
             Route("/v1/embeddings", embed, methods=["POST"]),
             Route("/healthz", health, methods=["GET"]),
         ],
         lifespan=lifespan,
     )
+
+
+async def told(work: Awaitable[BaseModel]) -> Response:
+    try:
+        reply = await work
+    except ReasoningError as error:
+        failure = EmbeddingFailure(error=error.reason, detail=error.detail)
+        return Response(failure.model_dump_json(), status_code=503, media_type="application/json")
+    return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
 
 
 def invalid(error: ValidationError) -> Response:

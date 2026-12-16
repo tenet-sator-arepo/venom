@@ -1,0 +1,160 @@
+export type CallPhase = "away" | "listening" | "hearing" | "waiting" | "speaking";
+
+export interface CallState {
+  readonly phase: CallPhase;
+  readonly heard: string | null;
+  readonly note: string | null;
+}
+
+export interface Line {
+  readonly key: string;
+  readonly words: string;
+  readonly tap: boolean;
+}
+
+export interface CallOptions {
+  readonly listen: (signal: AbortSignal) => Promise<string | null>;
+  readonly hear: (audio: string) => Promise<{ readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string }>;
+  readonly send: (text: string) => Promise<{ readonly ok: boolean; readonly reason?: string }>;
+  readonly speak: (words: string) => Promise<string | null>;
+  readonly play: (audio: string, signal: AbortSignal) => Promise<void>;
+  readonly working: () => boolean;
+  readonly changed: (state: CallState) => void;
+  readonly later?: (run: () => void, ms: number) => void;
+}
+
+export const callWords = {
+  deaf: "I can't reach your microphone, buddy. Check that it's on and that Windows lets desktop apps use it.",
+  again: "I didn't catch that, buddy.",
+} as const;
+
+const noteMs = 5000;
+const longestSpoken = 900;
+
+export function spokenPart(words: string): string {
+  if (words.length <= longestSpoken) {
+    return words;
+  }
+  const cut = words.slice(0, longestSpoken);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+  return end > 0 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" "));
+}
+
+export class Call {
+  readonly #options: CallOptions;
+  #state: CallState = { phase: "away", heard: null, note: null };
+  #turn = new AbortController();
+  #said: string | null = null;
+
+  constructor(options: CallOptions) {
+    this.#options = options;
+  }
+
+  get state(): CallState {
+    return this.#state;
+  }
+
+  press(line: Line | null): void {
+    if (this.#state.phase === "listening") {
+      this.end();
+      return;
+    }
+    this.#said = line?.key ?? this.#said;
+    void this.#listen();
+  }
+
+  wait(line: Line | null): void {
+    this.#said = line?.key ?? this.#said;
+    this.#fresh();
+    this.#change({ phase: "waiting", heard: null, note: null });
+  }
+
+  end(): void {
+    this.#turn.abort();
+    this.#change({ phase: "away", heard: null, note: null });
+  }
+
+  saw(line: Line | null): void {
+    if (this.#state.phase === "waiting" && line !== null && line.key !== this.#said) {
+      void this.#answer(line);
+    }
+  }
+
+  async #listen(): Promise<void> {
+    const turn = this.#fresh();
+    this.#change({ phase: "listening", heard: null, note: null });
+    const audio = await this.#options.listen(turn).catch(() => undefined);
+    if (turn.aborted) {
+      return;
+    }
+    if (audio === undefined) {
+      this.#leave(callWords.deaf);
+      return;
+    }
+    if (audio === null) {
+      this.#rest();
+      return;
+    }
+    this.#change({ phase: "hearing", heard: null, note: null });
+    const heard = await this.#options.hear(audio);
+    if (turn.aborted) {
+      return;
+    }
+    if (!heard.ok || heard.text.trim() === "") {
+      this.#leave(heard.ok ? callWords.again : heard.reason);
+      return;
+    }
+    this.#change({ phase: "waiting", heard: heard.text, note: null });
+    const sent = await this.#options.send(heard.text);
+    if (!sent.ok && !turn.aborted) {
+      this.#leave(sent.reason ?? callWords.again);
+    }
+  }
+
+  async #answer(line: Line): Promise<void> {
+    const turn = this.#fresh();
+    this.#said = line.key;
+    this.#change({ phase: "speaking", heard: null, note: null });
+    const audio = await this.#options.speak(spokenPart(line.words));
+    if (audio !== null && !turn.aborted) {
+      await this.#options.play(audio, turn).catch(() => undefined);
+    }
+    if (turn.aborted) {
+      return;
+    }
+    if (line.tap) {
+      this.wait(line);
+    } else {
+      void this.#listen();
+    }
+  }
+
+  #rest(): void {
+    if (this.#options.working()) {
+      this.wait(null);
+    } else {
+      this.end();
+    }
+  }
+
+  #leave(note: string): void {
+    const turn = this.#turn.signal;
+    this.#change({ phase: "away", heard: null, note });
+    (this.#options.later ?? ((run, ms) => void setTimeout(run, ms)))(() => {
+      if (!turn.aborted && this.#state.note === note) {
+        this.#rest();
+      }
+    }, noteMs);
+  }
+
+  #fresh(): AbortSignal {
+    this.#turn.abort();
+    this.#turn = new AbortController();
+    return this.#turn.signal;
+  }
+
+  #change(state: CallState): void {
+    this.#state = state;
+    this.#options.changed(state);
+  }
+}

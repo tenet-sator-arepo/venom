@@ -18,6 +18,7 @@ const turn: TurnRequest = {
   task_mode: "plan",
   howtos: [],
   jobs: [],
+  spoken: false,
   text: "Explain what a mutex is",
 };
 

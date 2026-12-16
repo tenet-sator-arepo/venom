@@ -1,54 +1,85 @@
 import type { Task } from "@venom/contracts";
 import { briefWords } from "./chat-folds.ts";
 import type { CompanionView } from "./companion-state.ts";
+import type { HeadMode } from "./head/skull.ts";
+import type { CallState, Line } from "./voice/call.ts";
 
 export type HeadChoice = { readonly words: string; readonly kind: "say" | "approve" | "decline" };
 
 export interface HeadView {
-  readonly task: Task;
-  readonly mood: "think" | "talk";
+  readonly line: Line | null;
   readonly words: string;
   readonly choices: readonly HeadChoice[];
   readonly busy: boolean;
 }
 
+export interface HeadLook {
+  readonly mode: HeadMode;
+  readonly words: string;
+  readonly choices: readonly HeadChoice[];
+}
+
 const say = (words: string): HeadChoice => ({ words, kind: "say" });
+const thinking = (words: string, busy: boolean): HeadView => ({ line: null, words, choices: [], busy });
+const asking = (key: string, words: string, choices: readonly HeadChoice[], tap = false): HeadView => ({ line: { key, words, tap }, words, choices, busy: true });
 
 function plain(text: string): string {
   return text.replace(/\*\*|__|`/gu, "").replace(/^#{1,6}\s+/gmu, "").trim();
 }
 
-export function headView(view: CompanionView): HeadView | null {
+function endingOf(task: Task): HeadView {
+  const told = briefWords(task);
+  const words = told === null ? "I stopped there." : `${told}.`;
+  return { line: { key: task.id, words, tap: false }, words, choices: [], busy: false };
+}
+
+export function headView(view: CompanionView, called: boolean): HeadView | null {
   switch (view.kind) {
     case "hidden":
     case "stuck":
       return null;
     case "ready": {
       const { last, talk } = view;
-      if (last === null || !last.spoken) {
+      if (!called) {
         return null;
       }
       if (talk === null) {
-        const told = briefWords(last);
-        return { task: last, mood: "talk", words: told === null ? "I stopped there." : `${told}.`, choices: [], busy: false };
+        return last === null ? thinking("Hey buddy.", false) : endingOf(last);
       }
-      const words = talk.reply !== null ? plain(talk.reply.text) : talk.failure !== null ? "I couldn't answer just now, buddy. Ask me again in a moment." : plain(talk.writing ?? "");
-      return { task: last, mood: words === "" ? "think" : "talk", words: words === "" ? "Let me think..." : words, choices: [], busy: false };
+      if (talk.reply !== null) {
+        const words = plain(talk.reply.text);
+        return { line: { key: talk.reply.id, words, tap: false }, words, choices: [], busy: false };
+      }
+      return talk.failure === null ? thinking(plain(talk.writing ?? "") || "Hmm...", false) : { ...asking(talk.asked.id, "I couldn't answer just now, buddy. Ask me again in a moment.", []), busy: false };
     }
     case "working":
-      return view.task.spoken ? { task: view.task, mood: "think", words: "On it...", choices: [], busy: true } : null;
+      return view.task.spoken || called ? thinking("On it...", true) : null;
     case "waiting":
-      return view.task.spoken ? { task: view.task, mood: "talk", words: "I'm holding on, buddy. Say carry on when you're ready.", choices: [say("Carry on")], busy: true } : null;
+      return view.task.spoken || called ? asking(`${view.task.id} ${view.task.moves} waiting`, "I'm holding on, buddy. Say carry on when you're ready.", [say("Carry on")]) : null;
     case "ask":
     case "pause":
-      return view.task.spoken ? { task: view.task, mood: "talk", words: view.question.question, choices: view.question.choices.map(say), busy: true } : null;
-    case "confirm":
-      return view.task.spoken
-        ? { task: view.task, mood: "talk", words: view.move.detail === null ? view.title : `${view.title} ${view.move.detail}`, choices: [{ words: "No", kind: "decline" }, { words: "Yes, do it", kind: "approve" }], busy: true }
-        : null;
+      return view.task.spoken || called ? asking(`${view.task.id} ${view.task.moves} ${view.question.question}`, view.question.question, view.question.choices.map(say)) : null;
+    case "confirm": {
+      const words = view.move.detail === null ? view.title : `${view.title} ${view.move.detail}`;
+      return view.task.spoken || called ? asking(view.move.id, words, [{ words: "No", kind: "decline" }, { words: "Yes, do it", kind: "approve" }], true) : null;
+    }
   }
 }
 
-export function talkingMs(words: string): number {
-  return Math.min(9000, 900 + words.length * 55);
+export function headLook(view: HeadView, call: CallState, old: boolean): HeadLook {
+  switch (call.phase) {
+    case "listening":
+      return { mode: "listen", words: view.busy && view.line !== null ? view.words : "I'm listening", choices: view.choices };
+    case "hearing":
+      return { mode: "think", words: "Hmm...", choices: [] };
+    case "waiting":
+      if (view.line !== null && (view.busy || !old)) {
+        return { mode: "rest", words: view.words, choices: view.choices };
+      }
+      return { mode: "think", words: view.busy ? view.words : call.heard === null ? "Hmm..." : `"${call.heard}"`, choices: [] };
+    case "speaking":
+      return { mode: "talk", words: view.words, choices: view.choices };
+    case "away":
+      return { mode: view.line === null && view.busy ? "think" : "rest", words: call.note ?? view.words, choices: view.choices };
+  }
 }

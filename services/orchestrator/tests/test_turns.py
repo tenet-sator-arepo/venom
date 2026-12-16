@@ -452,3 +452,13 @@ async def test_says_plainly_when_it_could_not_judge_the_words() -> None:
 
     assert isinstance(reply, JudgeFailed)
     assert reply.reason == "unavailable"
+
+
+async def test_talks_like_a_friend_when_she_speaks_and_writes_when_she_types() -> None:
+    rules: list[str] = []
+    for spoken in (True, False):
+        provider = ScriptedProvider({"quick": [question()], PRIMARY: [answer("Hmm, good one.", PRIMARY)]})
+        await run(provider, turn("how are you?").model_copy(update={"spoken": spoken}))
+        rules.append(str(provider.calls[-1]))
+    assert "talking to you out loud" in rules[0]
+    assert "talking to you out loud" not in rules[1]

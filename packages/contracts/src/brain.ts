@@ -46,6 +46,7 @@ export const TurnRequest = z
     task_mode: TaskMode,
     howtos: z.array(HowToChoice).max(howToLimits.offered).default([]),
     jobs: z.array(ResumableJob).max(unfinishedLimit).default([]),
+    spoken: z.boolean().default(false),
     text: MessageText,
   })
   .register(contracts, { id: "TurnRequest" });

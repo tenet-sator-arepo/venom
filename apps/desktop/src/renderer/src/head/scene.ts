@@ -1,7 +1,5 @@
 import { bodyPixel, bodyVertex, linePixel, lineVertex } from "./shaders.ts";
-import { clamp, mix, skull, skullMap } from "./skull.ts";
-
-export type HeadMode = "rest" | "listen" | "think" | "talk";
+import { clamp, mix, skull, skullMap, type HeadMode } from "./skull.ts";
 
 type Uniform = number | Float32Array | readonly [number, number];
 
@@ -120,16 +118,11 @@ function camera(yaw: number, pitch: number, ratio: number): Float32Array {
   return new Float32Array([...column(cy, sp * sy, -cp * sy), ...column(0, cp, sp), ...column(sy, -sp * cy, cp * cy), 0, lift * zoom, -away * depth + (2 * far * near) / (near - far), away]);
 }
 
-export function speech(time: number): number {
-  const phrase = clamp(Math.sin(time * 1.15) * 3 + 2.1, 0, 1);
-  const beat = Math.abs(Math.sin(time * 8.3 + Math.sin(time * 2.7) * 1.4)) ** 0.8;
-  return phrase * (0.25 + 0.75 * beat) * (0.72 + 0.28 * Math.sin(time * 3.1 + 1));
-}
-
 export class HeadScene {
   mode: HeadMode = "rest";
   readonly #canvas: HTMLCanvasElement;
   readonly #gl: WebGL2RenderingContext;
+  readonly #loudness: () => number;
   readonly #calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   readonly #shown = { listen: 0, think: 0, talk: 0 };
   readonly #gaze = { x: 0, y: 0, toX: 0, toY: 0 };
@@ -137,8 +130,9 @@ export class HeadScene {
   #frame = 0;
   #before = 0;
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, loudness: () => number) {
     this.#canvas = canvas;
+    this.#loudness = loudness;
     this.#gl = gl;
     this.#drawing = this.#build();
     canvas.addEventListener("webglcontextlost", this.#lost);
@@ -146,9 +140,9 @@ export class HeadScene {
     this.#frame = requestAnimationFrame(this.#draw);
   }
 
-  static on(canvas: HTMLCanvasElement): HeadScene | null {
+  static on(canvas: HTMLCanvasElement, loudness: () => number): HeadScene | null {
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
-    return gl === null ? null : new HeadScene(canvas, gl);
+    return gl === null ? null : new HeadScene(canvas, gl, loudness);
   }
 
   look(x: number, y: number): void {
@@ -210,13 +204,13 @@ export class HeadScene {
     gaze.x = mix(gaze.x, gaze.toX, ease * 0.6);
     gaze.y = mix(gaze.y, gaze.toY, ease * 0.6);
     const time = now * (this.#calm ? 0.35 : 1);
-    const voice = speech(time);
+    const voice = this.#loudness();
     const [width, height] = this.#fit();
     const yaw = -0.36 * Math.cos(time * 0.42) * (1 - shown.listen * 0.5) + gaze.x * 0.9;
     const pitch = 0.04 + Math.sin(time * 0.7) * 0.03 + gaze.y * 0.4 - shown.think * 0.09 + shown.talk * voice * 0.035;
     const calm = 1 - 0.95 * Math.max(0, Math.sin(time * 1.3 + Math.sin(time * 0.37) * 2)) ** 220;
     const light = document.documentElement.dataset["theme"] === "light" ? 1 : 0;
-    const values = { view: camera(yaw, pitch, width / height), time, voice, calm, light, dim: 1, level: 0.5 + 0.5 * speech(time + 9), ...shown, hold: 0, pixels: [width / 2, height / 2] as const, wide: clamp(height * 0.0078, 1.7, 9) };
+    const values = { view: camera(yaw, pitch, width / height), time, voice, calm, light, dim: 1, level: 0.3 + 0.7 * voice, ...shown, hold: 0, pixels: [width / 2, height / 2] as const, wide: clamp(height * 0.0078, 1.7, 9) };
     const { body, lines, drawBody, drawLines } = this.#drawing;
     gl.viewport(0, 0, width, height);
     gl.depthMask(true);
