@@ -550,7 +550,8 @@ function wire(): void {
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));
   handle(channels.pointer, () => pointerSpot(hands.caret));
-  handle(channels.companionFit, (width, height, focus) => companion.fit(width, height, focus));
+  handle(channels.companionFit, (width, height, focus, place) => companion.fit(width, height, focus, place));
+  handle(channels.companionThrough, (through) => companion.through(through === true));
   handle(channels.companionOpen, () => companion.open());
   handle(channels.companionHide, () => companion.tuck());
   handle(channels.frameMinimize, () => mainWindow?.minimize());

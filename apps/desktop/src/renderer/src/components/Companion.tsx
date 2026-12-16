@@ -1,15 +1,17 @@
 import { pauseLimits, type Message, type PauseStage, type SafetySettings, type StuckBrain, type Task } from "@venom/contracts";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
 import { briefWords, jobTitle } from "../chat-folds.ts";
 import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
+import { headView, type HeadChoice } from "../head-view.ts";
 import { useBlocker } from "../use-blocker.ts";
 import { useSealed } from "../use-sealed.ts";
 import { useTasks } from "../use-tasks.ts";
 import { Emblem } from "./Emblem.tsx";
+import { Head as Face } from "./Head.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { blockerWords } from "./blocker-words.ts";
 import { Pipe } from "./Pipe.tsx";
@@ -517,7 +519,8 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const { held } = useBlocker(bridge);
   const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
   const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
-  const view = held === null ? live : ({ kind: "hidden" } as const);
+  const head = held === null && sealing.shown === null ? headView(live) : null;
+  const view = held === null && head === null ? live : ({ kind: "hidden" } as const);
   const question = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
@@ -551,19 +554,19 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   }, [bridge, connection]);
 
   const sealingShown = sealing.shown !== null;
-  const asking = sealingShown || view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" || view.kind === "confirm";
-  const empty = view.kind === "hidden" && !sealingShown && held === null;
+  const asking = sealingShown || (head !== null && head.choices.length > 0) || view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" || view.kind === "confirm";
+  const empty = view.kind === "hidden" && !sealingShown && held === null && head === null;
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null) {
       return;
     }
-    const fit = () => void bridge.companionFit(empty ? 0 : Math.ceil(element.offsetWidth), empty ? 0 : Math.ceil(element.offsetHeight), asking);
+    const fit = () => void bridge.companionFit(empty ? 0 : Math.ceil(element.offsetWidth), empty ? 0 : Math.ceil(element.offsetHeight), asking, head === null ? "corner" : "crown");
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [bridge, view.kind, asking, question, empty, sealing.sealed, held?.kind]);
+  }, [bridge, view.kind, asking, question, empty, sealing.sealed, held?.kind, head === null]);
 
   const say = async (text: string) => {
     setSaying(true);
@@ -584,10 +587,19 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     }
     await tasks.answerMove(view.task.id, view.move.id, "approve");
   };
+  const through = useCallback((on: boolean) => void bridge.companionThrough(on), [bridge]);
+  const choose = (choice: HeadChoice) => {
+    if (choice.kind === "say") {
+      void say(choice.words);
+    } else if (live.kind === "confirm") {
+      void tasks.answerMove(live.task.id, live.move.id, choice.kind);
+    }
+  };
   const title = task === null ? "" : jobTitle(task, task.request_text);
 
   return (
-    <div ref={root} className="inline-flex p-3 select-none">
+    <div ref={root} className={`inline-flex select-none ${head === null ? "p-3" : "px-3 pb-3"}`}>
+      {head !== null && <Face view={head} busy={saying} stop={stop === null ? null : <StopOrb onClick={stop} />} onSay={(text) => void say(text)} onChoose={choose} onHide={hide} onThrough={through} />}
       {sealing.shown !== null && (
         <div role="alertdialog" aria-label={sealing.sealed ? "Sealed" : sealing.shown.asking} onKeyDown={sealing.key}>
           <Shell tone="green">

@@ -32,7 +32,7 @@ from venom_contracts.models import (
     ScreenType,
 )
 from venom_orchestrator.engines import EngineCatalogue
-from venom_orchestrator.moves import MoveChooser, briefing, preferred
+from venom_orchestrator.moves import LEADING, MoveChooser, briefing, preferred
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.reasoner import Limits, Reasoner
@@ -296,6 +296,24 @@ def test_tells_the_model_what_the_user_asked_just_before() -> None:
 
     assert texts[0] == "What the user asked just before this:\npress 7 on the calculator\nHow it ended: Done. The display shows 7."
     assert texts[1] == "The user's goal:\nWrite hello in Notepad"
+
+
+def test_tells_the_model_her_last_instructions_when_she_leads() -> None:
+    recent: list[dict[str, object]] = [
+        {"goal": "open chrome", "result": "Done. Chrome is open now.", "did": ["Open Chrome"]},
+        {"goal": "show my downloads", "result": "Done. The list is open.", "did": []},
+    ]
+    led = MoveRequest.model_validate({**asked(earlier={"goal": "show my downloads", "result": "Done."}).model_dump(), "recent": recent, "direct": True})
+    texts = [entry.text for entry in briefing(led)]
+
+    assert texts[0] == (
+        "What the user asked just before this, oldest first, the last one right before this one:\n"
+        '1. "open chrome". What you did: Open Chrome. How it ended: Done. Chrome is open now.\n'
+        '2. "show my downloads". How it ended: Done. The list is open.'
+    )
+    assert texts[1] == "The user's goal:\nWrite hello in Notepad"
+    assert texts[2] == LEADING
+    assert LEADING not in [entry.text for entry in briefing(asked())]
 
 
 def test_tells_the_model_which_recent_jobs_did_not_finish() -> None:

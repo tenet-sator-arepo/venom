@@ -5,7 +5,7 @@ import { ownWindowWords } from "@venom/safety";
 import { BrainError } from "../src/brain.ts";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { askingAdvisorWords, endBriefs, youFirstWords } from "../src/words.ts";
-import { guardAs, handToLoop, handToLoopAt, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { guardAs, handToLoop, handToLoopAt, handToLoopDirect, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -227,6 +227,63 @@ describe("Direct start", () => {
 
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
+    expect(gateway.brain.moves.length - before).toBe(2);
+  });
+});
+
+describe("Step by step: she leads, one instruction at a time", () => {
+  const chrome = { name: "open" as const, app: "Chrome", open: null, profile: null, window: null };
+
+  it("opens what she named and is done without asking the brain, in few words", async () => {
+    gateway.brain.script = handToLoopDirect(chrome, true);
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "open chrome");
+
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    await near.until(venom("report", "Chrome is open now."));
+    expect(ended.task).toMatchObject({ direct: true, moves: 1, result: "Done. Chrome is open now." });
+    expect(near.moves.map((command) => command.move.name)).toEqual(["open"]);
+    expect(gateway.brain.moves.length).toBe(before);
+    expect(near.events.filter(venom("report", "")).map((event) => event.message.text)).toEqual(["On it.", "Chrome is open now."]);
+  });
+
+  it("knows whether she spoke or typed, so the head comes only for her voice", async () => {
+    gateway.brain.script = handToLoopDirect(chrome, true);
+    const { here, near } = await account();
+    await say(here, "open chrome");
+    expect(((await near.until(goal("completed"))) as TaskEvent).task.spoken).toBe(false);
+    const heard = await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "open chrome again", spoken: true } });
+    expect(heard.status).toBe(202);
+    const spoken = (await near.until((event): event is TaskEvent => event.type === "task" && event.task.spoken && event.task.status === "completed")) as TaskEvent;
+    expect(spoken.task.request_text).toBe("open chrome again");
+  });
+
+  it("gives the brain her last instructions, so the next one can say it or the second one, and never saves them as how-tos", async () => {
+    gateway.brain.script = handToLoopDirect(chrome, true);
+    const { here, near } = await account();
+    await say(here, "open chrome");
+    await near.until(venom("report", "Chrome is open now."));
+    gateway.brain.script = handToLoopDirect();
+    gateway.brain.mover = movesWith([finished]);
+    await say(here, "now the second one");
+
+    await near.until(venom("report", "Your shopping list is in Notepad."));
+    expect(gateway.brain.moves.at(-1)).toMatchObject({ direct: true, goal: "now the second one", recent: [{ goal: "open chrome", result: "Done. Chrome is open now.", did: ["Open Chrome"] }] });
+    expect(near.events.filter((event) => event.type === "howto")).toEqual([]);
+  });
+
+  it("thinks again instead of saying done when the screen did not react to the instruction", async () => {
+    const pressing: NextMove = { seen: "A page is open.", next: { kind: "move", intent: "Show the desktop", effects: [], move: { name: "key", key: "win+d" }, finish: "The desktop is showing." } };
+    gateway.brain.script = handToLoopDirect();
+    gateway.brain.mover = movesWith([pressing, finished]);
+    const frozen: Screen = { look: (count) => Observation.parse({ ...notepad.look(count), changed: count > 1 ? [nothingChanged] : null }) };
+    const { here, near } = await account(frozen);
+    const before = gateway.brain.moves.length;
+    await say(here, "go to the desktop");
+
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect(ended.task.result).toBe("Done. Your shopping list is in Notepad.");
     expect(gateway.brain.moves.length - before).toBe(2);
   });
 });

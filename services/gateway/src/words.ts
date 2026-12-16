@@ -75,6 +75,9 @@ function lowered(text: string): string {
 }
 
 export function goalStartWords(task: Task, target: string, elsewhere: boolean): string {
+  if (task.direct) {
+    return elsewhere ? `On it, on ${target}.` : "On it.";
+  }
   const where = elsewhere ? `This device cannot do it, so I am doing it on ${target}.` : `I am doing it on ${target}.`;
   return `On it, buddy. ${where} I look at the screen, make one move, look again, and tell you each move here. Type to guide me while I work, or say stop at any moment.`;
 }
@@ -125,11 +128,21 @@ export function doneAnswer(task: Task, answer: string): string {
 }
 
 export function goalDoneWords(task: Task, answer: string): string {
+  if (task.direct) {
+    return doneAnswer(task, answer);
+  }
   return `Done. ${doneAnswer(task, answer)} (${moves(task.moves)} on ${quoted(jobName(task))}.)`;
 }
 
 export function askingAdvisorWords(name: string): string {
   return `I'm asking ${name} for help with this, and I'll check what it says before I trust it.`;
+}
+
+export function openedWords({ app, open }: { readonly app: string; readonly open: string | null }): string {
+  const address = open === null ? "" : /^[a-z][a-z0-9+.-]*:\/\//i.test(open) ? open : `https://${open}`;
+  const place = URL.canParse(address) ? new URL(address).host.replace(/^www\./, "") : "";
+  const name = place.includes(".") ? place : app.trim();
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} is open now.`;
 }
 
 export const startSeenWords = "Your words already said where to start, so I started straight away.";

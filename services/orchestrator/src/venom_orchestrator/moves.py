@@ -24,6 +24,7 @@ from venom_contracts.models import (
     Observation,
     OpenWindow,
     PastMove,
+    RecentJob,
     ReasoningDelta,
     ReasoningDone,
     ReasoningFailed,
@@ -57,6 +58,7 @@ STARTING_MOVES = 1
 READ_PART = 15_000
 TRAIL_TEXT = 40
 CLICKED_NAME = re.compile(r"mark \d+ '([^']*)'")
+LEADING = "The user is leading you one instruction at a time. The goal above is the whole instruction: do it now, then wait for the next one."
 NOTHING_USED = TokenUsage(input_tokens=0, output_tokens=0, cost_micro_usd=0)
 
 type MoveReply = MoveChosen | MoveFailed
@@ -126,7 +128,11 @@ def blind(engine: EngineId, *, test_drive: bool) -> str:
 
 def briefing(asked: MoveRequest) -> list[ConversationEntry]:
     entries = [said(f"The user's goal:\n{asked.goal}" if asked.resumed is None else picked_up(asked.goal, asked.resumed))]
-    if asked.earlier is not None:
+    if asked.direct:
+        entries.append(said(LEADING))
+    if asked.recent:
+        entries.insert(0, said(before(asked.recent)))
+    elif asked.earlier is not None:
         entries.insert(0, said(f"What the user asked just before this:\n{asked.earlier.goal}\nHow it ended: {flat(asked.earlier.result)}"))
     if unfinished := [goal for goal in asked.unfinished if asked.earlier is None or goal.goal != asked.earlier.goal]:
         entries.insert(0, said("\n".join(["The user's recent jobs that did not finish, newest first. Background only: do not work on them unless the goal asks to continue one:", *(left(goal) for goal in unfinished)])))
@@ -160,6 +166,14 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
     entries.extend(said(part) for part in ran(asked.observation.ran))
     entries.append(said(screen(asked.observation)))
     return entries
+
+
+def before(recent: list[RecentJob]) -> str:
+    lines: list[str] = []
+    for number, job in enumerate(recent, 1):
+        did = f" What you did: {'; '.join(flat(intent) for intent in job.did)}." if job.did else ""
+        lines.append(f'{number}. "{flat(job.goal)}".{did} How it ended: {flat(job.result)}')
+    return "What the user asked just before this, oldest first, the last one right before this one:\n" + "\n".join(lines)
 
 
 def picked_up(newest: str, resumed: str) -> str:

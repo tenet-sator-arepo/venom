@@ -84,7 +84,8 @@ const bridge: VenomBridge = {
   remoteSession: (deviceId, on) => ipcRenderer.invoke(channels.remoteSession, deviceId, on),
   remote: (deviceId, action) => ipcRenderer.invoke(channels.remote, deviceId, action),
   pointer: () => ipcRenderer.invoke(channels.pointer),
-  companionFit: (width, height, focus) => ipcRenderer.invoke(channels.companionFit, width, height, focus),
+  companionFit: (width, height, focus, place) => ipcRenderer.invoke(channels.companionFit, width, height, focus, place),
+  companionThrough: (through) => ipcRenderer.invoke(channels.companionThrough, through),
   companionOpen: () => ipcRenderer.invoke(channels.companionOpen),
   companionHide: () => ipcRenderer.invoke(channels.companionHide),
   frame: {

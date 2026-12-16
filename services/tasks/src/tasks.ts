@@ -101,6 +101,8 @@ export interface TaskRow {
   readonly title?: string | null;
   readonly brief?: string | null;
   readonly by_heart?: number;
+  readonly direct?: boolean;
+  readonly spoken?: boolean;
   readonly created_at: Date;
   readonly updated_at: Date;
 }
@@ -138,7 +140,7 @@ const finishedAs: Record<CommandOutcome, "done" | "stopped" | "failed"> = {
   refused: "failed",
 };
 
-export const taskColumns = "id, account_id, origin_device_id, target_device_id, request_text, kind, status, result, checklist, asking, title, brief, by_heart, created_at, updated_at";
+export const taskColumns = "id, account_id, origin_device_id, target_device_id, request_text, kind, status, result, checklist, asking, title, brief, by_heart, direct, spoken, created_at, updated_at";
 
 function count(total: number, one: string, many = `${one}s`): string {
   return `${total} ${total === 1 ? one : many}`;
@@ -236,6 +238,8 @@ function toTask(row: TaskRow, steps: readonly StepRow[], moves = 0): Task {
     title: row.title ?? null,
     brief: row.brief ?? null,
     by_heart: row.by_heart ?? 0,
+    direct: row.direct ?? false,
+    spoken: row.spoken ?? false,
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString(),
   });

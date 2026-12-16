@@ -63,6 +63,8 @@ export const Intent = z
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
+    direct: z.boolean().default(false),
+    whole: z.boolean().default(false),
   })
   .register(contracts, { id: "Intent" });
 
@@ -171,6 +173,8 @@ export const TurnDone = z
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
+    direct: z.boolean().default(false),
+    whole: z.boolean().default(false),
     model: ModelName.nullable(),
     usage: TokenUsage,
   })
@@ -191,6 +195,20 @@ export const EarlierGoal = z
     title: z.string().min(1).max(goalLimits.title).nullable().default(null),
   })
   .register(contracts, { id: "EarlierGoal" });
+
+export const recentLimits = {
+  jobs: 6,
+  did: 3,
+  result: 240,
+} as const;
+
+export const RecentJob = z
+  .strictObject({
+    goal: MessageText,
+    result: z.string().min(1).max(recentLimits.result),
+    did: z.array(z.string().min(1).max(screenLimits.intent)).max(recentLimits.did).default([]),
+  })
+  .register(contracts, { id: "RecentJob" });
 
 export const lessonLimits = {
   lessons: 12,
@@ -216,6 +234,8 @@ export const MoveRequest = z
     resumed: MessageText.nullable().default(null),
     earlier: EarlierGoal.nullable(),
     unfinished: z.array(EarlierGoal).max(unfinishedLimit).default([]),
+    recent: z.array(RecentJob).max(recentLimits.jobs).default([]),
+    direct: z.boolean().default(false),
     moves: z.array(PastMove).max(screenLimits.moves),
     guidance: z.array(MessageText).max(screenLimits.guidance),
     memories: z.array(MemoryContext).max(40),
@@ -385,6 +405,7 @@ export type TurnDone = z.infer<typeof TurnDone>;
 export type TurnFailed = z.infer<typeof TurnFailed>;
 export type TurnEvent = z.infer<typeof TurnEvent>;
 export type EarlierGoal = z.infer<typeof EarlierGoal>;
+export type RecentJob = z.infer<typeof RecentJob>;
 export type Lesson = z.infer<typeof Lesson>;
 export type MoveRequest = z.infer<typeof MoveRequest>;
 export type MoveChosen = z.infer<typeof MoveChosen>;

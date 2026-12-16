@@ -174,6 +174,8 @@ export interface FrameBridge {
   onMaximized(listener: (maximized: boolean) => void): () => void;
 }
 
+export type CompanionPlace = "corner" | "crown";
+
 export interface VenomBridge {
   readonly frame?: FrameBridge;
   auth(): Promise<AuthView>;
@@ -242,7 +244,8 @@ export interface VenomBridge {
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
   pointer(): Promise<Pointing | null>;
-  companionFit(width: number, height: number, focus: boolean): Promise<void>;
+  companionFit(width: number, height: number, focus: boolean, place: CompanionPlace): Promise<void>;
+  companionThrough(through: boolean): Promise<void>;
   companionOpen(): Promise<void>;
   companionHide(): Promise<void>;
   connection(): Promise<ConnectionState>;
@@ -321,6 +324,7 @@ export const channels = {
   remote: "venom:remote",
   pointer: "venom:pointer",
   companionFit: "venom:companion-fit",
+  companionThrough: "venom:companion-through",
   companionOpen: "venom:companion-open",
   companionHide: "venom:companion-hide",
   frameMinimize: "venom:frame-minimize",

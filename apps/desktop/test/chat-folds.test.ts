@@ -25,6 +25,8 @@ function task(id: string, status: Task["status"], request = "open notepad and ty
     title: null,
     brief: null,
     by_heart: 0,
+    direct: false,
+    spoken: false,
     created_at: "2026-11-29T09:00:00Z",
     updated_at: "2026-11-29T09:01:00Z",
   };

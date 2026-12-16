@@ -358,6 +358,8 @@ export const Task = z
     title: said(goalLimits.title).nullable().default(null),
     brief: said(goalLimits.brief).nullable().default(null),
     by_heart: z.int().nonnegative().default(0),
+    direct: z.boolean().default(false),
+    spoken: z.boolean().default(false),
     created_at: Timestamp,
     updated_at: Timestamp,
   })

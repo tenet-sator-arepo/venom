@@ -1,4 +1,4 @@
-import { ChecklistStep, EarlierGoal, GoalQuestion, Lesson, lessonLimits, PastMove, ScreenMove, screenLimits, TaskMove, unfinishedLimit, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
+import { ChecklistStep, EarlierGoal, GoalQuestion, Lesson, lessonLimits, PastMove, RecentJob, recentLimits, ScreenMove, screenLimits, TaskMove, unfinishedLimit, type ConfirmDecision, type Effect, type MoveOutcome, type MoveStatus, type MoveTarget, type Task } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { Sql } from "postgres";
 import { refuseTasks } from "./errors.ts";
@@ -45,7 +45,7 @@ export interface Carried {
 }
 
 export interface Goals {
-  begin(device: DeviceRef, targetId: string, goal: string, requestId: string): Promise<Task>;
+  begin(device: DeviceRef, targetId: string, goal: string, requestId: string, direct?: boolean, spoken?: boolean): Promise<Task>;
   open(accountId: string): Promise<OpenGoal | null>;
   state(accountId: string, taskId: string): Promise<Task | null>;
   move(accountId: string, moveId: string): Promise<TaskMove | null>;
@@ -53,6 +53,7 @@ export interface Goals {
   history(accountId: string, taskId: string): Promise<PastMove[]>;
   earlier(accountId: string, taskId: string): Promise<EarlierGoal | null>;
   unfinished(accountId: string, taskId: string): Promise<EarlierGoal[]>;
+  recent(accountId: string, taskId: string): Promise<RecentJob[]>;
   lessons(accountId: string, taskId: string): Promise<Lesson[]>;
   learn(accountId: string, taskId: string, way: string | null, failed: readonly string[]): Promise<boolean>;
   resumable(accountId: string): Promise<Resumable[]>;
@@ -90,6 +91,8 @@ const titleLimit = 60;
 const briefLimit = 70;
 
 const earlierMinutes = 15;
+
+const recentMinutes = 45;
 
 const unfinishedHours = 24;
 
@@ -153,14 +156,14 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
   }
 
   return {
-    async begin(device, targetId, goal, requestId) {
+    async begin(device, targetId, goal, requestId, direct = false, spoken = false) {
       return sql.begin(async (tx) => {
         await holdActiveSlot(tx, device.account_id);
         const [task] = await tx.unsafe<TaskRow[]>(
-          `insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status)
-           values ($1, $2, $3, $4, 'goal', 'running')
+          `insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status, direct, spoken)
+           values ($1, $2, $3, $4, 'goal', 'running', $5, $6)
            returning ${taskColumns}`,
-          [device.account_id, device.id, targetId, goal],
+          [device.account_id, device.id, targetId, goal, direct, spoken],
         );
         if (task === undefined) {
           throw new Error("Task insert returned no row");
@@ -259,6 +262,24 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
         limit ${unfinishedLimit}
       `;
       return rows.map(endedGoal);
+    },
+
+    async recent(accountId, taskId) {
+      const rows = await sql<(EndedRow & { did: string[] })[]>`
+        select request_text, status, result, title, array(
+          select intent from (
+            select intent, number from moves
+            where task_id = tasks.id and status = 'done'
+            order by number desc limit ${recentLimits.did}
+          ) made order by number
+        ) as did from tasks
+        where account_id = ${accountId} and kind = 'goal' and id <> ${taskId}
+          and status in ('completed', 'failed', 'cancelled', 'stopped')
+          and updated_at > clock_timestamp() - make_interval(mins => ${recentMinutes})
+        order by updated_at desc, id desc
+        limit ${recentLimits.jobs}
+      `;
+      return rows.reverse().map((row) => RecentJob.parse({ goal: row.request_text, result: clip(row.result ?? endedWords[row.status] ?? "It ended.", recentLimits.result), did: row.did }));
     },
 
     async lessons(accountId, taskId) {

@@ -1,4 +1,5 @@
 import type { GatewayEvent, Task } from "@venom/contracts";
+import type { CompanionPlace } from "../shared/bridge.ts";
 
 export interface CompanionWindow {
   isDestroyed(): boolean;
@@ -7,7 +8,7 @@ export interface CompanionWindow {
   hide(): void;
   focus(): void;
   setBounds(bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): void;
-  setIgnoreMouseEvents(ignore: boolean): void;
+  setIgnoreMouseEvents(ignore: boolean, options?: { readonly forward: boolean }): void;
 }
 
 export interface MainWindow {
@@ -54,6 +55,9 @@ export class CompanionController {
   #tucked = false;
   #blocked = false;
   #forced = false;
+  #aside = false;
+  #through = false;
+  #at: CompanionPlace = "corner";
   #size: { readonly width: number; readonly height: number } | null = null;
 
   constructor(options: CompanionOptions) {
@@ -86,7 +90,7 @@ export class CompanionController {
     }
   }
 
-  fit(width: unknown, height: unknown, focus: unknown): void {
+  fit(width: unknown, height: unknown, focus: unknown, place: unknown = "corner"): void {
     if (typeof width !== "number" || typeof height !== "number" || !Number.isFinite(width) || !Number.isFinite(height)) {
       return;
     }
@@ -95,6 +99,7 @@ export class CompanionController {
       this.#current()?.hide();
       return;
     }
+    this.#at = place === "crown" ? "crown" : "corner";
     const area = this.#options.workArea();
     this.#size = { width: Math.min(Math.ceil(width), area.width), height: Math.min(Math.ceil(height), area.height) };
     if (focus === true && this.#tucked) {
@@ -142,7 +147,7 @@ export class CompanionController {
     this.#forced = this.#blocked;
     this.#tucked = false;
     this.#options.mark("plain", "VENOM");
-    if (!this.#aside()) {
+    if (!this.#alone()) {
       this.open();
       return;
     }
@@ -168,27 +173,48 @@ export class CompanionController {
   }
 
   stepAside(aside: boolean): void {
-    this.#current()?.setIgnoreMouseEvents(aside);
+    this.#aside = aside;
+    this.#letPass();
+  }
+
+  through(through: boolean): void {
+    if (this.#through !== through) {
+      this.#through = through;
+      this.#letPass();
+    }
   }
 
   close(): void {
     this.#engaged = null;
   }
 
-  #aside(): boolean {
+  #letPass(): void {
+    const window = this.#current();
+    if (this.#through && !this.#aside) {
+      window?.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      window?.setIgnoreMouseEvents(this.#aside);
+    }
+  }
+
+  #alone(): boolean {
     const main = this.#options.main();
     return main === null || main.isDestroyed() || main.isMinimized() || !main.isVisible();
   }
 
   #showing(): boolean {
-    return !this.#tucked && this.#aside() && (!this.#blocked || this.#forced);
+    return !this.#tucked && this.#alone() && (!this.#blocked || this.#forced);
   }
 
   #place(): CompanionWindow {
     const window = this.#ensure();
     const size = this.#size ?? { width: 424, height: 200 };
     const area = this.#options.workArea();
-    window.setBounds({ x: area.x + area.width - size.width - margin, y: area.y + area.height - size.height - margin, ...size });
+    const spot =
+      this.#at === "crown"
+        ? { x: area.x + Math.round((area.width - size.width) / 2), y: area.y }
+        : { x: area.x + area.width - size.width - margin, y: area.y + area.height - size.height - margin };
+    window.setBounds({ ...spot, ...size });
     if (!window.isVisible()) {
       window.showInactive();
     }

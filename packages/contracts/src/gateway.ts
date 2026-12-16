@@ -26,6 +26,7 @@ export const MessageText = z
 export const SendMessage = z
   .strictObject({
     text: MessageText,
+    spoken: z.boolean().default(false),
   })
   .register(contracts, { id: "SendMessage" });
 

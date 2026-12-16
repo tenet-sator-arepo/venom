@@ -178,6 +178,34 @@ async def test_hands_the_gateway_the_first_move_the_words_already_name() -> None
     assert (final.start.app, final.start.profile, final.start.open) == ("Chrome", "work", None)
 
 
+@pytest.mark.parametrize(
+    ("understood", "led"),
+    [
+        ('{"kind": "task", "direct": true, "whole": true, "level": "simple", "start": {"name": "open", "app": "Chrome", "open": null, "profile": null, "window": null}}', (True, True, None)),
+        ('{"kind": "task", "direct": true, "whole": true}', (True, False, None)),
+        ('{"kind": "task", "direct": true, "whole": true, "resume": 1}', (False, False, None)),
+        ('{"kind": "task", "level": "everyday"}', (False, False, "everyday")),
+    ],
+)
+async def test_tells_the_loop_when_she_leads_one_instruction_at_a_time(understood: str, led: tuple[bool, bool, str | None]) -> None:
+    provider = ScriptedProvider({"quick": [structured(understood, "quick")]})
+    final = (await run(provider, turn("open chrome", task_mode="loop", jobs=[ResumableJob(number=1, title=None, goal="check my credits")])))[-1]
+
+    assert isinstance(final, TurnDone)
+    assert (final.direct, final.whole, final.level) == led
+
+
+async def test_never_does_more_than_she_asked_when_a_how_to_only_shares_the_app() -> None:
+    howtos = [HowToChoice(number=1, name="Notepad hello", app="Notepad", does=["Open Notepad", "Type hello"])]
+    understood = '{"kind": "task", "howto": 1, "direct": true, "whole": true, "start": {"name": "open", "app": "Notepad", "open": null, "profile": null, "window": null}}'
+    provider = ScriptedProvider({"quick": [structured(understood, "quick")]})
+    final = (await run(provider, turn("open notepad", task_mode="loop", howtos=howtos)))[-1]
+
+    assert isinstance(final, TurnDone)
+    assert (final.howto, final.direct, final.whole) == (None, True, True)
+    assert "1. Notepad hello (Notepad). It does: Open Notepad; Type hello" in "\n".join(entry.text for entry in provider.calls[0].turns)
+
+
 async def test_says_in_the_log_when_a_job_starts_by_opening_an_app_straight_away(caplog: pytest.LogCaptureFixture) -> None:
     understood = '{"kind": "task", "start": {"name": "open", "app": "Chrome", "open": null, "profile": "work", "window": null}}'
     provider = ScriptedProvider({"quick": [structured(understood, "quick")]})

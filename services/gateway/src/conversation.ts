@@ -23,6 +23,7 @@ export interface Exchange {
   readonly identity: Pick<Identity, "devices">;
   readonly loop: GoalLoop;
   readonly engine: EngineId;
+  readonly spoken: boolean;
   readonly trace: RequestTrace;
   readonly device: DeviceRef;
   readonly signal: AbortSignal;
@@ -131,7 +132,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
         const { text, document, taskId, kind, started }: Reply = event.plan !== null
           ? await planned(exchange, asked, event.plan)
           : event.intent === "task" && target !== null
-            ? await goal(exchange, asked, target, chosen(offered, event.howto), event.resume === null ? null : (jobs[event.resume - 1] ?? null))
+            ? await goal(exchange, asked, target, chosen(offered, event.howto), event.resume === null ? null : (jobs[event.resume - 1] ?? null), event.direct)
             : { text: withoutKeptWords(event.text), taskId: null, kind: "text", ...(event.document === null ? {} : { document: event.document }) };
         const reply = await store.recordMessage({
           device,
@@ -148,7 +149,7 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
           await keep(exchange, question.requestId, asked.text, text, document);
         }
         if (started !== undefined) {
-          loop.run(started.task, started.target, trace.requestId, event.level, event.start);
+          loop.run(started.task, started.target, trace.requestId, event.level, event.start, event.whole);
         }
         await charge(exchange, event, spentBeforeAnswer);
         trace.completed();
@@ -218,14 +219,14 @@ function chosen(offered: readonly HowTo[], pick: HowToPick | null): Chosen | nul
   return howto === undefined || pick === null ? null : { howto, stepByStep: pick.step_by_step, replay: !pick.changed };
 }
 
-async function goal({ store, loop, power, device, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null, resuming: Resumable | null): Promise<Reply> {
+async function goal({ store, loop, power, device, spoken, trace, onTask, onHowTo }: Exchange, asked: Message, target: Device, using: Chosen | null, resuming: Resumable | null, direct: boolean): Promise<Reply> {
   const left = await power.status(device.account_id);
   if (left.answers_left <= 1) {
     const refused = left.engine_class === "free" ? refusePower.freeUsedUp(spec(left.engine), left.free_daily_answers) : refusePower.noPower(spec(left.engine));
     return { text: refused.message, taskId: null, kind: "text" };
   }
   try {
-    const task = await loop.begin(device, asked.text, target, trace.requestId, resuming?.id ?? null);
+    const task = await loop.begin(device, asked.text, target, trace.requestId, resuming?.id ?? null, direct, spoken);
     onTask(task, uuidv7());
     if (resuming !== null) {
       return { text: resumeStartWords(resuming.title ?? resuming.goal, target.name), taskId: task.id, kind: "report", started: { task, target } };

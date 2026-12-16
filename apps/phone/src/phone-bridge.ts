@@ -160,6 +160,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     remote: (deviceId, action) => gateway.remote(deviceId, action),
     pointer: async () => null,
     companionFit: async () => undefined,
+    companionThrough: async () => undefined,
     companionOpen: async () => undefined,
     companionHide: async () => undefined,
     connection: async () => gateway.state,

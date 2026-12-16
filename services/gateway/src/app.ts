@@ -142,7 +142,9 @@ export async function buildGateway({ store, identity, brain, power, memory, task
   };
   const finished = async (task: Task) => {
     await counted(task);
-    await learned(task);
+    if (!task.direct) {
+      await learned(task);
+    }
     if (task.result === null || !asksForLater(task.request_text)) {
       return;
     }

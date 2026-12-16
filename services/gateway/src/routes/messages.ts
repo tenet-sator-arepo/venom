@@ -35,7 +35,7 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     }
   }
 
-  function start(device: DeviceRef, traceId: string, question: Question, log: FastifyBaseLogger, engine: EngineId): string {
+  function start(device: DeviceRef, traceId: string, question: Question, log: FastifyBaseLogger, engine: EngineId, spoken = false): string {
     const trace = new RequestTrace(hub, requests, device.account_id, traceId);
     trace.accepted({ request_id: question.requestId, message_id: question.message.id });
     if (question.kind === "new") {
@@ -48,7 +48,7 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     const onKept = (kept: Kept, eventId: string) => broadcastKept(device.account_id, eventId, kept);
     const onHowTo = (howto: HowTo, eventId: string) => broadcastHowTo(device.account_id, eventId, howto);
     track(
-      converse({ store, brain, power, memory, tasks, identity, loop, engine, trace, device, signal: stopping, log, onPower, onMemory, onTask, onKept, onHowTo }, question).finally(() => {
+      converse({ store, brain, power, memory, tasks, identity, loop, engine, spoken, trace, device, signal: stopping, log, onPower, onMemory, onTask, onKept, onHowTo }, question).finally(() => {
         answering.delete(question.requestId);
       }),
     );
@@ -131,7 +131,7 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
 
   app.post("/v1/messages", async (request, reply) => {
     const device = requireSignedIn(request);
-    const { text } = SendMessage.parse(request.body);
+    const { text, spoken } = SendMessage.parse(request.body);
     const command = await decide(tasks, goals, device.account_id, text);
     if (command !== null) {
       const message = await save(device, request.id, text, request.log);
@@ -140,7 +140,7 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     }
     const engine = await power.admit(device.account_id, await availableEngines());
     const message = await save(device, request.id, text, request.log);
-    const requestId = start(device, request.id, { kind: "new", message, requestId: request.id }, request.log, engine);
+    const requestId = start(device, request.id, { kind: "new", message, requestId: request.id }, request.log, engine, spoken);
     return reply.code(202).send(SendMessageAccepted.parse({ request_id: requestId }));
   });
 

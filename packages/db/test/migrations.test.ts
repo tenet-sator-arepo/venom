@@ -57,7 +57,7 @@ describe("upgrading moves made before targets were recorded", () => {
       await sql.unsafe("drop table power_owners");
       await sql.unsafe("alter table power_ledger drop column task_id");
       await sql.unsafe("alter table moves drop column target");
-      await sql.unsafe("alter table tasks drop column checklist, drop column asking, drop column title, drop column brief, drop column by_heart, drop column lesson");
+      await sql.unsafe("alter table tasks drop column checklist, drop column asking, drop column title, drop column brief, drop column by_heart, drop column lesson, drop column direct, drop column spoken");
       await sql.unsafe("drop table advisors");
       await sql.unsafe("drop table own_rules");
       await sql.unsafe("alter table howto_runs drop column replay");
@@ -86,7 +86,7 @@ describe("upgrading moves made before targets were recorded", () => {
           values (${task?.id ?? null}, ${accountId}, ${index + 1}, 'A move.', 'The screen.', ${sql.json(move)}, 'done', ${detail}, clock_timestamp(), clock_timestamp())
         `;
       }
-      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
+      expect((await migrate(sql)).map((migration) => migration.version)).toEqual([15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
       const targets = await sql<{ target: unknown }[]>`select target from moves where task_id = ${task?.id ?? null} order by number`;
       expect(targets.map((row) => row.target)).toEqual([
         { kind: null, name: "Plus", window: "Calculator" },

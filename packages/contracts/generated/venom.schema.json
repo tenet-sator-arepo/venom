@@ -415,6 +415,9 @@
       "$ref": "#/$defs/ReasoningRequest"
     },
     {
+      "$ref": "#/$defs/RecentJob"
+    },
+    {
       "$ref": "#/$defs/RemoteClick"
     },
     {
@@ -3318,6 +3321,17 @@
               "type": "null"
             }
           ]
+        },
+        "does": {
+          "default": [],
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "\\S"
+          }
         }
       },
       "required": [
@@ -3624,6 +3638,14 @@
               "type": "null"
             }
           ]
+        },
+        "direct": {
+          "default": false,
+          "type": "boolean"
+        },
+        "whole": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -4745,6 +4767,18 @@
           "items": {
             "$ref": "#/$defs/EarlierGoal"
           }
+        },
+        "recent": {
+          "default": [],
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecentJob"
+          }
+        },
+        "direct": {
+          "default": false,
+          "type": "boolean"
         },
         "moves": {
           "maxItems": 40,
@@ -5917,6 +5951,34 @@
         "picture",
         "output",
         "max_output_tokens"
+      ],
+      "additionalProperties": false
+    },
+    "RecentJob": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "$ref": "#/$defs/MessageText"
+        },
+        "result": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "did": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "required": [
+        "goal",
+        "result"
       ],
       "additionalProperties": false
     },
@@ -7315,6 +7377,10 @@
       "properties": {
         "text": {
           "$ref": "#/$defs/MessageText"
+        },
+        "spoken": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -8332,6 +8398,14 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
+        "direct": {
+          "default": false,
+          "type": "boolean"
+        },
+        "spoken": {
+          "default": false,
+          "type": "boolean"
+        },
         "created_at": {
           "type": "string",
           "format": "date-time"
@@ -9002,6 +9076,14 @@
               "type": "null"
             }
           ]
+        },
+        "direct": {
+          "default": false,
+          "type": "boolean"
+        },
+        "whole": {
+          "default": false,
+          "type": "boolean"
         },
         "model": {
           "anyOf": [

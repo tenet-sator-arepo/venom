@@ -119,6 +119,7 @@ export const HowToChoice = z
     name: said(howToLimits.name),
     app: said(howToLimits.app).nullable(),
     asked: said(howToLimits.asked).nullable().default(null),
+    does: z.array(said(screenLimits.intent)).max(howToLimits.steps).default([]),
   })
   .register(contracts, { id: "HowToChoice" });
 
@@ -271,10 +272,10 @@ export function taughtSteps(steps: readonly TaughtStep[]): HowToStep[] {
   return steps.slice(0, howToLimits.steps).map((step, index) => ({ number: index + 1, ...step, note: null }));
 }
 
-export function howToChoices(howtos: readonly Pick<HowTo, "id" | "name" | "app">[], asked: ReadonlyMap<string, string> = new Map()): HowToChoice[] {
-  return howtos.slice(0, howToLimits.offered).map(({ id, name, app }, index) => {
+export function howToChoices(howtos: readonly Pick<HowTo, "id" | "name" | "app" | "steps">[], asked: ReadonlyMap<string, string> = new Map()): HowToChoice[] {
+  return howtos.slice(0, howToLimits.offered).map(({ id, name, app, steps }, index) => {
     const words = asked.get(id)?.replace(/\s+/gu, " ").trim() ?? "";
-    return { number: index + 1, name, app, asked: words === "" ? null : shortened(words, howToLimits.asked) };
+    return { number: index + 1, name, app, asked: words === "" ? null : shortened(words, howToLimits.asked), does: steps.map((step) => step.said) };
   });
 }
 

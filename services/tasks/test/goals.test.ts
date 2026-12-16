@@ -208,6 +208,26 @@ describe("a goal is reached one counted move at a time", () => {
     await goals.end(here.account_id, now.id, "cancelled", "Cleaned up after the test.", uuidv7());
   });
 
+  it("remembers her last instructions in order, with what each one did, and keeps that an instruction was direct", async () => {
+    const here = await device();
+    for (const [goal, intent] of [["open chrome", "Open Chrome"], ["go to my work account", "Click the Work profile"]] as const) {
+      const task = await goals.begin(here, here.id, goal, uuidv7(), true);
+      expect(task.direct).toBe(true);
+      const made = await goals.propose(here.account_id, task.id, { ...typing, intent }, uuidv7());
+      await goals.finish(here.account_id, made?.move.id ?? "", "done", "It worked.", uuidv7());
+      await goals.end(here.account_id, task.id, "completed", `Done. ${intent} worked.`, uuidv7());
+    }
+    const now = await goals.begin(here, here.id, "open the second one", uuidv7());
+    expect(now.direct).toBe(false);
+    expect(await goals.recent(here.account_id, now.id)).toEqual([
+      { goal: "open chrome", result: "Done. Open Chrome worked.", did: ["Open Chrome"] },
+      { goal: "go to my work account", result: "Done. Click the Work profile worked.", did: ["Click the Work profile"] },
+    ]);
+    await owner`update tasks set updated_at = clock_timestamp() - interval '2 hours' where account_id = ${here.account_id} and id <> ${now.id}`;
+    expect(await goals.recent(here.account_id, now.id)).toEqual([]);
+    await goals.end(here.account_id, now.id, "cancelled", "Cleaned up after the test.", uuidv7());
+  });
+
   it("fails open goals and their moves when VENOM restarts", async () => {
     const here = await device();
     const task = await goals.begin(here, here.id, "Open Notepad", uuidv7());

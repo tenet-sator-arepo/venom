@@ -61,6 +61,10 @@ export function handToLoopStarting(start: ScreenOpen): BrainScript {
   return (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, start, model: null, usage: understood }];
 }
 
+export function handToLoopDirect(start: ScreenOpen | null = null, whole = false): BrainScript {
+  return (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, start, direct: true, whole, model: null, usage: understood }];
+}
+
 export function handToLoopAt(level: EngineLevel): BrainScript {
   return (request) => [{ type: "done", intent: "task", text: request.text, document: null, plan: null, level, model: null, usage: understood }];
 }

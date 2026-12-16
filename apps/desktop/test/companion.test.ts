@@ -2,6 +2,7 @@ import { progressOf, type GatewayEvent, type Message, type Task, type TaskMove }
 import { describe, expect, it, vi } from "vitest";
 import { CompanionController, type CompanionWindow, type MainWindow } from "../src/main/companion.ts";
 import { companionView, confirmTitle, lastTalk, saidDuring } from "../src/renderer/src/companion-state.ts";
+import { headView, talkingMs } from "../src/renderer/src/head-view.ts";
 
 const accountId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const deviceId = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -32,6 +33,8 @@ function goal(status: Task["status"], change: Partial<Task> = {}): Task {
     title: null,
     brief: null,
     by_heart: 0,
+    direct: false,
+    spoken: false,
     created_at: started,
     updated_at: "2026-12-02T08:01:12.000Z",
     ...change,
@@ -103,6 +106,37 @@ describe("what the companion on the screen shows", () => {
     expect(lastTalk([asked], new Map([["r", { requestId: "r", origin: "r", askedId: asked.id, text: "Did you", failure: null }]]), [done])).toMatchObject({ reply: null, writing: "Did you" });
     expect(lastTalk([line("02", "user", "use muncox", "2026-12-02T08:00:20.000Z")], new Map(), [done])).toBeNull();
     expect(lastTalk([asked], new Map(), [done, goal("running", { created_at: "2026-12-02T08:05:01.000Z" })])).toBeNull();
+  });
+});
+
+describe("VENOM's head, only for what she says out loud", () => {
+  const shown = (task: Task, moves: readonly TaskMove[] = [opening("done")]) => headView(companionView([task], () => moves, deviceId));
+
+  it("comes only for what she says by voice, and leaves everything she types to the popup", () => {
+    expect(shown(goal("running"))).toBeNull();
+    expect(shown(goal("running", { direct: true }))).toBeNull();
+    expect(shown(goal("completed", { result: "Done. Gmail is open." }))).toBeNull();
+    expect(shown(goal("running", { spoken: true }))).toMatchObject({ mood: "think", busy: true, choices: [] });
+    expect(headView({ kind: "ready", last: null, talk: null })).toBeNull();
+  });
+
+  it("says what happened and stays for the next thing", () => {
+    expect(shown(goal("completed", { spoken: true, result: "Done. Chrome is open now." }))).toMatchObject({ mood: "talk", words: "Chrome is open now.", busy: false });
+    expect(shown(goal("stopped", { spoken: true }))).toMatchObject({ words: "I stopped there." });
+  });
+
+  it("asks with her choices, and a move that needs her gets a no and a yes", () => {
+    const which = goal("awaiting_confirmation", { spoken: true, asking: { question: "Which one, buddy?", choices: ["Work", "Home"], stuck: null, pause: null } });
+    expect(shown(which)).toMatchObject({ words: "Which one, buddy?", choices: [{ words: "Work", kind: "say" }, { words: "Home", kind: "say" }] });
+    expect(shown(goal("awaiting_confirmation", { spoken: true }), [opening("asking")])).toMatchObject({ words: "Open mail.google.com?", choices: [{ kind: "decline" }, { kind: "approve" }] });
+  });
+
+  it("answers a question she asks between two instructions", () => {
+    const last = goal("completed", { spoken: true });
+    const asked = line("06", "user", "what is a tab?", "2026-12-02T08:05:00.000Z");
+    expect(headView({ kind: "ready", last, talk: { asked, reply: null, writing: null, failure: null } })).toMatchObject({ mood: "think" });
+    expect(headView({ kind: "ready", last, talk: { asked, reply: line("07", "venom", "One **page** in the browser.", "2026-12-02T08:05:02.000Z"), writing: null, failure: null } })).toMatchObject({ mood: "talk", words: "One page in the browser." });
+    expect(talkingMs("Done.")).toBeLessThan(talkingMs("Done, and the page you wanted is open."));
   });
 });
 
@@ -215,6 +249,19 @@ describe("the companion window on the laptop", () => {
     control.stepAside(true);
     control.stepAside(false);
     expect(vi.mocked(companion.setIgnoreMouseEvents).mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("puts the head at the top middle and lets her own clicks pass beside it, also after VENOM's moves", () => {
+    const { control, companion } = controller();
+    control.follow(taskEvent(goal("running", { spoken: true })));
+    control.fit(404, 330, false, "crown");
+    expect(companion.setBounds).toHaveBeenCalledWith({ x: 758, y: 0, width: 404, height: 330 });
+    control.through(true);
+    control.through(true);
+    control.stepAside(true);
+    control.stepAside(false);
+    control.through(false);
+    expect(vi.mocked(companion.setIgnoreMouseEvents).mock.calls).toEqual([[true, { forward: true }], [true], [true, { forward: true }], [false]]);
   });
 
   it("hides in the tray, marks the tray when a job ends, comes back when clicked, and comes back by itself for a new job or a question", () => {
