@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { TurnEvent, TurnRequest } from "@venom/contracts";
+import { NextMove, type MoveRequest, type TurnEvent, type TurnRequest } from "@venom/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { BrainError, createBrainClient } from "../src/brain.ts";
 
@@ -163,5 +163,34 @@ describe("brain client", () => {
       response.end(JSON.stringify({ model: "m", vectors: [[1]], usage: { input_tokens: 1, output_tokens: 0, cost_micro_usd: 0 } }));
     });
     expect(await problemOf(createBrainClient({ url }).embed({ request_id: turn.request_id, texts: ["one", "two"] }))).toBe("malformed");
+  });
+});
+
+describe("choosing a move", () => {
+  const first = NextMove.parse({ seen: "Notepad is open.", next: { kind: "move", intent: "Select the text", effects: [], move: { name: "key", key: "ctrl+a" } } });
+  const asking = {} as MoveRequest;
+
+  it("hands over the first move before the whole answer is there", async () => {
+    let finish: () => void = () => undefined;
+    const url = await serve((_request, response) => {
+      response.writeHead(200, { "content-type": "application/x-ndjson" });
+      response.write(`${JSON.stringify({ type: "started", next: first })}\n`);
+      finish = () => response.end(`${JSON.stringify({ type: "chosen", next: first, model: "m", usage })}\n`);
+    });
+    const moves: NextMove[] = [];
+    const reply = await createBrainClient({ url }).move(asking, new AbortController().signal, (next) => {
+      moves.push(next);
+      finish();
+    });
+    expect(moves).toEqual([first]);
+    expect(reply).toMatchObject({ type: "chosen", model: "m" });
+  });
+
+  it("says the answer broke off when only the first move arrived", async () => {
+    const url = await serve((_request, response) => {
+      response.writeHead(200);
+      response.end(`${JSON.stringify({ type: "started", next: first })}\n`);
+    });
+    expect(await problemOf(createBrainClient({ url }).move(asking, new AbortController().signal))).toBe("malformed");
   });
 });

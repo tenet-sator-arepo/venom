@@ -8,7 +8,7 @@ export type BrainStep = z.input<typeof TurnEvent> | { readonly pause: number } |
 
 export type BrainScript = (request: TurnRequest) => readonly BrainStep[];
 
-export type MoveScript = (request: MoveRequest) => MoveReply | Promise<MoveReply>;
+export type MoveScript = (request: MoveRequest, started?: (first: NextMove) => void) => MoveReply | Promise<MoveReply>;
 
 export type TeachScript = (request: TeachRequest) => TeachReply | Promise<TeachReply>;
 
@@ -127,9 +127,9 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     async engines() {
       return brain.available;
     },
-    async move(request) {
+    async move(request, _signal, started) {
       brain.moves.push(request);
-      return brain.mover(request);
+      return brain.mover(request, started);
     },
     async teach(request) {
       brain.lessons.push(request);

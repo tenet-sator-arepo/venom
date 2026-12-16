@@ -103,7 +103,8 @@ class OpenRouterProvider:
                 async for event in self._text(call):
                     yield event
             else:
-                yield await self._structured(call, call.schema)
+                async for event in self._structured(call, call.schema):
+                    yield event
         except openai.APIError as error:
             if isinstance(error, openai.APIStatusError) and error.status_code < 500:
                 log.warning("%s turned the request down (%d): %s", call.model, error.status_code, error.message)
@@ -162,7 +163,7 @@ class OpenRouterProvider:
             cost_micro_usd=cost,
         )
 
-    async def _structured(self, call: ModelCall, schema: Mapping[str, object]) -> Completion:
+    async def _structured(self, call: ModelCall, schema: Mapping[str, object]) -> AsyncGenerator[ProviderEvent]:
         tool: ChatCompletionToolParam = {
             "type": "function",
             "function": {
@@ -174,13 +175,54 @@ class OpenRouterProvider:
         forced: ChatCompletionNamedToolChoiceParam = {"type": "function", "function": {"name": RESPOND_TOOL}}
         if call.model not in self._unforced:
             try:
-                return await self._answer(call, tool, forced)
+                async for event in self._answering(call, tool, forced):
+                    yield event
+                return
             except openai.BadRequestError as error:
                 if "tool_choice" not in error.message:
                     raise
                 self._unforced.add(call.model)
                 log.info("%s will not be made to use the answer tool, so VENOM offers it the tool instead", call.model)
-        return await self._answer(call, tool, "auto")
+        async for event in self._answering(call, tool, "auto"):
+            yield event
+
+    async def _answering(self, call: ModelCall, tool: ChatCompletionToolParam, choice: ChatCompletionToolChoiceOptionParam) -> AsyncGenerator[ProviderEvent]:
+        if not call.drafted:
+            yield await self._answer(call, tool, choice)
+            return
+        stream = await self._client.chat.completions.create(
+            model=call.model,
+            messages=to_messages(call),
+            max_tokens=call.max_output_tokens,
+            tools=[tool],
+            tool_choice=choice,
+            parallel_tool_calls=False,
+            stream=True,
+        )
+        written: list[str] = []
+        content: list[str] = []
+        model = call.model
+        stop_reason: str | None = None
+        usage: CompletionUsage | None = None
+        async with stream:
+            async for chunk in stream:
+                refuse_stream_error(chunk)
+                model = chunk.model or model
+                usage = chunk.usage or usage
+                for option in chunk.choices:
+                    stop_reason = option.finish_reason or stop_reason
+                    pieces = [piece.function.arguments for piece in option.delta.tool_calls or () if piece.index == 0 and piece.function is not None and piece.function.arguments]
+                    for piece in pieces:
+                        written.append(piece)
+                        yield TextChunk(piece)
+                    content.append(option.delta.content or "")
+                    if not pieces:
+                        yield Thinking()
+        input_tokens, output_tokens, cost = measured(usage, model)
+        text = "".join(written) or unfenced("".join(content))
+        if text is None:
+            raise unanswered(output_tokens if stop_reason == "length" else None)
+        yield Completion(text=text, model=model, stop_reason=stop_reason, input_tokens=input_tokens, output_tokens=output_tokens, cost_micro_usd=cost)
 
     async def _answer(self, call: ModelCall, tool: ChatCompletionToolParam, choice: ChatCompletionToolChoiceOptionParam) -> Completion:
         response = await self._client.chat.completions.create(
@@ -202,16 +244,24 @@ class OpenRouterProvider:
                     output_tokens=output_tokens,
                     cost_micro_usd=cost,
                 )
-        if any(option.finish_reason == "length" for option in response.choices):
-            raise ReasoningError("invalid_output", f"The model ran out of room after {output_tokens} tokens, before it gave its answer.")
-        raise ReasoningError("invalid_output", "The model gave an empty answer instead of the required shape.")
+        raise unanswered(output_tokens if any(option.finish_reason == "length" for option in response.choices) else None)
+
+
+def unanswered(ran_out_at: int | None) -> ReasoningError:
+    if ran_out_at is not None:
+        return ReasoningError("invalid_output", f"The model ran out of room after {ran_out_at} tokens, before it gave its answer.")
+    return ReasoningError("invalid_output", "The model gave an empty answer instead of the required shape.")
 
 
 def answered(message: ChatCompletionMessage) -> str | None:
     for tool_call in message.tool_calls or ():
         if tool_call.type == "function" and tool_call.function.name == RESPOND_TOOL:
             return tool_call.function.arguments
-    content = (message.content or "").strip()
+    return unfenced(message.content or "")
+
+
+def unfenced(text: str) -> str | None:
+    content = text.strip()
     written = FENCED.search(content)
     if written is not None:
         return written["body"]

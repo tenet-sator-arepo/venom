@@ -58,7 +58,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { v7 as uuidv7 } from "uuid";
 import { BrainError, type Brain } from "./brain.ts";
 import type { LiveHub } from "./live-hub.ts";
-import { focusOnly, knownMove, placeOf, targetOf } from "./replay.ts";
+import { carriedOver, focusOnly, knownMove, placeOf, sameScreen, targetOf } from "./replay.ts";
 import type { SaidKind } from "./runner.ts";
 import { thumbnailOf } from "./thumbnail.ts";
 import {
@@ -205,7 +205,21 @@ interface Clicked {
   readonly move: string;
 }
 
+interface Thought {
+  readonly id: string;
+  readonly engine: EngineId;
+  readonly observation: Observation;
+  readonly guidance: number;
+  readonly at: number;
+  readonly stop: AbortController;
+  readonly first: Promise<NextMove | null>;
+  readonly reply: Promise<MoveReply>;
+  next: NextMove | null;
+}
+
 interface Turn {
+  guess: Thought | null;
+  missed: number;
   task: Task;
   readonly earlier: EarlierGoal | null;
   readonly unfinished: readonly EarlierGoal[];
@@ -276,6 +290,7 @@ const longestThinkingWaitMs = 30_000;
 
 export const settleLooks = 2;
 export const glancesPerMove = 2;
+export const missesAllowed = 2;
 
 const finishedAs: Record<CommandOutcome, MoveOutcome> = {
   done: "done",
@@ -308,10 +323,11 @@ export function moveMs(move: ScreenMove): number {
   }
 }
 
-type Kept = Pick<Observation, "reading" | "ran">;
+type Kept = Pick<Observation, "reading" | "ran" | "changed">;
 
 function keptOf(observation: Observation, kept: Kept): Kept {
-  return { reading: observation.reading ?? kept.reading, ran: observation.ran ?? kept.ran };
+  const still = observation.changed === null || observation.changed.includes(nothingChanged);
+  return { reading: observation.reading ?? kept.reading, ran: observation.ran ?? kept.ran, changed: still ? (kept.changed ?? observation.changed) : observation.changed };
 }
 
 export function startable(start: ScreenOpen | null, observation: Observation): ScreenOpen | null {
@@ -702,6 +718,8 @@ export class GoalLoop {
       this.#options.rules(task.account_id).catch(() => []),
     ]);
     const turn: Turn = {
+      guess: null,
+      missed: 0,
       task,
       earlier,
       unfinished: unfinished.filter((left) => left.goal !== driving.goal && left.goal !== driving.resumed),
@@ -776,7 +794,7 @@ export class GoalLoop {
   }
 
   async #step(driving: Driving, turn: Turn): Promise<boolean> {
-    const { brain, goals, log } = this.#options;
+    const { log } = this.#options;
     if (driving.interrupted) {
       return this.#youFirst(driving, turn);
     }
@@ -785,6 +803,10 @@ export class GoalLoop {
     }
     const looked = await this.#look(driving, turn);
     if (looked.kind === "unseen") {
+      if (turn.guess !== null) {
+        void this.#rest(turn, turn.guess);
+        turn.guess = null;
+      }
       if (looked.outcome === "stopped") {
         return false;
       }
@@ -831,46 +853,26 @@ export class GoalLoop {
       await this.#end(driving, turn, "completed", goalDoneWords(turn.task, finish), null, `Done. ${doneAnswer(turn.task, finish)}`);
       return false;
     }
-    const engine = await this.#admit(driving, turn);
+    const guess = this.#kept(driving, turn, observation);
+    const engine = guess?.engine ?? (await this.#admit(driving, turn));
     if (engine === null) {
       return false;
     }
-    const turnId = uuidv7();
-    const thinking = new AbortController();
-    let reply: MoveReply;
+    let thought = guess;
+    let first: NextMove | null;
+    let reply: MoveReply | null = null;
     try {
-      driving.thinking = thinking;
-      reply = await brain.move(
-        MoveRequest.parse({
-          request_id: turnId,
-          account_id: driving.accountId,
-          engine,
-          order: await this.#order(driving, engine),
-          goal: driving.goal,
-          resumed: driving.resumed,
-          earlier: turn.earlier,
-          unfinished: turn.unfinished,
-          recent: [...turn.recent],
-          direct: turn.task.direct,
-          moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
-          guidance: driving.guidance,
-          memories: turn.memories,
-          howto: turn.howto,
-          checklist: turn.task.checklist,
-          approach: turn.approach,
-          advisors: [...turn.advisors],
-          lessons: [...turn.lessons],
-          rules: [...turn.rules],
-          places: [...turn.places],
-          observation,
-        }),
-        AbortSignal.any([driving.abort.signal, this.#options.closing, thinking.signal]),
-      );
+      thought ??= await this.#think(driving, turn, engine, observation);
+      driving.thinking = thought.stop;
+      first = await thought.first;
+      if (first === null) {
+        reply = await thought.reply;
+      }
     } catch (error) {
       if (driving.abort.signal.aborted || this.#options.closing.aborted) {
         return false;
       }
-      if (thinking.signal.aborted) {
+      if (thought?.stop.signal.aborted === true) {
         log.info({ task_id: driving.taskId }, "another window came to the front while the brain was thinking, so VENOM looks again");
         return true;
       }
@@ -883,8 +885,11 @@ export class GoalLoop {
       driving.thinking = null;
     }
     driving.glances = 0;
-    await this.#charge(turn, turnId, engine, reply.type === "chosen" ? reply.model : null, reply.usage);
-    if (reply.type === "failed") {
+    const rest = first === null ? null : this.#rest(turn, thought);
+    if (reply !== null) {
+      await this.#charge(turn, thought.id, engine, reply.type === "chosen" ? reply.model : null, reply.usage);
+    }
+    if (reply?.type === "failed") {
       log.warn({ task_id: driving.taskId, reason: reply.reason, detail: reply.detail }, "the brain did not choose a move");
       if (thinkingHiccups.has(reply.reason)) {
         return this.#thinkAgain(driving, turn, reply.reason === "timeout" ? slowThinkingWords : reply.reason === "rate_limited" ? busyThinkingWords : lostThinkingWords);
@@ -905,8 +910,17 @@ export class GoalLoop {
     if (driving.interrupted) {
       return this.#youFirst(driving, turn);
     }
-    await this.#follow(driving, turn, reply.next);
-    const { seen, next } = reply.next;
+    const chosen = first ?? (reply?.type === "chosen" ? reply.next : null);
+    const fitting = chosen === null ? null : thought.observation === observation ? chosen : carriedOver(chosen, thought.observation, observation);
+    if (chosen === null || fitting === null) {
+      this.#missed(turn, null);
+      return true;
+    }
+    if (guess !== null) {
+      log.info({ task_id: driving.taskId, saved_ms: Date.now() - guess.at }, "a thought prepared ahead still fits the screen, so VENOM uses it");
+    }
+    await this.#follow(driving, turn, fitting);
+    const { seen, next } = fitting;
     switch (next.kind) {
       case "done":
         await this.#options.advisorsHelped(driving.accountId, [...turn.asked]).catch(() => undefined);
@@ -919,12 +933,96 @@ export class GoalLoop {
         return this.#listen(driving, turn, next.question, next.choices ?? []);
       case "move": {
         const carried = await this.#move(driving, turn, observation, picture, seen, next);
-        turn.sure = carried && turn.failures === 0 ? sureSteps(next.then, observation, next.move) : [];
+        const whole = rest === null || !carried ? chosen : await rest;
+        if (whole !== null && whole !== chosen && carried) {
+          await this.#follow(driving, turn, whole);
+        }
+        const plan = carried && turn.failures === 0 && whole?.next.kind === "move" ? whole.next : null;
+        turn.sure = plan === null ? [] : sureSteps(plan.then, thought.observation, plan.move);
         turn.sureOf = turn.sure.length;
-        turn.finish = carried && turn.failures === 0 && turn.sure.length === next.then.length ? next.finish : null;
+        turn.finish = plan !== null && turn.sure.length === plan.then.length ? plan.finish : null;
         return carried;
       }
     }
+  }
+
+  async #think(driving: Driving, turn: Turn, engine: EngineId, observation: Observation): Promise<Thought> {
+    const { brain, goals, closing } = this.#options;
+    const id = uuidv7();
+    const stop = new AbortController();
+    const request = MoveRequest.parse({
+      request_id: id,
+      account_id: driving.accountId,
+      engine,
+      order: await this.#order(driving, engine),
+      goal: driving.goal,
+      resumed: driving.resumed,
+      earlier: turn.earlier,
+      unfinished: turn.unfinished,
+      recent: [...turn.recent],
+      direct: turn.task.direct,
+      moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
+      guidance: driving.guidance,
+      memories: turn.memories,
+      howto: turn.howto,
+      checklist: turn.task.checklist,
+      approach: turn.approach,
+      advisors: [...turn.advisors],
+      lessons: [...turn.lessons],
+      rules: [...turn.rules],
+      places: [...turn.places],
+      observation,
+    });
+    const opening = Promise.withResolvers<NextMove | null>();
+    const reply = brain.move(request, AbortSignal.any([driving.abort.signal, closing, stop.signal]), opening.resolve);
+    const thought: Thought = { id, engine, observation, guidance: driving.guidance.length, at: Date.now(), stop, first: opening.promise, reply, next: null };
+    void opening.promise.then((next) => {
+      thought.next ??= next;
+    });
+    reply.then(
+      (answer) => {
+        thought.next ??= answer.type === "chosen" ? answer.next : null;
+        opening.resolve(null);
+      },
+      () => opening.resolve(null),
+    );
+    return thought;
+  }
+
+  async #guess(driving: Driving, turn: Turn, observation: Observation): Promise<void> {
+    const planned = turn.start !== null || turn.sure.length > 0 || turn.finish !== null || turn.replay[turn.replayed] !== undefined;
+    if (planned || turn.guess !== null || turn.missed >= missesAllowed || driving.interrupted || (observation.downloads?.started ?? 0) > 0) {
+      return;
+    }
+    const engine = await this.#options.power.admit(driving.accountId, await this.#options.availableEngines()).catch(() => null);
+    turn.guess = engine === null ? null : await this.#think(driving, turn, engine, observation);
+  }
+
+  #kept(driving: Driving, turn: Turn, observation: Observation): Thought | null {
+    const { guess } = turn;
+    turn.guess = null;
+    if (guess === null || (guess.guidance === driving.guidance.length && sameScreen(guess.observation, observation))) {
+      return guess;
+    }
+    this.#missed(turn, guess);
+    return null;
+  }
+
+  #missed(turn: Turn, guess: Thought | null): void {
+    turn.missed += 1;
+    if (guess !== null) {
+      void this.#rest(turn, guess);
+    }
+    this.#options.log.info({ task_id: turn.task.id, missed: turn.missed }, turn.missed < missesAllowed ? "a thought prepared ahead no longer fits the screen, so VENOM thinks again" : "thoughts prepared ahead missed too often, so VENOM stops preparing them for this job");
+  }
+
+  async #rest(turn: Turn, thought: Thought): Promise<NextMove | null> {
+    const reply = await thought.reply.catch(() => null);
+    if (reply === null) {
+      return null;
+    }
+    await this.#charge(turn, thought.id, thought.engine, reply.type === "chosen" ? reply.model : null, reply.usage);
+    return reply.type === "chosen" ? reply.next : null;
   }
 
   #sure(turn: Turn, observation: Observation): MakeMove | null {
@@ -1458,7 +1556,7 @@ export class GoalLoop {
     return carry;
   }
 
-  async #look(driving: Driving, turn: Turn, settles = settleLooks, kept: Kept = { reading: null, ran: null }): Promise<Looked> {
+  async #look(driving: Driving, turn: Turn, settles = settleLooks, kept: Kept = { reading: null, ran: null, changed: null }): Promise<Looked> {
     const ready = turn.ready;
     turn.ready = null;
     const fresh = ready !== null && Date.now() - ready.at <= readyMs;
@@ -1467,7 +1565,13 @@ export class GoalLoop {
     switch (answer.kind) {
       case "observation": {
         const observation = { ...answer.observation, ...keptOf(answer.observation, held) };
-        return observation.calm || settles === 0 || driving.abort.signal.aborted ? { kind: "seen", observation } : this.#look(driving, turn, settles - 1, keptOf(observation, held));
+        const { guess } = turn;
+        const prepared = guess?.next?.next.kind === "move" && carriedOver(guess.next, guess.observation, observation) !== null;
+        if (observation.calm || settles === 0 || prepared || driving.abort.signal.aborted) {
+          return { kind: "seen", observation };
+        }
+        await this.#guess(driving, turn, observation);
+        return this.#look(driving, turn, settles - 1, keptOf(observation, held));
       }
       case "report":
         return { kind: "unseen", outcome: answer.outcome, detail: answer.detail };

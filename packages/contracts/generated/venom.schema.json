@@ -355,6 +355,9 @@
       "$ref": "#/$defs/MoveRequest"
     },
     {
+      "$ref": "#/$defs/MoveStarted"
+    },
+    {
       "$ref": "#/$defs/MoveTarget"
     },
     {
@@ -4202,6 +4205,19 @@
             "$ref": "#/$defs/Effect"
           }
         },
+        "rule": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "move": {
           "$ref": "#/$defs/ScreenMove"
         },
@@ -4221,19 +4237,6 @@
               "minLength": 1,
               "maxLength": 4000,
               "pattern": "\\S"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "rule": {
-          "default": null,
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 30
             },
             {
               "type": "null"
@@ -4784,6 +4787,22 @@
       ],
       "additionalProperties": false
     },
+    "MoveLine": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/MoveStarted"
+        },
+        {
+          "$ref": "#/$defs/MoveChosen"
+        },
+        {
+          "$ref": "#/$defs/MoveFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
     "MoveOutcome": {
       "type": "string",
       "enum": [
@@ -4973,6 +4992,23 @@
         "guidance",
         "memories",
         "observation"
+      ],
+      "additionalProperties": false
+    },
+    "MoveStarted": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "started"
+        },
+        "next": {
+          "$ref": "#/$defs/NextMove"
+        }
+      },
+      "required": [
+        "type",
+        "next"
       ],
       "additionalProperties": false
     },

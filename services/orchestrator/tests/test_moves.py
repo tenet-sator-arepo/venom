@@ -17,6 +17,7 @@ from venom_contracts.models import (
     MoveFailed,
     MoveOutcome,
     MoveRequest,
+    NextMove,
     Observation,
     OpenWindow,
     PastMove,
@@ -35,8 +36,9 @@ from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import LEADING, MoveChooser, briefing, preferred
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
+from venom_reasoning.provider import TextChunk
 from venom_reasoning.reasoner import Limits, Reasoner
-from venom_reasoning.testing import ScriptedProvider, structured
+from venom_reasoning.testing import ScriptedProvider, Step, structured
 
 pytestmark = pytest.mark.anyio
 
@@ -525,3 +527,66 @@ def test_shows_the_model_her_saved_places_by_browser_profile_with_shortcuts_firs
         "- shortcut: GitHub https://github.com/"
     ) in told
     assert all("saved places" not in text for text in plain)
+
+
+FIRST = '{"seen": "An empty, plain \\"Notepad\\".", "steps": ["Write it", "Save it"], "next": {"kind": "move", "intent": "Type hello, then more", "effects": [], '
+KEY = '"move": {"name": "type", "text": "hello, {you}", "mark": 1, "enter": false}'
+REST = ', "then": [{"intent": "Select the note", "effects": [], "name": "key", "key": "ctrl+a"}], "finish": null}}'
+
+
+def writing(*parts: str, ending: ReasoningError | None = None) -> list[Step]:
+    whole = "".join(parts)
+    return [*(TextChunk(part) for part in parts), ending or structured(whole, HAIKU)[0]]
+
+
+async def test_hands_over_the_first_move_while_the_rest_is_still_being_written() -> None:
+    provider = ScriptedProvider({HAIKU: [writing(FIRST, KEY, ', "th', REST.removeprefix(', "th'))]})
+    begun: list[NextMove] = []
+    reply = await chooser(provider).choose(asked(), begun.append)
+
+    assert isinstance(reply, MoveChosen)
+    assert isinstance(reply.next.next, MakeMove)
+    [first] = begun
+    assert isinstance(first.next, MakeMove)
+    assert first.next.move == reply.next.next.move == ScreenType(name="type", text="hello, {you}", mark=1, enter=False)
+    assert (first.next.then, len(reply.next.next.then)) == ([], 1)
+    assert provider.calls[0].drafted
+
+
+async def test_never_tries_another_model_once_a_first_move_was_handed_over() -> None:
+    broken = writing(FIRST, KEY, ", ", ending=ReasoningError("unavailable", "The line dropped."))
+    provider = ScriptedProvider({HAIKU: [broken], LUNA: [structured(FIRST + KEY + "}}", LUNA)]})
+    begun: list[NextMove] = []
+    reply = await chooser(provider).choose(asked(), begun.append)
+
+    assert isinstance(reply, MoveFailed)
+    assert len(begun) == 1
+    assert [call.model for call in provider.calls] == [HAIKU]
+
+
+async def test_starts_over_with_the_next_model_when_nothing_was_handed_over() -> None:
+    provider = ScriptedProvider({HAIKU: [writing(FIRST, ending=ReasoningError("unavailable", "The line dropped."))], LUNA: [writing(FIRST + KEY, REST)]})
+    begun: list[NextMove] = []
+    await chooser(provider).choose(asked(), begun.append)
+
+    assert len(begun) == 1
+    assert [call.model for call in provider.calls] == [HAIKU, LUNA]
+
+
+@pytest.mark.parametrize(
+    ("first", "rules", "early"),
+    [
+        (FIRST + KEY + REST, [], 1),
+        (FIRST + KEY + REST, ["Ask me before you send anything."], 0),
+        (FIRST + '"rule": 1, ' + KEY + REST, ["Ask me before you send anything."], 1),
+        (FIRST + KEY.replace('"mark": 1', '"mark": 9') + REST, [], 0),
+        ('{"seen": "It is done now.", "next": {"kind": "done", "answer": "I wrote hello.", "brief": null}}', [], 0),
+    ],
+)
+async def test_hands_over_only_a_whole_safe_first_move(first: str, rules: list[str], early: int) -> None:
+    provider = ScriptedProvider({HAIKU: [writing(*first)]})
+    begun: list[NextMove] = []
+    request = asked()
+    await chooser(provider).choose(request.model_copy(update={"rules": rules}), begun.append)
+
+    assert len(begun) == early

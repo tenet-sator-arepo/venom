@@ -273,6 +273,14 @@ export const MoveReply = z
   .discriminatedUnion("type", [MoveChosen, MoveFailed])
   .register(contracts, { id: "MoveReply" });
 
+export const MoveStarted = z
+  .strictObject({ type: z.literal("started"), next: NextMove })
+  .register(contracts, { id: "MoveStarted" });
+
+export const MoveLine = z
+  .discriminatedUnion("type", [MoveStarted, MoveChosen, MoveFailed])
+  .register(contracts, { id: "MoveLine" });
+
 export const TeachRequest = z
   .strictObject({
     request_id: Id,
@@ -412,6 +420,8 @@ export type MoveRequest = z.infer<typeof MoveRequest>;
 export type MoveChosen = z.infer<typeof MoveChosen>;
 export type MoveFailed = z.infer<typeof MoveFailed>;
 export type MoveReply = z.infer<typeof MoveReply>;
+export type MoveStarted = z.infer<typeof MoveStarted>;
+export type MoveLine = z.infer<typeof MoveLine>;
 export type TeachRequest = z.infer<typeof TeachRequest>;
 export type TeachDone = z.infer<typeof TeachDone>;
 export type TeachFailed = z.infer<typeof TeachFailed>;

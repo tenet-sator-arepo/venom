@@ -144,7 +144,10 @@ describe("VENOM's head, only for what she says out loud", () => {
     const talk = { asked, reply: null, writing: null, failure: null };
     expect(headView({ kind: "ready", last: null, talk }, true)).toMatchObject({ line: null });
     const reply = line("07", "venom", "One **page** in the browser.", "2026-12-02T08:05:02.000Z");
-    expect(headView({ kind: "ready", last: null, talk: { ...talk, reply } }, true)).toMatchObject({ line: { key: reply.id, words: "One page in the browser." } });
+    expect(headView({ kind: "ready", last: null, talk: { ...talk, reply } }, true)).toMatchObject({ line: { key: `${asked.id} answer`, words: "One page in the browser." } });
+    const writing = headView({ kind: "ready", last: null, talk: { ...talk, writing: "It is one page in the browser. It" } }, true);
+    expect(writing).toMatchObject({ line: { key: `${asked.id} answer`, more: true } });
+    expect(headView({ kind: "ready", last: null, talk: { ...talk, writing: "It is one page in the" } }, true)).toMatchObject({ line: null });
   });
 
   it("listens, thinks and talks with its face", () => {

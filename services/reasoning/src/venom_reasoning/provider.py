@@ -19,6 +19,7 @@ class ModelCall:
     turns: Sequence[Turn]
     max_output_tokens: int
     schema: Mapping[str, object] | None
+    drafted: bool = False
 
 
 @dataclass(frozen=True, slots=True)

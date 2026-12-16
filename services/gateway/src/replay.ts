@@ -1,4 +1,4 @@
-import type { MakeMove, MoveTarget, Observation, ScreenMark, ScreenMove } from "@venom/contracts";
+import type { MakeMove, MoveTarget, NextMove, Observation, ScreenMark, ScreenMove } from "@venom/contracts";
 import type { ReplayStep } from "@venom/db";
 
 function same(left: string, right: string): boolean {
@@ -110,4 +110,41 @@ export function knownMove(step: ReplayStep, seen: Observation): MakeMove | null 
   }
   const move = replayed(step, seen);
   return move === null ? null : { kind: "move", intent: step.said, effects: [...step.effects], move, then: [], finish: null, rule: null };
+}
+
+const alike = 0.9;
+const nudged = 12;
+
+function faces(seen: Observation): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const { kind, name, editable } of seen.marks) {
+    const face = `${kind} ${editable} ${name.trim()}`;
+    found.set(face, (found.get(face) ?? 0) + 1);
+  }
+  return found;
+}
+
+export function sameScreen(before: Observation, now: Observation): boolean {
+  if (before.app !== now.app || before.window !== now.window || before.marks.length === 0) {
+    return false;
+  }
+  const was = faces(before);
+  const shared = [...faces(now)].reduce((sum, [face, count]) => sum + Math.min(count, was.get(face) ?? 0), 0);
+  return shared >= alike * Math.max(before.marks.length, now.marks.length);
+}
+
+export function carriedOver(chosen: NextMove, before: Observation, now: Observation): NextMove | null {
+  if (!sameScreen(before, now)) {
+    return null;
+  }
+  const { next } = chosen;
+  if (next.kind !== "move" || !("mark" in next.move) || next.move.mark === null) {
+    return chosen;
+  }
+  const [was, is] = [before.marks[next.move.mark - 1], now.marks[next.move.mark - 1]];
+  if (was !== undefined && is !== undefined && was.kind === is.kind && was.name === is.name && Math.abs(was.box.x - is.box.x) + Math.abs(was.box.y - is.box.y) <= nudged) {
+    return chosen;
+  }
+  const known = knownMove({ number: 1, said: next.intent, note: null, move: next.move, effects: next.effects, target: targetOf(next.move, before) }, now);
+  return known === null ? null : { ...chosen, next: { ...next, move: known.move } };
 }

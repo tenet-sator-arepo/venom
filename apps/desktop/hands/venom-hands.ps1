@@ -108,13 +108,27 @@ function Get-Python {
 $ChromePath = Get-ChromePath
 $Python = Get-Python
 
+function New-ReadCache([object[]]$Properties) {
+    $cache = New-Object System.Windows.Automation.CacheRequest
+    foreach ($property in $Properties) { $cache.Add($property) }
+    return $cache
+}
+
+$TopCache = New-ReadCache @($Automation::NameProperty, $Automation::ClassNameProperty, $Automation::ProcessIdProperty, $Automation::NativeWindowHandleProperty)
+$TabCache = New-ReadCache @($Automation::NameProperty, $Automation::ControlTypeProperty)
+
 function Get-TopWindows {
     $names = @{}
-    foreach ($process in Get-Process) { $names[$process.Id] = $process.ProcessName.ToLowerInvariant() }
-    $children = $Automation::RootElement.FindAll($TreeScope::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($process in [System.Diagnostics.Process]::GetProcesses()) {
+        $names[$process.Id] = $process.ProcessName.ToLowerInvariant()
+        $process.Dispose()
+    }
+    $active = $TopCache.Activate()
+    try { $children = $Automation::RootElement.FindAll($TreeScope::Children, [System.Windows.Automation.Condition]::TrueCondition) }
+    finally { $active.Dispose() }
     foreach ($element in $children) {
         try {
-            $current = $element.Current
+            $current = $element.Cached
             [pscustomobject]@{
                 Handle  = [long]$current.NativeWindowHandle
                 Process = $names[$current.ProcessId]
@@ -941,26 +955,30 @@ $OpenLimit = 15
 
 $TabLimit = 20
 $TabBudgetMs = 1200
+$TabFreshMs = 250
+$TabKeepMs = 30000
+$script:Tabs = @{}
+$TabClock = [System.Diagnostics.Stopwatch]::StartNew()
 
-function Get-Tabs($Element, [System.Diagnostics.Stopwatch]$Clock) {
+function Get-Tabs($Element, [System.Diagnostics.Stopwatch]$Clock, [int]$Budget) {
     $found = New-Object System.Collections.ArrayList
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
     $level = @($Element)
     for ($depth = 0; $depth -lt 8 -and $level.Length -gt 0 -and $found.Count -lt $TabLimit; $depth++) {
         $next = New-Object System.Collections.ArrayList
         foreach ($parent in $level) {
-            if ($Clock.ElapsedMilliseconds -gt $TabBudgetMs) { return $found.ToArray() }
-            try { $child = $walker.GetFirstChild($parent) } catch { $child = $null }
+            if ($Clock.ElapsedMilliseconds -gt $Budget) { return $found.ToArray() }
+            try { $child = $walker.GetFirstChild($parent, $TabCache) } catch { $child = $null }
             while ($null -ne $child) {
                 try {
-                    $type = $child.Current.ControlType.Id
+                    $type = $child.Cached.ControlType.Id
                     if ($type -eq $ControlType::TabItem.Id) {
-                        $name = ([string]$child.Current.Name -replace '\s+', ' ').Trim()
+                        $name = ([string]$child.Cached.Name -replace '\s+', ' ').Trim()
                         if ($name.Length -gt 120) { $name = $name.Substring(0, 117) + '...' }
                         if ($name.Length -gt 0 -and $found.Count -lt $TabLimit) { [void]$found.Add($name) }
                     }
                     elseif ($type -ne $ControlType::Document.Id) { [void]$next.Add($child) }
-                    $child = $walker.GetNextSibling($child)
+                    $child = $walker.GetNextSibling($child, $TabCache)
                 }
                 catch { $child = $null }
             }
@@ -968,6 +986,18 @@ function Get-Tabs($Element, [System.Diagnostics.Stopwatch]$Clock) {
         $level = $next.ToArray()
     }
     return $found.ToArray()
+}
+
+function Get-KnownTabs($Window, [string]$Title, [System.Diagnostics.Stopwatch]$Clock) {
+    $key = [long]$Window.Handle
+    $known = $script:Tabs[$key]
+    $now = $TabClock.ElapsedMilliseconds
+    if ($null -ne $known -and $known.Title -eq $Title -and $now - $known.At -le $TabKeepMs) { return $known.Tabs }
+    $budget = if ($null -eq $known) { $TabBudgetMs } else { $TabFreshMs }
+    if ($null -ne $known -and $Clock.ElapsedMilliseconds -gt $budget) { return $known.Tabs }
+    $tabs = @(Get-Tabs $Window.Element $Clock $budget)
+    $script:Tabs[$key] = @{ Title = $Title; Tabs = $tabs; At = $now }
+    return $tabs
 }
 
 function Get-OpenWindows($Tops, [long[]]$Own) {
@@ -981,7 +1011,7 @@ function Get-OpenWindows($Tops, [long[]]$Own) {
         if ($title.Length -gt 300) { $title = $title.Substring(0, 297) + '...' }
         $app = [string]$window.Process
         if ($app.Length -gt 120) { $app = $app.Substring(0, 120) }
-        $tabs = @(Get-Tabs $window.Element $clock)
+        $tabs = @(Get-KnownTabs $window $title $clock)
         [void]$found.Add([pscustomobject]@{ Handle = $window.Handle; App = $app; Title = $title; Tabs = $tabs; Window = $window })
     }
     return $found.ToArray()
@@ -1012,8 +1042,11 @@ function Invoke-Observe($Request) {
     $desktop = (Get-Arg $Request 'desktop') -eq $true
     $behind = [long[]]@(@(Get-Arg $Request 'behind') | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
     $own = [long[]]@(@(Get-Arg $Request 'own') | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $waited = [Venom.Hands]::Calm(300, 3000, [long[]]@($own + $behind))
+    $spent = [ordered]@{ calm = $watch.ElapsedMilliseconds }
     $tops = @(Get-TopWindows)
+    $spent.windows = $watch.ElapsedMilliseconds
     if ($null -ne $handle -and @($tops | Where-Object { $_.Handle -eq [long]$handle }).Length -eq 0) { $handle = $null }
     $front = [Venom.Hands]::Foreground()
     $target = if ($desktop) { [long]0 } elseif ($null -ne $handle) { [long]$handle } elseif ($behind.Length -gt 0 -and $behind -contains $front) { [Venom.Hands]::Behind($behind) } else { $front }
@@ -1051,8 +1084,10 @@ function Invoke-Observe($Request) {
     elseif ($null -ne $handle) { return New-Result $false 'The window VENOM was looking at is closed.' }
     $boxes = New-Object 'System.Collections.Generic.List[int]'
     foreach ($mark in $marks) { $boxes.AddRange([int[]]@($mark.X, $mark.Y, $mark.W, $mark.H)) }
+    $spent.buttons = $watch.ElapsedMilliseconds
     $print = [Venom.Hands]::Print()
     $picture = [Venom.Hands]::Look($width, $height, $boxes.ToArray(), $PictureLimit)
+    $spent.picture = $watch.ElapsedMilliseconds
     $list = New-Object System.Collections.ArrayList
     $focused = $null
     for ($index = 0; $index -lt $marks.Length; $index++) {
@@ -1065,6 +1100,7 @@ function Invoke-Observe($Request) {
     }
     $calm = $waited -ge 0
     $opened = @(Get-OpenWindows $tops $own)
+    $spent.tabs = $watch.ElapsedMilliseconds
     $script:LastOpen = $opened
     $observation = @{
         picture = $picture.Data; width = $picture.Width; height = $picture.Height
@@ -1076,7 +1112,7 @@ function Invoke-Observe($Request) {
     $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
     $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Shell = $shell }
     $blinked = [object[]]@([Venom.Eyes]::Blinked())
-    $data = @{ observation = $observation; opened = $handles; blinked = $blinked; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
+    $data = @{ observation = $observation; opened = $handles; blinked = $blinked; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited); spent = $spent }
     $still = if ($calm) { '' } else { ' The screen was still moving when I looked.' }
     [Venom.Eyes]::Arm($target)
     return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use.$still" $data

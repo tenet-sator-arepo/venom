@@ -44,7 +44,7 @@ export function useVoice(bridge: VenomBridge, line: Line | null, working: boolea
       call.end();
     };
   }, [bridge, call]);
-  useEffect(() => call.saw(line), [call, line?.key, line?.words, state.phase]);
+  useEffect(() => call.saw(line), [call, line?.key, line?.words, line?.more, state.phase]);
   useEffect(() => {
     if (!open && state.phase !== "away" && state.phase !== "waiting") {
       call.end();

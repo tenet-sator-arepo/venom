@@ -100,6 +100,11 @@ function say(result: HandResult): void {
   console.log(`      ${result.stopped ? "stopped" : result.ok ? "ok" : "not ok"}: ${result.detail}`);
 }
 
+function spentOn(result: HandResult): string {
+  const spent = Object.entries((result.data["spent"] ?? {}) as Record<string, number>);
+  return spent.map(([part, until], index) => `${part} ${until - (spent[index - 1]?.[1] ?? 0)} ms`).join(", ");
+}
+
 function windowOf(result: HandResult): number | null {
   const value = result.data["window"];
   return typeof value === "number" ? value : null;
@@ -337,6 +342,8 @@ const checks: readonly Check[] = [
       const second = await helper.send({ op: "observe", window: null, desktop: false, own: [] });
       say(second);
       console.log(`      second look took ${((performance.now() - started) / 1000).toFixed(1)}s`);
+      console.log(`      first look: ${spentOn(first)}`);
+      console.log(`      second look: ${spentOn(second)}`);
       const blinked = Array.isArray(second.data["blinked"]) ? second.data["blinked"].map(String) : [];
       console.log(`      saw the screen move: ${moved ? "yes" : "no"}, came and went: ${blinked.join(" | ") || "nothing"}, told VENOM at once: ${stirs} time(s)`);
       if (stirs === 0) {

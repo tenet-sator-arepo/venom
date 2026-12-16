@@ -1,11 +1,11 @@
-import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type BlockerEvent, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent, unsealedWords } from "@venom/contracts";
+import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, NextMove as NextMoveShape, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type BlockerEvent, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent, unsealedWords } from "@venom/contracts";
 import { encode } from "jpeg-js";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ownWindowWords } from "@venom/safety";
 import { BrainError, type Brain } from "../src/brain.ts";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { askingAdvisorWords, endBriefs, youFirstWords } from "../src/words.ts";
-import { guardAs, handToLoop, handToLoopAt, handToLoopDirect, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { choose, guardAs, handToLoop, handToLoopAt, handToLoopDirect, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -62,6 +62,8 @@ const password: NextMove = {
   seen: "A sign in page asks for a password.",
   next: { kind: "move", intent: "Type the password", effects: [], move: { name: "type", text: "secret", mark: 3, enter: false } },
 };
+
+const pressing: NextMove = { seen: "A box is open.", next: { kind: "move", intent: "Go to the next field", effects: [], move: { name: "key", key: "tab" } } };
 
 const waiting: NextMove = { seen: "The page is loading.", next: { kind: "move", intent: "Wait for the page", effects: [], move: { name: "pause", seconds: 1 } } };
 
@@ -297,8 +299,56 @@ describe("Smart waiting", () => {
     await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
 
     await near.until(goal("completed"));
-    expect(near.looks).toHaveLength(5);
+    expect(near.looks).toHaveLength(4);
     expect(gateway.brain.moves.length - before).toBe(3);
+  });
+
+  describe("thinking ahead while the screen still moves", () => {
+    const other = { ...notepad.look(1), window: "Save as - Notepad", marks: [{ id: 1, kind: "box" as const, name: "File name", editable: true, password: false, box: { x: 400, y: 300, width: 300, height: 30 } }] };
+    const spentOn = async (taskId: string) => (await environment.owner<{ model: string }[]>`select model from power_ledger where task_id = ${taskId} and model = 'scripted-eyes'`).length;
+
+    it("starts thinking on the first picture, while the computer is still looking", async () => {
+      const order: string[] = [];
+      const script = movesWith([typing, finished]);
+      gateway.brain.mover = (request) => {
+        order.push("think");
+        return script(request);
+      };
+      const moving: Screen = {
+        look: (count) => {
+          order.push("look");
+          return Observation.parse({ ...notepad.look(count), calm: count !== 1 });
+        },
+      };
+      const { here, near } = await account(moving);
+      await say(here, "Write a shopping list in Notepad");
+      await near.until(goal("completed"));
+      expect(order).toEqual(["look", "think", "look", "look", "think"]);
+      expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
+    });
+
+    it("throws a prepared move away when the screen became another one, thinks again, and still counts what it cost", async () => {
+      gateway.brain.mover = movesWith([typing, finished]);
+      const moving: Screen = { look: (count) => Observation.parse(count === 1 ? { ...notepad.look(count), calm: false } : other) };
+      const { here, near } = await account(moving);
+      const before = gateway.brain.moves.length;
+      await say(here, "Write a shopping list in Notepad");
+      const ended = (await near.until(goal("completed"))) as TaskEvent;
+      expect(near.moves).toHaveLength(0);
+      expect(gateway.brain.moves.slice(before).map(({ observation }) => observation.window)).toEqual([notepad.look(1)?.window, other.window]);
+      await vi.waitFor(async () => expect(await spentOn(ended.task.id)).toBe(2));
+    });
+
+    it("stops preparing thoughts for the job after two that did not fit", async () => {
+      gateway.brain.mover = movesWith([typing, pressing, typing, pressing, finished]);
+      const moving: Screen = { look: (count) => Observation.parse(count % 2 === 1 ? { ...notepad.look(count), calm: false } : other) };
+      const { here, near } = await account(moving);
+      const before = gateway.brain.moves.length;
+      await say(here, "Write a shopping list in Notepad");
+      await near.until(goal("completed"));
+      const asked = gateway.brain.moves.slice(before).map(({ observation }) => observation.calm);
+      expect(asked).toEqual([false, true, false, true, true]);
+    });
   });
 
   it("keeps what a command printed and a file it read for the brain while it waits for the screen to settle", async () => {
@@ -326,7 +376,7 @@ describe("Smart waiting", () => {
     await say(here, "Open Notepad and write a shopping list with milk, bread and eggs");
 
     await near.until(goal("completed"));
-    expect(near.looks).toHaveLength(7);
+    expect(near.looks).toHaveLength(6);
     expect(gateway.brain.moves.length - before).toBe(3);
   });
 });
@@ -957,6 +1007,48 @@ describe("step by step: a short follow-up hears what was asked just before", () 
     expect(gateway.brain.moves.slice(before)[0]?.unfinished).toEqual([
       { goal: "find the trending AI models on OpenRouter", result: "The rankings page would not load.", title: "Trending AI model" },
     ]);
+  });
+});
+
+describe("moving while the brain is still writing", () => {
+  const whole: NextMove = { ...typing, next: { ...typing.next, then: [{ intent: "Select the whole list", effects: [], name: "key", key: "ctrl+a" }], finish: "Your shopping list is in Notepad." } } as NextMove;
+
+  it("makes the first move as soon as it is written, then follows the rest of the same thought", async () => {
+    let write: () => void = () => undefined;
+    const written = new Promise<void>((resolve) => {
+      write = resolve;
+    });
+    gateway.brain.mover = async (_request, started) => {
+      started?.(NextMoveShape.parse(typing));
+      await written;
+      return choose(whole);
+    };
+    const { here, near } = await account();
+    const before = gateway.brain.moves.length;
+    await say(here, "write my shopping list");
+    await vi.waitFor(() => expect(near.moves).toHaveLength(1), { timeout: 5000 });
+    write();
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect(near.moves.map((command) => command.move.name)).toEqual(["type", "key"]);
+    expect(gateway.brain.moves.length - before).toBe(1);
+    expect(ended.task.result).toBe("Done. Your shopping list is in Notepad.");
+  });
+
+  it("keeps the move it made and simply looks again when the rest of the thought is lost", async () => {
+    let thoughts = 0;
+    gateway.brain.mover = async (_request, started) => {
+      thoughts += 1;
+      if (thoughts > 1) {
+        return choose(finished);
+      }
+      started?.(NextMoveShape.parse(typing));
+      throw new BrainError("unreachable");
+    };
+    const { here, near } = await account();
+    await say(here, "write my shopping list");
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect([near.moves.length, thoughts, ended.task.moves]).toEqual([1, 2, 1]);
+    expect(near.events.some((event) => event.type === "task" && event.task.status === "awaiting_confirmation")).toBe(false);
   });
 });
 

@@ -14,6 +14,7 @@ from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.reasoner import Reasoner
+from venom_reasoning.provider import TextChunk
 from venom_reasoning.testing import FixedEmbedder, ScriptedProvider, answer, structured
 from venom_reasoning.voice import Voice
 
@@ -164,6 +165,18 @@ async def test_chooses_one_move_from_a_look() -> None:
     assert isinstance(reply, MoveChosen)
     assert reply.next.seen == "An empty Notepad."
     assert reply.model == HAIKU
+
+
+async def test_sends_the_first_move_on_its_own_line_before_the_whole_answer() -> None:
+    first = '{"seen": "An empty Notepad.", "next": {"kind": "move", "intent": "Type hello", "effects": [], "move": {"name": "type", "text": "hello", "mark": 1, "enter": false}'
+    whole = first + ', "then": [], "finish": "I wrote hello."}}'
+    script = [TextChunk(first), TextChunk(', "then": '), *structured(whole, HAIKU)]
+    async with client(ScriptedProvider({HAIKU: [script]})) as brain:
+        response = await brain.post("/v1/moves", json=MOVE)
+
+    started, chosen = [json.loads(line) for line in response.text.splitlines()]
+    assert (started["type"], started["next"]["next"]["finish"]) == ("started", None)
+    assert (chosen["type"], chosen["next"]["next"]["finish"]) == ("chosen", "I wrote hello.")
 
 
 async def test_says_plainly_when_the_engine_cannot_see() -> None:

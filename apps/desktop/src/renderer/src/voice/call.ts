@@ -12,6 +12,7 @@ export interface Line {
   readonly key: string;
   readonly words: string;
   readonly tap: boolean;
+  readonly more?: boolean;
 }
 
 export interface CallOptions {
@@ -43,11 +44,29 @@ export function spokenPart(words: string): string {
   return end > 0 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" "));
 }
 
+const shortest = 20;
+
+export function pieceEnd(words: string, from: number, more: boolean): number {
+  const ends = [...words.matchAll(/[.!?](?=\s)|\n/gu)].map((found) => found.index + 1).filter((end) => end - from >= shortest);
+  const end = (from === 0 ? ends[0] : ends.at(-1)) ?? from;
+  if (more) {
+    return end;
+  }
+  return from === 0 && end > 0 && words.length - end >= shortest ? end : words.length;
+}
+
+interface Piece {
+  readonly audio: string | null;
+  readonly end: number;
+}
+
 export class Call {
   readonly #options: CallOptions;
   #state: CallState = { phase: "away", heard: null, note: null };
   #turn = new AbortController();
   #said: string | null = null;
+  #line: Line | null = null;
+  #grown: () => void = () => undefined;
 
   constructor(options: CallOptions) {
     this.#options = options;
@@ -94,6 +113,11 @@ export class Call {
   }
 
   saw(line: Line | null): void {
+    if (this.#state.phase === "speaking" && this.#line !== null) {
+      this.#line = line?.key === this.#line.key ? line : { ...this.#line, more: false };
+      this.#grown();
+      return;
+    }
     if (this.#state.phase === "waiting" && line !== null && line.key !== this.#said) {
       void this.#answer(line);
     }
@@ -134,9 +158,13 @@ export class Call {
     const turn = this.#fresh();
     this.#said = line.key;
     this.#change({ phase: "speaking", heard: null, note: null });
-    const audio = await this.#options.speak(spokenPart(line.words));
-    if (audio !== null && !turn.aborted) {
-      await this.#options.play(audio, turn).catch(() => undefined);
+    this.#line = line;
+    let coming = this.#piece(0, turn);
+    for (let piece = await coming; piece !== null && !turn.aborted; piece = await coming) {
+      coming = this.#piece(piece.end, turn);
+      if (piece.audio !== null) {
+        await this.#options.play(piece.audio, turn).catch(() => undefined);
+      }
     }
     if (turn.aborted) {
       return;
@@ -146,6 +174,25 @@ export class Call {
     } else {
       void this.#listen();
     }
+  }
+
+  async #piece(from: number, turn: AbortSignal): Promise<Piece | null> {
+    while (!turn.aborted && this.#line !== null) {
+      const words = spokenPart(this.#line.words);
+      const more = this.#line.more === true && words === this.#line.words;
+      const end = pieceEnd(words, from, more);
+      if (end > from && words.slice(from, end).trim() !== "") {
+        return { audio: await this.#options.speak(words.slice(from, end).trim()).catch(() => null), end };
+      }
+      if (!more) {
+        return null;
+      }
+      await new Promise<void>((resolve) => {
+        this.#grown = resolve;
+        turn.addEventListener("abort", () => resolve(), { once: true });
+      });
+    }
+    return null;
   }
 
   #rest(): void {

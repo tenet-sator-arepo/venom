@@ -34,6 +34,7 @@ from venom_contracts.models import (
 )
 from venom_contracts.prompts import get_prompt
 from venom_reasoning.errors import ReasoningError
+from venom_reasoning.opening import Draft
 from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEvent, TextChunk, Thinking, Turn
 
 log = logging.getLogger("venom.reasoning")
@@ -79,7 +80,7 @@ class Reasoner:
         self._strikes: dict[str, int] = {}
         self._resting: dict[str, float] = {}
 
-    async def reason(self, request: ReasoningRequest, models: Sequence[str]) -> AsyncGenerator[ReasoningEvent]:
+    async def reason(self, request: ReasoningRequest, models: Sequence[str], draft: Draft | None = None) -> AsyncGenerator[ReasoningEvent]:
         prompt = get_prompt(request.role)
         if prompt.version != request.prompt_version:
             yield failed(ReasoningError("internal", "VENOM asked for a prompt version it does not have."))
@@ -100,15 +101,22 @@ class Reasoner:
                 turns=turns,
                 max_output_tokens=request.max_output_tokens,
                 schema=None if shape is None else shape.model_json_schema(),
+                drafted=draft is not None,
             )
             for attempt in range(1, tries + 1):
                 emitted = False
+                if draft is not None:
+                    draft.text = ""
                 try:
                     async for event in self._attempt(call):
                         match event:
                             case TextChunk(text=text):
-                                emitted = True
+                                if draft is None:
+                                    emitted = True
+                                else:
+                                    draft.text += text
                                 yield ReasoningDelta(type="delta", text=text)
+                                emitted = emitted or (draft is not None and draft.acted)
                             case Thinking():
                                 continue
                             case Completion():

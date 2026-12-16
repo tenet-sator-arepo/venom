@@ -54,13 +54,14 @@ def provider(handler: Handler, seen: list[httpx2.Request]) -> OpenRouterProvider
     return OpenRouterProvider(client)
 
 
-def call(schema: dict[str, object] | None = None) -> ModelCall:
+def call(schema: dict[str, object] | None = None, *, drafted: bool = False) -> ModelCall:
     return ModelCall(
         model=MODEL,
         system="You are VENOM.",
         turns=[Turn("user", "Explain what a mutex is")],
         max_output_tokens=256,
         schema=schema,
+        drafted=drafted,
     )
 
 
@@ -472,3 +473,29 @@ async def test_the_doctor_finds_where_the_connection_breaks(problem: BaseExcepti
     assert (reply.blocker, reply.balance) == (blocker, balance)
     assert reached == [("openrouter.test", 443)]
     assert [request.url.path for request in seen] == asked
+
+
+def arguing(text: str) -> dict[str, object]:
+    return chunk({"tool_calls": [{"index": 0, "function": {"arguments": text}}]})
+
+
+async def test_hands_over_a_shaped_answer_while_it_is_being_written() -> None:
+    seen: list[httpx2.Request] = []
+    handler = streamed(
+        chunk({"role": "assistant", "content": None, "reasoning": "Hmm."}),
+        chunk({"tool_calls": [{"index": 0, "id": "call-1", "type": "function", "function": {"name": "respond", "arguments": ""}}]}),
+        arguing('{"kind": '),
+        arguing('"task"}'),
+        chunk({}, finish="tool_calls"),
+        chunk(usage=USAGE),
+    )
+    events = await collect(provider(handler, seen), call({"type": "object"}, drafted=True))
+
+    assert [event.text for event in events if isinstance(event, TextChunk)] == ['{"kind": ', '"task"}']
+    assert events[-1] == Completion(text='{"kind": "task"}', model=MODEL, stop_reason="tool_calls", input_tokens=1840, output_tokens=96, cost_micro_usd=4640)
+    assert json.loads(seen[0].content)["stream"] is True
+
+
+async def test_a_shaped_answer_that_runs_out_of_room_says_so_while_it_is_being_written() -> None:
+    with pytest.raises(ReasoningError, match="ran out of room after 96 tokens"):
+        await collect(provider(streamed(chunk({"role": "assistant", "content": ""}, finish="length"), chunk(usage=USAGE)), []), call({"type": "object"}, drafted=True))

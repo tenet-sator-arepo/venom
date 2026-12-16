@@ -47,7 +47,8 @@ from venom_contracts.models import (
 )
 from venom_contracts.prompts import get_prompt
 from venom_orchestrator.engines import EngineCatalogue
-from venom_reasoning.reasoner import Reasoner
+from venom_reasoning.opening import Begun, Draft, Opening
+from venom_reasoning.reasoner import Reasoner, coherent, gibberish
 
 log = logging.getLogger("venom.moves")
 
@@ -69,7 +70,7 @@ class MoveChooser:
         self._reasoner = reasoner
         self._catalogue = catalogue
 
-    async def choose(self, asked: MoveRequest) -> MoveReply:
+    async def choose(self, asked: MoveRequest, begun: Begun | None = None) -> MoveReply:
         started = perf_counter()
         context = {"request_id": str(asked.request_id)}
         if asked.observation.changed:
@@ -93,7 +94,9 @@ class MoveChooser:
             output=StructuredOutput(kind="structured", contract="NextMove"),
             max_output_tokens=MOVE_TOKENS,
         )
-        async with aclosing(self._reasoner.reason(request, models)) as events:
+        draft = None if begun is None else Draft()
+        opening = Opening(ruled=bool(asked.rules))
+        async with aclosing(self._reasoner.reason(request, models, draft)) as events:
             async for event in events:
                 match event:
                     case ReasoningDone(text=text, model=model, usage=usage):
@@ -116,7 +119,12 @@ class MoveChooser:
                         log.warning("could not choose a move: %s", reason, extra=context)
                         return MoveFailed(type="failed", reason=reason, detail=detail, usage=NOTHING_USED)
                     case ReasoningDelta():
-                        continue
+                        if draft is None or begun is None or draft.acted or (first := opening.read(draft.text)) is None:
+                            continue
+                        if coherent(first) and gibberish(first) is None and out_of_reach(first, asked.observation) is None:
+                            draft.acted = True
+                            log.info("the first move was ready after %.1fs, while the rest was still being written", perf_counter() - started, extra=context)
+                            begun(first)
         return MoveFailed(type="failed", reason="internal", detail="Choosing a move ended without a result.", usage=NOTHING_USED)
 
 

@@ -135,6 +135,51 @@ describe("a spoken conversation", () => {
     expect(call.state.phase).toBe("listening");
   });
 
+  it("starts speaking after the first sentence, while the answer is still being written", async () => {
+    const played: (() => void)[] = [];
+    const { call, options } = talking({ speak: vi.fn(async (words: string) => words), play: vi.fn(() => new Promise<void>((done) => void played.push(done))) });
+    const growing = (words: string, more: boolean): Line => ({ key: "new", words, tap: false, more });
+    call.wait(null);
+    call.saw(growing("Your mail has three new", true));
+    call.saw(growing("Your mail has three new letters. The first", true));
+    await settled();
+    expect(options.speak).toHaveBeenLastCalledWith("Your mail has three new letters.");
+    expect(options.play).toHaveBeenCalledTimes(1);
+    call.saw(growing("Your mail has three new letters. The first one is from your bank. The second is an invoice.", false));
+    await settled();
+    expect(options.speak).toHaveBeenLastCalledWith("The first one is from your bank. The second is an invoice.");
+    expect(options.play).toHaveBeenCalledTimes(1);
+    played[0]?.();
+    await settled();
+    expect(options.play).toHaveBeenCalledTimes(2);
+    expect(call.state.phase).toBe("speaking");
+    played[1]?.();
+    await settled();
+    expect(options.speak).toHaveBeenCalledTimes(2);
+    expect(call.state.phase).toBe("listening");
+  });
+
+  it("finishes speaking when the answer breaks off, and stops at once when she leaves", async () => {
+    const broken = talking();
+    broken.call.wait(null);
+    broken.call.saw({ key: "new", words: "Your mail has three new letters. The", tap: false, more: true });
+    await settled();
+    expect(broken.call.state.phase).toBe("speaking");
+    broken.call.saw(null);
+    await settled();
+    expect(broken.call.state.phase).toBe("listening");
+    expect(broken.options.speak).toHaveBeenCalledTimes(2);
+
+    const left = talking();
+    left.call.wait(null);
+    left.call.saw({ key: "new", words: "Your mail has three new letters. The", tap: false, more: true });
+    await settled();
+    left.call.end();
+    await settled();
+    expect(left.call.state.phase).toBe("away");
+    expect(left.options.speak).toHaveBeenCalledTimes(1);
+  });
+
   it("cuts a long answer at the end of a sentence", () => {
     const long = `${"This is one sentence. ".repeat(60)}`;
     expect(spokenPart(long).length).toBeLessThanOrEqual(900);

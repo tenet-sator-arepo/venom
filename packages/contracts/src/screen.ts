@@ -315,10 +315,10 @@ export const MakeMove = z
     kind: z.literal("move"),
     intent: said(screenLimits.intent),
     effects: z.array(Effect).max(5),
+    rule: z.int().min(1).max(ruleLimits.rules).nullable().default(null),
     move: ScreenMove,
     then: z.array(SureMove).max(sureLimit).default([]),
     finish: said(screenLimits.answer).nullable().default(null),
-    rule: z.int().min(1).max(ruleLimits.rules).nullable().default(null),
   })
   .register(contracts, { id: "MakeMove" });
 

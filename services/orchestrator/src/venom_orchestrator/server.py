@@ -9,9 +9,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, MoveRequest, SpeakRequest, TeachRequest, TurnRequest
+from venom_contracts.models import AvailableEngines, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, MoveRequest, MoveStarted, NextMove, SpeakRequest, TeachRequest, TurnRequest
 from venom_orchestrator.embedding import EmbeddingService
-from venom_orchestrator.moves import MoveChooser
+from venom_orchestrator.moves import MoveChooser, MoveReply
 from venom_orchestrator.teach import Teacher
 from venom_orchestrator.turns import Orchestrator
 from venom_reasoning.errors import ReasoningError
@@ -44,8 +44,7 @@ def create_app(
             asked = MoveRequest.model_validate_json(await request.body())
         except ValidationError as error:
             return invalid(error)
-        reply = await chooser.choose(asked)
-        return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
+        return StreamingResponse(choosing(chooser, asked), media_type=NDJSON, headers={"cache-control": "no-store"})
 
     async def teach(request: Request) -> Response:
         try:
@@ -149,6 +148,22 @@ async def told(work: Awaitable[BaseModel]) -> Response:
 def invalid(error: ValidationError) -> Response:
     issues = json.loads(error.json(include_url=False, include_input=False, include_context=False))
     return JSONResponse({"error": "invalid_request", "issues": issues}, status_code=400)
+
+
+async def choosing(chooser: MoveChooser, asked: MoveRequest) -> AsyncGenerator[str]:
+    ready: asyncio.Queue[MoveStarted | MoveReply | None] = asyncio.Queue()
+
+    def begun(first: NextMove) -> None:
+        ready.put_nowait(MoveStarted(type="started", next=first))
+
+    work = asyncio.create_task(chooser.choose(asked, begun))
+    work.add_done_callback(lambda _done: ready.put_nowait(None))
+    try:
+        while (event := await ready.get()) is not None:
+            yield event.model_dump_json() + "\n"
+        yield (await work).model_dump_json() + "\n"
+    finally:
+        work.cancel()
 
 
 async def lines(orchestrator: Orchestrator, turn: TurnRequest) -> AsyncGenerator[str]:

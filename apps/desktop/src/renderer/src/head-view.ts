@@ -1,8 +1,8 @@
-import type { Task } from "@venom/contracts";
+import type { Message, Task } from "@venom/contracts";
 import { briefWords } from "./chat-folds.ts";
 import type { CompanionView } from "./companion-state.ts";
 import type { HeadMode } from "./head/skull.ts";
-import type { CallState, Line } from "./voice/call.ts";
+import { pieceEnd, type CallState, type Line } from "./voice/call.ts";
 
 export type HeadChoice = { readonly words: string; readonly kind: "say" | "approve" | "decline" | "allow" | "refuse" };
 
@@ -27,6 +27,8 @@ function plain(text: string): string {
   return text.replace(/\*\*|__|`/gu, "").replace(/^#{1,6}\s+/gmu, "").trim();
 }
 
+const answerKey = (asked: Message): string => `${asked.id} answer`;
+
 function endingOf(task: Task): HeadView {
   const told = briefWords(task);
   const words = told === null ? "I stopped there." : `${told}.`;
@@ -48,9 +50,13 @@ export function headView(view: CompanionView, called: boolean): HeadView | null 
       }
       if (talk.reply !== null) {
         const words = plain(talk.reply.text);
-        return { line: { key: talk.reply.id, words, tap: false }, words, choices: [], busy: false };
+        return { line: { key: answerKey(talk.asked), words, tap: false }, words, choices: [], busy: false };
       }
-      return talk.failure === null ? thinking(plain(talk.writing ?? "") || "Hmm...", false) : { ...asking(talk.asked.id, "I couldn't answer just now, buddy. Ask me again in a moment.", []), busy: false };
+      const writing = plain(talk.writing ?? "");
+      if (talk.failure === null && pieceEnd(writing, 0, true) > 0) {
+        return { line: { key: answerKey(talk.asked), words: writing, tap: false, more: true }, words: writing, choices: [], busy: false };
+      }
+      return talk.failure === null ? thinking(writing || "Hmm...", false) : { ...asking(talk.asked.id, "I couldn't answer just now, buddy. Ask me again in a moment.", []), busy: false };
     }
     case "working":
       return view.task.spoken || called ? thinking("On it...", true) : null;

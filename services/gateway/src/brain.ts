@@ -1,4 +1,4 @@
-import { AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, MoveReply, SpeakReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type MoveRequest, type SpeakRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
+import { AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, MoveLine, SpeakReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type MoveReply, type MoveRequest, type NextMove, type SpeakRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
 
@@ -7,7 +7,7 @@ const voiceMs = 30_000;
 
 export interface Brain {
   turn(request: TurnRequest, signal: AbortSignal): AsyncGenerator<TurnEvent>;
-  move(request: MoveRequest, signal: AbortSignal): Promise<MoveReply>;
+  move(request: MoveRequest, signal: AbortSignal, started?: (first: NextMove) => void): Promise<MoveReply>;
   teach(request: TeachRequest, signal: AbortSignal): Promise<TeachReply>;
   judge(request: JudgeRequest, signal: AbortSignal): Promise<JudgeReply>;
   guard(request: GuardRequest, signal: AbortSignal): Promise<GuardReply>;
@@ -86,8 +86,30 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
       return parsed.data;
     },
 
-    async move(request, signal) {
-      return posted(movesEndpoint, request, signal, moveMs, MoveReply);
+    async move(request, signal, started) {
+      const overall = AbortSignal.timeout(moveMs);
+      try {
+        const response = await fetch(movesEndpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/x-ndjson" },
+          body: JSON.stringify(request),
+          signal: AbortSignal.any([signal, overall]),
+        });
+        if (!response.ok || response.body === null) {
+          await response.body?.cancel();
+          throw new BrainError("refused", { cause: new Error(`brain answered ${response.status}`) });
+        }
+        for await (const line of linesOf(response.body)) {
+          const said = read(MoveLine, line);
+          if (said.type !== "started") {
+            return said;
+          }
+          started?.(said.next);
+        }
+        throw new BrainError("malformed", { cause: new Error("the brain stopped in the middle of its answer") });
+      } catch (error) {
+        throw error instanceof BrainError ? error : new BrainError(signal.aborted ? "stopped" : overall.aborted ? "timeout" : "unreachable", { cause: error });
+      }
     },
 
     async teach(request, signal) {
@@ -168,22 +190,8 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
           throw new BrainError("refused", { cause: new Error(`brain answered ${response.status}`) });
         }
 
-        let buffer = "";
-        for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
-          stillAlive();
-          buffer += chunk;
-          let newline = buffer.indexOf("\n");
-          while (newline !== -1) {
-            const line = buffer.slice(0, newline).trim();
-            buffer = buffer.slice(newline + 1);
-            if (line.length > 0) {
-              yield parseLine(line);
-            }
-            newline = buffer.indexOf("\n");
-          }
-        }
-        if (buffer.trim().length > 0) {
-          yield parseLine(buffer.trim());
+        for await (const line of linesOf(response.body, stillAlive)) {
+          yield parseLine(line);
         }
       } catch (error) {
         throw cause(error);
@@ -224,14 +232,31 @@ export function brainEmbedder(brain: Brain): Embedder {
   };
 }
 
+async function* linesOf(body: ReadableStream<Uint8Array<ArrayBuffer>>, heard: () => void = () => undefined): AsyncGenerator<string> {
+  let buffer = "";
+  for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+    heard();
+    const lines = (buffer + chunk).split("\n");
+    buffer = lines.pop() ?? "";
+    yield* lines.map((line) => line.trim()).filter((line) => line.length > 0);
+  }
+  if (buffer.trim().length > 0) {
+    yield buffer.trim();
+  }
+}
+
 function parseLine(line: string): TurnEvent {
+  return read(TurnEvent, line);
+}
+
+function read<T>(shape: z.ZodType<T>, line: string): T {
   let value: unknown;
   try {
     value = JSON.parse(line);
   } catch (error) {
     throw new BrainError("malformed", { cause: error });
   }
-  const parsed = TurnEvent.safeParse(value);
+  const parsed = shape.safeParse(value);
   if (!parsed.success) {
     throw new BrainError("malformed", { cause: parsed.error });
   }
