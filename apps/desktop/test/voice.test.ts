@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { Call, callWords, spokenPart, type CallOptions, type Line } from "../src/renderer/src/voice/call.ts";
+import { Call, spokenPart, type CallOptions, type Line } from "../src/renderer/src/voice/call.ts";
 import { pitchOf, pitchRange, stretched } from "../src/renderer/src/voice/pitch.ts";
+import { firstThatWorks, MutedError, troubleOf, troubleWords } from "../src/renderer/src/voice/trouble.ts";
 import { Turn, turnLimits, type TurnState } from "../src/renderer/src/voice/turn.ts";
 
 const line = (key: string, words = "Your mail is open.", tap = false): Line => ({ key, words, tap });
@@ -10,6 +11,8 @@ function talking(change: Partial<CallOptions> = {}) {
   const later: (() => void)[] = [];
   const listens: { readonly signal: AbortSignal; readonly done: (audio: string | null) => void }[] = [];
   const options = {
+    allowed: () => true,
+    allow: vi.fn(),
     listen: vi.fn((signal: AbortSignal) => new Promise<string | null>((done) => listens.push({ signal, done }))),
     hear: vi.fn(async () => ({ ok: true, text: "open my mail" }) as const),
     send: vi.fn(async () => ({ ok: true })),
@@ -81,6 +84,15 @@ describe("a spoken conversation", () => {
     expect(call.state.phase).toBe("away");
   });
 
+  it("comes when she says its name, and does not hang up when it is already listening", async () => {
+    const { call, listens } = talking();
+    call.wake(null);
+    call.wake(null);
+    expect(call.state.phase).toBe("listening");
+    expect(listens).toHaveLength(1);
+    expect(listens[0]?.signal.aborted).toBe(false);
+  });
+
   it("never opens the microphone for a yes that has to be tapped", async () => {
     const { call, options } = talking();
     call.wait(null);
@@ -93,13 +105,25 @@ describe("a spoken conversation", () => {
     expect(call.state.phase).toBe("waiting");
   });
 
-  it("says plainly when there is no microphone, then leaves", async () => {
-    const { call, later } = talking({ listen: () => Promise.reject(new Error("no microphone")) });
+  it("says plainly what is wrong with the microphone, then leaves", async () => {
+    const { call, later } = talking({ listen: () => Promise.reject(new DOMException("Could not start audio source", "NotReadableError")) });
     call.press(null);
     await settled();
-    expect(call.state).toMatchObject({ phase: "away", note: callWords.deaf });
+    expect(call.state).toMatchObject({ phase: "away", note: troubleWords.busy });
     later[0]?.();
     expect(call.state.note).toBeNull();
+  });
+
+  it("asks before it uses the microphone the first time, and listens once she allows it", () => {
+    let allowed = false;
+    const { call, options } = talking({ allowed: () => allowed, allow: () => void (allowed = true) });
+    call.press(null);
+    expect(call.state.phase).toBe("asking");
+    expect(options.listen).not.toHaveBeenCalled();
+    call.allow();
+    expect(allowed).toBe(true);
+    expect(call.state.phase).toBe("listening");
+    expect(options.listen).toHaveBeenCalledOnce();
   });
 
   it("keeps the conversation when the voice is lost", async () => {
@@ -120,10 +144,11 @@ describe("a spoken conversation", () => {
 });
 
 describe("knowing when she has finished", () => {
+  const everyMs = 50;
   const run = (turn: Turn, strength: number, ms: number): TurnState => {
     let state: TurnState = "waiting";
-    for (let passed = 0; passed < ms && state !== "said" && state !== "quiet"; passed += turnLimits.everyMs) {
-      state = turn.hear(strength, turnLimits.everyMs);
+    for (let passed = 0; passed < ms && state !== "said" && state !== "quiet"; passed += everyMs) {
+      state = turn.hear(strength, everyMs);
     }
     return state;
   };
@@ -160,6 +185,26 @@ describe("knowing when she has finished", () => {
       state = run(turn, 0.01, 100);
     }
     expect(state).toBe("said");
+  });
+});
+
+describe("a microphone that does not start", () => {
+  const busy = new DOMException("Could not start audio source", "NotReadableError");
+
+  it("tries the next way, and stops at once when Windows says no", async () => {
+    const failed = vi.fn();
+    expect(await firstThatWorks(["helped", "raw"], async (way) => (way === "helped" ? Promise.reject(busy) : way), failed)).toBe("raw");
+    expect(failed).toHaveBeenCalledExactlyOnceWith("helped", busy);
+    const tried = vi.fn(() => Promise.reject(new DOMException("Permission denied", "NotAllowedError")));
+    await expect(firstThatWorks(["helped", "raw"], tried, () => undefined)).rejects.toThrow("Permission denied");
+    expect(tried).toHaveBeenCalledOnce();
+  });
+
+  it("names what is wrong", () => {
+    expect(troubleOf(busy)).toBe("busy");
+    expect(troubleOf(new DOMException("none", "NotFoundError"))).toBe("missing");
+    expect(troubleOf(new MutedError("silence"))).toBe("muted");
+    expect(troubleOf("odd")).toBe("other");
   });
 });
 

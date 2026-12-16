@@ -178,6 +178,16 @@ export type HearResult = { readonly ok: true; readonly text: string } | Failure;
 
 export type SpeakResult = { readonly ok: true; readonly audio: string } | Failure;
 
+export type VoiceCall = "key" | "name";
+
+export interface WakeView {
+  readonly name: string | null;
+  readonly on: boolean;
+  readonly hearing: boolean;
+}
+
+export type WakeLearnt = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+
 export type CompanionPlace = "corner" | "crown";
 
 export interface VenomBridge {
@@ -252,7 +262,14 @@ export interface VenomBridge {
   companionThrough(through: boolean): Promise<void>;
   hear(audio: string): Promise<HearResult>;
   speak(words: string): Promise<SpeakResult>;
-  onVoice(listener: () => void): () => void;
+  onVoice(listener: (how: VoiceCall) => void): () => void;
+  microphonePage(): Promise<void>;
+  wake(): Promise<WakeView>;
+  onWake(listener: (view: WakeView) => void): () => void;
+  wakeTurn(on: boolean): Promise<WakeView>;
+  wakeReady(): Promise<WakeLearnt>;
+  wakeLearn(name: string, sounds: readonly Float32Array[]): Promise<WakeLearnt>;
+  wakeHear(block: Float32Array): Promise<void>;
   companionOpen(): Promise<void>;
   companionHide(): Promise<void>;
   connection(): Promise<ConnectionState>;
@@ -335,6 +352,13 @@ export const channels = {
   hear: "venom:hear",
   speak: "venom:speak",
   voiceCalled: "venom:voice-called",
+  microphonePage: "venom:microphone-page",
+  wake: "venom:wake",
+  wakeChanged: "venom:wake-changed",
+  wakeTurn: "venom:wake-turn",
+  wakeReady: "venom:wake-ready",
+  wakeLearn: "venom:wake-learn",
+  wakeHear: "venom:wake-hear",
   companionOpen: "venom:companion-open",
   companionHide: "venom:companion-hide",
   frameMinimize: "venom:frame-minimize",

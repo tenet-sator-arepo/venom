@@ -1,26 +1,31 @@
 import { clamp } from "../head/skull.ts";
+import { blockMs, microphoneRate, takeSound } from "./microphone.ts";
 import { stretched } from "./pitch.ts";
 import { storedPitch } from "./saved-pitch.ts";
+import { MutedError } from "./trouble.ts";
 import { Turn, turnLimits } from "./turn.ts";
 
-const wavRate = 16_000;
+const before = 15;
 
 export const loudness = { now: 0 };
 
-function follow(node: AudioNode, context: AudioContext, gain: number, heard: (strength: number, passedMs: number) => void): () => void {
+function hush(block: Float32Array): number {
+  return Math.sqrt(block.reduce((sum, sample) => sum + sample * sample, 0) / Math.max(1, block.length));
+}
+
+function show(strength: number, gain: number): void {
+  loudness.now = loudness.now * 0.5 + clamp(strength * gain, 0, 1) * 0.5;
+}
+
+function follow(node: AudioNode, context: AudioContext): () => void {
   const meter = context.createAnalyser();
   meter.fftSize = 1024;
   node.connect(meter);
   const samples = new Float32Array(meter.fftSize);
-  let before = performance.now();
   const timer = window.setInterval(() => {
-    const now = performance.now();
     meter.getFloatTimeDomainData(samples);
-    const strength = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
-    loudness.now = loudness.now * 0.5 + clamp(strength * gain, 0, 1) * 0.5;
-    heard(strength, now - before);
-    before = now;
-  }, turnLimits.everyMs);
+    show(hush(samples), 6);
+  }, blockMs);
   return () => {
     window.clearInterval(timer);
     meter.disconnect();
@@ -55,47 +60,57 @@ export function wavOf(samples: Float32Array, rate: number): Uint8Array {
   return new Uint8Array(view.buffer);
 }
 
-export async function listen(signal: AbortSignal): Promise<string | null> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const context = new AudioContext({ sampleRate: wavRate });
-  const pieces: Blob[] = [];
-  try {
-    const recorder = new MediaRecorder(stream);
-    recorder.ondataavailable = ({ data }) => pieces.push(data);
-    const stopped = new Promise<void>((resolve) => {
-      recorder.onstop = () => resolve();
-    });
-    const turn = new Turn();
-    const said = await new Promise<boolean>((resolve) => {
-      const done = (spoke: boolean) => {
-        unfollow();
-        signal.removeEventListener("abort", leave);
-        resolve(spoke);
-      };
-      const leave = () => done(false);
-      const unfollow = follow(context.createMediaStreamSource(stream), context, 9, (strength, passedMs) => {
-        const state = turn.hear(strength, passedMs);
-        if (state === "said" || state === "quiet") {
-          done(state === "said");
-        }
-      });
-      signal.addEventListener("abort", leave);
-      recorder.start();
-      if (signal.aborted) {
-        leave();
-      }
-    });
-    recorder.stop();
-    await stopped;
-    if (!said) {
-      return null;
-    }
-    const voice = await context.decodeAudioData(await new Blob(pieces).arrayBuffer());
-    return coded(wavOf(voice.getChannelData(0), voice.sampleRate));
-  } finally {
-    stream.getTracks().forEach((track) => track.stop());
-    await context.close();
+function joined(blocks: readonly Float32Array[]): Float32Array {
+  const whole = new Float32Array(blocks.reduce((sum, block) => sum + block.length, 0));
+  let at = 0;
+  for (const block of blocks) {
+    whole.set(block, at);
+    at += block.length;
   }
+  return whole;
+}
+
+export async function record(signal: AbortSignal, pauseMs: number = turnLimits.pauseMs): Promise<Float32Array | null> {
+  const blocks: Float32Array[] = [];
+  const turn = new Turn(pauseMs);
+  let leave: (() => void) | null = null;
+  let loudest = 0;
+  try {
+    const said = await new Promise<boolean>((resolve, reject) => {
+      signal.addEventListener("abort", () => resolve(false), { once: true });
+      takeSound(
+        (block) => {
+          const strength = hush(block);
+          show(strength, 9);
+          loudest = Math.max(loudest, strength);
+          blocks.push(block);
+          const state = turn.hear(strength, blockMs);
+          if (state === "waiting") {
+            blocks.splice(0, blocks.length - before);
+          } else if (state === "quiet" && loudest === 0) {
+            reject(new MutedError("The microphone gives only silence."));
+          } else if (state !== "speaking") {
+            resolve(state === "said");
+          }
+        },
+        () => reject(new Error("The microphone went away.")),
+      ).then((stop) => {
+        leave = stop;
+        if (signal.aborted) {
+          stop();
+        }
+      }, reject);
+    });
+    return said ? joined(blocks) : null;
+  } finally {
+    (leave as (() => void) | null)?.();
+    loudness.now = 0;
+  }
+}
+
+export async function listen(signal: AbortSignal): Promise<string | null> {
+  const samples = await record(signal);
+  return samples === null ? null : coded(wavOf(samples, microphoneRate));
 }
 
 export async function play(audio: string, signal: AbortSignal): Promise<void> {
@@ -114,7 +129,7 @@ export async function play(audio: string, signal: AbortSignal): Promise<void> {
     if (signal.aborted) {
       return;
     }
-    const unfollow = follow(source, context, 6, () => undefined);
+    const unfollow = follow(source, context);
     await new Promise<void>((resolve) => {
       source.onended = () => resolve();
       signal.addEventListener("abort", () => source.stop(), { once: true });

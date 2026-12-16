@@ -28,12 +28,16 @@ const ResultLine = z.object({
   data: z.record(z.string(), z.unknown()).nullable().transform((data) => data ?? {}),
 });
 
+const StirredLine = z.object({
+  type: z.literal("stirred"),
+});
+
 const FatalLine = z.object({
   type: z.literal("fatal"),
   detail: z.string(),
 });
 
-const HelperLine = z.discriminatedUnion("type", [HelloLine, OutputLine, ResultLine, FatalLine]);
+const HelperLine = z.discriminatedUnion("type", [HelloLine, OutputLine, ResultLine, StirredLine, FatalLine]);
 
 export type HandHello = Omit<z.infer<typeof HelloLine>, "type">;
 
@@ -62,6 +66,7 @@ export type HandRequest =
   | { readonly op: "front" }
   | { readonly op: "spot"; readonly x: number; readonly y: number }
   | { readonly op: "observe"; readonly window: number | null; readonly desktop?: boolean; readonly behind?: readonly number[]; readonly own?: readonly number[] }
+  | { readonly op: "eyes"; readonly own: readonly number[] }
   | { readonly op: "move"; readonly move: HandMove }
   | { readonly op: "remote"; readonly action: RemoteAction };
 
@@ -83,6 +88,7 @@ export interface HandHelperOptions {
   readonly powershell?: string;
   readonly startTimeoutMs?: number;
   readonly log?: (line: string) => void;
+  readonly stirred?: () => void;
 }
 
 interface Pending {
@@ -225,6 +231,9 @@ export class HandHelper {
         case "fatal":
           clearTimeout(startTimer);
           refuse(new Error(line.detail));
+          return;
+        case "stirred":
+          this.#options.stirred?.();
           return;
         case "output":
           if (live.pending?.id === line.id) {

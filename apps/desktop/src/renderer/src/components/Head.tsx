@@ -94,7 +94,7 @@ export function Head({ look, stop, onChoose, onHide, onThrough }: HeadProps) {
                 setPicked(true);
                 onChoose(choice);
               }}
-              className={`min-h-10 max-w-full truncate rounded-full px-4 text-[15px] font-semibold transition-transform active:scale-95 disabled:opacity-50 ${choice.kind === "approve" ? "glossy" : `text-ink ${solid}`}`}
+              className={`min-h-10 max-w-full truncate rounded-full px-4 text-[15px] font-semibold transition-transform active:scale-95 disabled:opacity-50 ${choice.kind === "approve" || choice.kind === "allow" ? "glossy" : `text-ink ${solid}`}`}
             >
               {choice.words}
             </button>

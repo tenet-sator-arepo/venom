@@ -1,16 +1,21 @@
-export const turnLimits = { everyMs: 50, patienceMs: 8000, pauseMs: 1100, shortestMs: 200, longestMs: 40_000, remembered: 30 } as const;
+export const turnLimits = { patienceMs: 8000, pauseMs: 1100, shortestMs: 200, longestMs: 40_000, remembered: 30 } as const;
 
 export type TurnState = "waiting" | "speaking" | "said" | "quiet";
 
 export class Turn {
+  readonly #pauseMs: number;
   readonly #recent: number[] = [];
   #waited = 0;
   #voiced = 0;
   #silent = 0;
   #length = 0;
 
+  constructor(pauseMs: number = turnLimits.pauseMs) {
+    this.#pauseMs = pauseMs;
+  }
+
   hear(strength: number, passedMs: number): TurnState {
-    const { patienceMs, pauseMs, shortestMs, longestMs, remembered } = turnLimits;
+    const { patienceMs, shortestMs, longestMs, remembered } = turnLimits;
     this.#recent.push(strength);
     if (this.#recent.length > remembered) {
       this.#recent.shift();
@@ -30,6 +35,6 @@ export class Turn {
       return this.#waited >= patienceMs ? "quiet" : "waiting";
     }
     this.#length += passedMs;
-    return this.#silent >= pauseMs || this.#length >= longestMs ? "said" : "speaking";
+    return this.#silent >= this.#pauseMs || this.#length >= longestMs ? "said" : "speaking";
   }
 }

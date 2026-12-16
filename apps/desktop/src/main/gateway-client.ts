@@ -756,6 +756,11 @@ export class GatewayClient {
     return result.ok ? { ok: true } : result;
   }
 
+  async stirred(taskId: string): Promise<StepResult> {
+    const result = await this.#api.request("POST", `/v1/tasks/${encodeURIComponent(taskId)}/stirred`, { token: this.#token });
+    return result.ok ? { ok: true } : result;
+  }
+
   async reloadBlocker(taskId: string): Promise<Checked> {
     const result = await this.#api.request("POST", `/v1/tasks/${encodeURIComponent(taskId)}/blocker/reload`, { schema: BlockerCheck, token: this.#token });
     return result.ok ? result.value.blocker : "failed";

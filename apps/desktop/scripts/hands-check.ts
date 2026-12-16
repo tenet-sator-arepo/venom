@@ -17,7 +17,12 @@ interface Check {
 const task = "hands-check";
 const stopTask = "hands-check-stop";
 const closedWindow = 2_147_483_646;
+let stirs = 0;
+
 const helper = new HandHelper({
+  stirred: () => {
+    stirs += 1;
+  },
   script: fileURLToPath(new URL("../hands/venom-hands.ps1", import.meta.url)),
   log: (line) => console.log(`      helper said: ${line}`),
 });
@@ -311,6 +316,33 @@ const checks: readonly Check[] = [
       const result = await helper.send({ op: "open_app", app: "File Explorer", open: work(task), task });
       say(result);
       return result.ok ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Live eyes: notice a window that comes and goes, and say so while VENOM is thinking",
+    run: async () => {
+      const first = await helper.send({ op: "observe", window: null, desktop: false, own: [] });
+      say(first);
+      await sleep(900);
+      const calm = await helper.send({ op: "eyes", own: [] });
+      console.log(`      eyes open: ${String(calm.data["awake"])}, the screen has been still for ${String(calm.data["still"])} ms`);
+      stirs = 0;
+      powershell(
+        "Add-Type -AssemblyName System.Windows.Forms; $form = New-Object System.Windows.Forms.Form; $form.Text = 'VENOM surprise'; $form.Width = 700; $form.Height = 420; $form.TopMost = $true; $form.StartPosition = 'CenterScreen'; $timer = New-Object System.Windows.Forms.Timer; $timer.Interval = 2500; $timer.Add_Tick({ $form.Close() }); $form.Add_Shown({ $form.Activate(); $timer.Start() }); [void]$form.ShowDialog()",
+      );
+      await sleep(600);
+      const after = await helper.send({ op: "eyes", own: [] });
+      const moved = Number(after.data["moves"]) > Number(calm.data["moves"]);
+      const started = performance.now();
+      const second = await helper.send({ op: "observe", window: null, desktop: false, own: [] });
+      say(second);
+      console.log(`      second look took ${((performance.now() - started) / 1000).toFixed(1)}s`);
+      const blinked = Array.isArray(second.data["blinked"]) ? second.data["blinked"].map(String) : [];
+      console.log(`      saw the screen move: ${moved ? "yes" : "no"}, came and went: ${blinked.join(" | ") || "nothing"}, told VENOM at once: ${stirs} time(s)`);
+      if (stirs === 0) {
+        console.log("      Windows may have kept the surprise window from coming to the front, so this last part is only a note.");
+      }
+      return first.ok && calm.data["awake"] === true && moved && blinked.includes("VENOM surprise") ? "passed" : "failed";
     },
   },
   {

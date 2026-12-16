@@ -7,6 +7,7 @@ import { companionView, lastTalk, saidDuring, type Talk } from "../companion-sta
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
 import { headLook, headView, type HeadChoice } from "../head-view.ts";
+import { useEar } from "../use-ear.ts";
 import { useVoice } from "../use-voice.ts";
 import { useBlocker } from "../use-blocker.ts";
 import { useSealed } from "../use-sealed.ts";
@@ -523,7 +524,8 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const [called, setCalled] = useState(false);
   const seen = headView(live, true);
   const free = held === null && sealing.shown === null;
-  const { call, end, wait } = useVoice(bridge, seen?.line ?? null, live.kind !== "hidden" && live.kind !== "ready", free && seen !== null);
+  const { call, end, wait, allow } = useVoice(bridge, seen?.line ?? null, live.kind !== "hidden" && live.kind !== "ready", free && seen !== null);
+  useEar(bridge);
   const inCall = call.phase !== "away" || call.note !== null;
   const head = free ? headView(live, inCall) : null;
   const view = held === null && head === null && !called ? live : ({ kind: "hidden" } as const);
@@ -611,6 +613,14 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   }, [call.phase, seen?.line?.key]);
   const through = useCallback((on: boolean) => void bridge.companionThrough(on), [bridge]);
   const choose = (choice: HeadChoice) => {
+    if (choice.kind === "allow") {
+      allow();
+      return;
+    }
+    if (choice.kind === "refuse") {
+      end();
+      return;
+    }
     wait();
     if (choice.kind === "say") {
       void say(choice.words);

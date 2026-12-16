@@ -9,7 +9,7 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase, System.Drawing, System.Windows.Forms
 
-Add-Type -Path (Join-Path $PSScriptRoot 'VenomNative.cs') -ReferencedAssemblies System.Drawing
+Add-Type -Path (Join-Path $PSScriptRoot 'VenomNative.cs'), (Join-Path $PSScriptRoot 'VenomEyes.cs') -ReferencedAssemblies System.Drawing
 
 $Automation = [System.Windows.Automation.AutomationElement]
 $TreeScope = [System.Windows.Automation.TreeScope]
@@ -1075,8 +1075,10 @@ function Invoke-Observe($Request) {
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }
     $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
     $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Shell = $shell }
-    $data = @{ observation = $observation; opened = $handles; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
+    $blinked = [object[]]@([Venom.Eyes]::Blinked())
+    $data = @{ observation = $observation; opened = $handles; blinked = $blinked; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited) }
     $still = if ($calm) { '' } else { ' The screen was still moving when I looked.' }
+    [Venom.Eyes]::Arm($target)
     return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use.$still" $data
 }
 
@@ -1434,8 +1436,23 @@ function Invoke-Describe($Request) {
     return New-Result $true $window.Name @{ title = $window.Name; window = $window.Handle; front = ([Venom.Hands]::Foreground() -eq $window.Handle) }
 }
 
+function Invoke-Eyes($Request) {
+    return New-Result $true 'Watching.' @{ awake = [Venom.Eyes]::Awake(); moves = [Venom.Eyes]::Moves(); still = [Venom.Eyes]::Still() }
+}
+
+function Open-Eyes([string]$Op, $Request) {
+    if (@('observe', 'move', 'open_app', 'eyes') -notcontains $Op) { return }
+    $own = Get-Arg $Request 'own'
+    if ($null -eq $own) { [Venom.Eyes]::Touch($null) }
+    else { [Venom.Eyes]::Touch([long[]]@(@($own) | Where-Object { $null -ne $_ } | ForEach-Object { [long]$_ })) }
+    if ($Op -eq 'move' -or $Op -eq 'open_app') { [Venom.Eyes]::Acting() }
+}
+
 function Invoke-Request([string]$Id, $Request) {
-    switch ([string](Get-Arg $Request 'op')) {
+    $op = [string](Get-Arg $Request 'op')
+    Open-Eyes $op $Request
+    switch ($op) {
+        'eyes' { return Invoke-Eyes $Request }
         'ping' { return New-Result $true 'ready' }
         'open_app' { return Invoke-OpenApp $Request }
         'type_text' { return Invoke-TypeText $Request }
@@ -1460,7 +1477,7 @@ try {
     $appNames = @(@($special) + @(Get-StartApps $true | ForEach-Object { $_.Name }) | Sort-Object -Unique)
     $scripts = @('powershell')
     if ($null -ne $Python) { $scripts += 'python' }
-    Send-Line @{ type = 'hello'; version = 11; apps = $appNames; scripts = $scripts; sandbox = [Venom.Hands]::SandboxReady(); screen = $screen; work = $WorkRoot }
+    Send-Line @{ type = 'hello'; version = 12; apps = $appNames; scripts = $scripts; sandbox = [Venom.Hands]::SandboxReady(); screen = $screen; work = $WorkRoot }
 }
 catch {
     Send-Line @{ type = 'fatal'; detail = "The hands could not start: $($_.Exception.Message)" }

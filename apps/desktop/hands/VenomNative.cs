@@ -254,6 +254,7 @@ namespace Venom
         [DllImport("user32.dll")] internal static extern IntPtr GetWindow(IntPtr window, uint command);
         [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr window);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowTextLength(IntPtr window);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
         [DllImport("kernel32.dll")] internal static extern uint GetCurrentThreadId();
         [DllImport("kernel32.dll")] internal static extern IntPtr GetCurrentProcess();
@@ -338,12 +339,13 @@ namespace Venom
             return Root(Native.GetForegroundWindow()).ToInt64();
         }
 
-        public static long Behind(long[] skip)
+        internal static List<long> Shown()
         {
             string[] shell = { "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Progman", "WorkerW" };
+            List<long> found = new List<long>();
             for (IntPtr window = Native.GetTopWindow(IntPtr.Zero); window != IntPtr.Zero; window = Native.GetWindow(window, NextWindow))
             {
-                if (Array.IndexOf(skip, window.ToInt64()) >= 0 || Root(window) != window || !Native.IsWindowVisible(window) || Native.IsIconic(window))
+                if (Root(window) != window || !Native.IsWindowVisible(window))
                 {
                     continue;
                 }
@@ -358,11 +360,22 @@ namespace Venom
                 }
                 StringBuilder name = new StringBuilder(256);
                 Native.GetClassName(window, name, name.Capacity);
-                if (Array.IndexOf(shell, name.ToString()) >= 0)
+                if (Array.IndexOf(shell, name.ToString()) < 0)
                 {
-                    continue;
+                    found.Add(window.ToInt64());
                 }
-                return window.ToInt64();
+            }
+            return found;
+        }
+
+        public static long Behind(long[] skip)
+        {
+            foreach (long window in Shown())
+            {
+                if (Array.IndexOf(skip, window) < 0 && !Native.IsIconic(new IntPtr(window)))
+                {
+                    return window;
+                }
             }
             return 0;
         }
@@ -751,6 +764,7 @@ namespace Venom
         private const int PrintHeight = 60;
         private const int PrintTolerance = 24;
         private const int CalmPixels = 6;
+        private const int CalmEveryMs = 120;
 
         public static byte[] Print()
         {
@@ -902,15 +916,21 @@ namespace Venom
             return mask;
         }
 
+        internal static bool Differs(byte[] before, byte[] after, long[] skip)
+        {
+            return Count(before, after, 0, 0, PrintWidth, PrintHeight, Masked(skip)) > CalmPixels;
+        }
+
         public static int Calm(int quietMs, int limitMs, long[] skip)
         {
             bool[] mask = Masked(skip);
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
-            byte[] last = Print();
-            long still = 0;
+            long credit;
+            byte[] last = Eyes.Latest(out credit) ?? Print();
+            long still = -Math.Min(Math.Max(0, quietMs - CalmEveryMs), credit);
             while (clock.ElapsedMilliseconds < limitMs)
             {
-                Thread.Sleep(120);
+                Thread.Sleep(CalmEveryMs);
                 byte[] now = Print();
                 if (Count(last, now, 0, 0, PrintWidth, PrintHeight, mask) > CalmPixels)
                 {

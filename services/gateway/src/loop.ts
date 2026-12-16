@@ -194,6 +194,8 @@ interface Driving {
   made: string | null;
   readonly still: Set<string>;
   readonly orders: Map<EngineId, readonly string[]>;
+  thinking: AbortController | null;
+  glances: number;
   blocked: boolean;
   carryOn: boolean;
 }
@@ -273,6 +275,7 @@ interface Diagnosis {
 const longestThinkingWaitMs = 30_000;
 
 export const settleLooks = 2;
+export const glancesPerMove = 2;
 
 const finishedAs: Record<CommandOutcome, MoveOutcome> = {
   done: "done",
@@ -552,7 +555,7 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), blocked: false, carryOn: false };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), thinking: null, glances: 0, blocked: false, carryOn: false };
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start, whole)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
@@ -593,6 +596,18 @@ export class GoalLoop {
     }
     if (driving.pause === "soon") {
       this.#wake(driving);
+    }
+    return true;
+  }
+
+  stirred(deviceId: string, taskId: string): boolean {
+    const driving = this.#driving.get(taskId);
+    if (driving === undefined || driving.targetId !== deviceId) {
+      return false;
+    }
+    if (driving.thinking !== null && driving.glances < glancesPerMove) {
+      driving.glances += 1;
+      driving.thinking.abort();
     }
     return true;
   }
@@ -821,8 +836,10 @@ export class GoalLoop {
       return false;
     }
     const turnId = uuidv7();
+    const thinking = new AbortController();
     let reply: MoveReply;
     try {
+      driving.thinking = thinking;
       reply = await brain.move(
         MoveRequest.parse({
           request_id: turnId,
@@ -847,18 +864,25 @@ export class GoalLoop {
           places: [...turn.places],
           observation,
         }),
-        AbortSignal.any([driving.abort.signal, this.#options.closing]),
+        AbortSignal.any([driving.abort.signal, this.#options.closing, thinking.signal]),
       );
     } catch (error) {
       if (driving.abort.signal.aborted || this.#options.closing.aborted) {
         return false;
+      }
+      if (thinking.signal.aborted) {
+        log.info({ task_id: driving.taskId }, "another window came to the front while the brain was thinking, so VENOM looks again");
+        return true;
       }
       log.warn({ err: error, task_id: driving.taskId }, "the brain could not choose a move");
       if (error instanceof BrainError) {
         return this.#thinkAgain(driving, turn, error.problem === "timeout" ? slowThinkingWords : lostThinkingWords);
       }
       return this.#stumbled(driving, turn);
+    } finally {
+      driving.thinking = null;
     }
+    driving.glances = 0;
     await this.#charge(turn, turnId, engine, reply.type === "chosen" ? reply.model : null, reply.usage);
     if (reply.type === "failed") {
       log.warn({ task_id: driving.taskId, reason: reply.reason, detail: reply.detail }, "the brain did not choose a move");

@@ -4,7 +4,7 @@ import type { CompanionView } from "./companion-state.ts";
 import type { HeadMode } from "./head/skull.ts";
 import type { CallState, Line } from "./voice/call.ts";
 
-export type HeadChoice = { readonly words: string; readonly kind: "say" | "approve" | "decline" };
+export type HeadChoice = { readonly words: string; readonly kind: "say" | "approve" | "decline" | "allow" | "refuse" };
 
 export interface HeadView {
   readonly line: Line | null;
@@ -68,6 +68,8 @@ export function headView(view: CompanionView, called: boolean): HeadView | null 
 
 export function headLook(view: HeadView, call: CallState, old: boolean): HeadLook {
   switch (call.phase) {
+    case "asking":
+      return { mode: "rest", words: "Can I use your microphone, buddy? I need it to hear you.", choices: [{ words: "Not now", kind: "refuse" }, { words: "Allow", kind: "allow" }] };
     case "listening":
       return { mode: "listen", words: view.busy && view.line !== null ? view.words : "I'm listening", choices: view.choices };
     case "hearing":

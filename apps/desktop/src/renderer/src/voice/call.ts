@@ -1,4 +1,6 @@
-export type CallPhase = "away" | "listening" | "hearing" | "waiting" | "speaking";
+import { troubleOf, troubleWords } from "./trouble.ts";
+
+export type CallPhase = "away" | "asking" | "listening" | "hearing" | "waiting" | "speaking";
 
 export interface CallState {
   readonly phase: CallPhase;
@@ -13,6 +15,8 @@ export interface Line {
 }
 
 export interface CallOptions {
+  readonly allowed: () => boolean;
+  readonly allow: () => void;
   readonly listen: (signal: AbortSignal) => Promise<string | null>;
   readonly hear: (audio: string) => Promise<{ readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string }>;
   readonly send: (text: string) => Promise<{ readonly ok: boolean; readonly reason?: string }>;
@@ -24,11 +28,10 @@ export interface CallOptions {
 }
 
 export const callWords = {
-  deaf: "I can't reach your microphone, buddy. Check that it's on and that Windows lets desktop apps use it.",
   again: "I didn't catch that, buddy.",
 } as const;
 
-const noteMs = 5000;
+const noteMs = 8000;
 const longestSpoken = 900;
 
 export function spokenPart(words: string): string {
@@ -60,7 +63,23 @@ export class Call {
       return;
     }
     this.#said = line?.key ?? this.#said;
+    if (!this.#options.allowed()) {
+      this.#fresh();
+      this.#change({ phase: "asking", heard: null, note: null });
+      return;
+    }
     void this.#listen();
+  }
+
+  allow(): void {
+    this.#options.allow();
+    void this.#listen();
+  }
+
+  wake(line: Line | null): void {
+    if (this.#state.phase !== "listening" && this.#state.phase !== "hearing") {
+      this.press(line);
+    }
   }
 
   wait(line: Line | null): void {
@@ -83,12 +102,12 @@ export class Call {
   async #listen(): Promise<void> {
     const turn = this.#fresh();
     this.#change({ phase: "listening", heard: null, note: null });
-    const audio = await this.#options.listen(turn).catch(() => undefined);
+    const audio = await this.#options.listen(turn).catch((error: unknown) => ({ trouble: troubleOf(error) }));
     if (turn.aborted) {
       return;
     }
-    if (audio === undefined) {
-      this.#leave(callWords.deaf);
+    if (audio !== null && typeof audio === "object") {
+      this.#leave(troubleWords[audio.trouble]);
       return;
     }
     if (audio === null) {

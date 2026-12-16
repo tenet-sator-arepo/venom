@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { GatewayEvent } from "@venom/contracts";
-import { channels, type AuthView, type BlockerState, type ConnectionState, type HaltView, type SealedAsk, type VenomBridge } from "../shared/bridge.ts";
+import { channels, type AuthView, type BlockerState, type ConnectionState, type HaltView, type SealedAsk, type VenomBridge, type VoiceCall, type WakeView } from "../shared/bridge.ts";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T) => listener(payload);
@@ -88,7 +88,14 @@ const bridge: VenomBridge = {
   companionThrough: (through) => ipcRenderer.invoke(channels.companionThrough, through),
   hear: (audio) => ipcRenderer.invoke(channels.hear, audio),
   speak: (words) => ipcRenderer.invoke(channels.speak, words),
-  onVoice: (listener) => subscribe<null>(channels.voiceCalled, listener),
+  onVoice: (listener) => subscribe<VoiceCall>(channels.voiceCalled, listener),
+  microphonePage: () => ipcRenderer.invoke(channels.microphonePage),
+  wake: () => ipcRenderer.invoke(channels.wake),
+  onWake: (listener) => subscribe<WakeView>(channels.wakeChanged, listener),
+  wakeTurn: (on) => ipcRenderer.invoke(channels.wakeTurn, on),
+  wakeReady: () => ipcRenderer.invoke(channels.wakeReady),
+  wakeLearn: (name, sounds) => ipcRenderer.invoke(channels.wakeLearn, name, sounds),
+  wakeHear: (block) => ipcRenderer.invoke(channels.wakeHear, block),
   companionOpen: () => ipcRenderer.invoke(channels.companionOpen),
   companionHide: () => ipcRenderer.invoke(channels.companionHide),
   frame: {

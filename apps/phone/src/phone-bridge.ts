@@ -5,7 +5,7 @@ import { GatewayClient } from "@desktop/main/gateway-client.ts";
 import { HaltController } from "@desktop/main/halt.ts";
 import { Onboarding } from "@desktop/main/onboarding.ts";
 import { expiredNotice, removedNotice, SessionManager } from "@desktop/main/session-manager.ts";
-import type { AuthView, Failure, SaveResult, VenomBridge } from "@desktop/shared/bridge.ts";
+import type { AuthView, Failure, SaveResult, VenomBridge, WakeView } from "@desktop/shared/bridge.ts";
 import { newPhoneKeys } from "./phone-keys.ts";
 import { phoneLink } from "./phone-link.ts";
 import { PhoneCredentialStore, type PhoneStorage } from "./phone-store.ts";
@@ -16,6 +16,7 @@ export interface PhoneBridgeOptions {
   readonly device: DeviceInfo;
 }
 
+const noWake: WakeView = { name: null, on: false, hearing: false };
 const unreadable: Failure = { ok: false, code: "invalid_request", reason: "VENOM could not read that request." };
 
 function openLink(url: string): void {
@@ -164,6 +165,13 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     hear: async () => unreadable,
     speak: async () => unreadable,
     onVoice: () => () => undefined,
+    microphonePage: async () => undefined,
+    wake: async () => noWake,
+    onWake: () => () => undefined,
+    wakeTurn: async () => noWake,
+    wakeReady: async () => unreadable,
+    wakeLearn: async () => unreadable,
+    wakeHear: async () => undefined,
     companionOpen: async () => undefined,
     companionHide: async () => undefined,
     connection: async () => gateway.state,

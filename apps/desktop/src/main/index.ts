@@ -1,12 +1,12 @@
 import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { channels, type AuthView, type Pointing, type SaveResult } from "../shared/bridge.ts";
+import { channels, type AuthView, type Pointing, type SaveResult, type VoiceCall } from "../shared/bridge.ts";
 import { Api } from "./api.ts";
 import { Attention } from "./attention.ts";
 import { Beckon } from "./beckon.ts";
@@ -28,6 +28,8 @@ import { browserHomes, savedPlaces } from "./places.ts";
 import { Sealer } from "./sealer.ts";
 import { expiredNotice, removedNotice, SessionManager } from "./session-manager.ts";
 import { CredentialVault } from "./vault.ts";
+import { loadEmbed } from "./wake/model.ts";
+import { Wake } from "./wake/wake.ts";
 import { rejoinWifi } from "./wifi.ts";
 
 const config = loadConfig();
@@ -119,6 +121,17 @@ function pointerSpot(caret: RemoteSpot | null): Pointing | null {
     return null;
   }
   return { x: Math.round(across * 10_000) / 10_000, y: Math.round(down * 10_000) / 10_000, caret };
+}
+
+function allowOwnPages(): void {
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer, { requestingUrl }) => answer(requestingUrl.startsWith(trustedOrigin)));
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("console-message", ({ message }) => {
+      if (message.startsWith("[venom microphone]")) {
+        console.warn(message);
+      }
+    });
+  });
 }
 
 function allowScreenSharing(): void {
@@ -316,7 +329,7 @@ function wire(): void {
       return sessions.trust;
     },
   });
-  const helper = process.platform === "win32" ? new HandHelper({ script: handsScript, log: (line) => console.warn(`[venom hands] ${line}`) }) : null;
+  const helper = process.platform === "win32" ? new HandHelper({ script: handsScript, log: (line) => console.warn(`[venom hands] ${line}`), stirred: () => hands.stirred() }) : null;
   let screen = false;
   const attention = new Attention({
     idleSeconds: () => powerMonitor.getSystemIdleTime(),
@@ -340,6 +353,7 @@ function wire(): void {
     readFile: (file) => readNamed(file, [...new Set([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop"), ...homePlaces()])]),
     downloads: () => downloadNames(app.getPath("downloads")),
     askSecret: (request, signal) => sealer.ask({ ...request, device: hostname() }, signal),
+    stirred: (taskId) => void gateway.stirred(taskId),
     places: () => savedPlaces(browserHomes(process.env["LOCALAPPDATA"])),
   });
   const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
@@ -352,6 +366,21 @@ function wire(): void {
     deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
     workArea: () => displays.getPrimaryDisplay().workArea,
     mark: (mark, words) => tray?.mark(mark, words),
+  });
+  const wake = new Wake({
+    file: join(app.getPath("userData"), "wake.json"),
+    load: () => loadEmbed(join(app.getPath("userData"), "wake-model.onnx"), (address) => net.fetch(address)),
+    heard: () => {
+      if (sessions.view.kind === "signed_in") {
+        companion.call();
+        broadcast(channels.voiceCalled, "name" satisfies VoiceCall);
+      }
+    },
+    changed: (view) => {
+      broadcast(channels.wakeChanged, view);
+      tray?.hearing(view.hearing);
+    },
+    warn: (words) => console.warn(`[venom] ${words}`),
   });
   const fixBlocker = async (kind: BlockerKind): Promise<FixResult> => {
     switch (kind) {
@@ -453,9 +482,13 @@ function wire(): void {
   });
   powerMonitor.on("lock-screen", () => {
     attention.stop();
+    wake.leave(true);
     reportLock(true);
   });
-  powerMonitor.on("unlock-screen", () => reportLock(false));
+  powerMonitor.on("unlock-screen", () => {
+    wake.leave(false);
+    reportLock(false);
+  });
   gateway.onRevoked((reason) => sessions.forget(reason === "removed" ? removedNotice : expiredNotice));
 
   handle(channels.auth, () => sessions.view);
@@ -570,11 +603,17 @@ function wire(): void {
   if (!globalShortcut.register(voiceShortcut, () => {
     if (sessions.view.kind === "signed_in") {
       companion.call();
-      broadcast(channels.voiceCalled, null);
+      broadcast(channels.voiceCalled, "key" satisfies VoiceCall);
     }
   })) {
     console.warn(`[venom] the voice shortcut ${voiceShortcut} is taken by another app`);
   }
+  handle(channels.microphonePage, () => shell.openExternal("ms-settings:privacy-microphone"));
+  handle(channels.wake, () => wake.view);
+  handle(channels.wakeTurn, (on) => wake.turn(on === true));
+  handle(channels.wakeReady, () => wake.ready());
+  handle(channels.wakeLearn, (name, sounds) => wake.learn(String(name), sounds));
+  handle(channels.wakeHear, (block) => wake.hear(block));
   handle(channels.hear, (audio) => gateway.hear(audio));
   handle(channels.speak, (words) => gateway.speak(words));
   handle(channels.connection, () => gateway.state);
@@ -593,6 +632,7 @@ function wire(): void {
   app.on("will-quit", () => globalShortcut.unregisterAll());
   void sessions.start();
   companion.start();
+  void wake.start();
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -616,6 +656,7 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(() => {
     allowScreenSharing();
+    allowOwnPages();
     wire();
     createWindow();
     app.on("activate", () => {

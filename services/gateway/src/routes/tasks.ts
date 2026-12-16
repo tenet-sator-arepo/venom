@@ -76,6 +76,15 @@ export function taskRoutes(app: FastifyInstance, context: GatewayContext): void 
     return reply.code(204).send();
   });
 
+  app.post("/v1/tasks/:task_id/stirred", async (request, reply) => {
+    const device = requireSignedIn(request);
+    const { task_id } = TaskParams.parse(request.params);
+    if (!loop.stirred(device.id, task_id)) {
+      throw notFound("VENOM is not working on that job on this device.");
+    }
+    return reply.code(204).send();
+  });
+
   app.post("/v1/tasks/:task_id/blocker/reload", async (request) => {
     const { account_id } = requireSignedIn(request);
     const { task_id } = TaskParams.parse(request.params);

@@ -63,6 +63,8 @@ export interface HandsOptions {
   readonly runCommand?: CommandRunner;
   readonly askSecret?: (request: Omit<SealRequest, "device">, signal: AbortSignal) => Promise<string | null>;
   readonly places?: () => Promise<readonly SavedPlace[]>;
+  readonly stirred?: (taskId: string) => void;
+  readonly eyesEveryMs?: number;
 }
 
 const partialEndings = [".crdownload", ".part", ".partial", ".tmp"];
@@ -142,6 +144,15 @@ export function changesSince(before: Observation, after: Observation): string[] 
     lines.push(same ? nothingChanged : "The same window stayed in front, and what it shows changed.");
   }
   return lines.slice(0, screenLimits.changes).map((line) => line.slice(0, screenLimits.change));
+}
+
+export function withBlinks(lines: readonly string[] | null, given: unknown): string[] | null {
+  const blinked = Array.isArray(given) ? given.filter((name): name is string => typeof name === "string" && name.trim() !== "") : [];
+  if (blinked.length === 0) {
+    return lines === null ? null : [...lines];
+  }
+  const seen = [...new Set(blinked)].map((name) => `A window named "${shown(name)}" opened and closed again before this look.`);
+  return [...(lines ?? []).filter((line) => line !== nothingChanged), ...seen].slice(-screenLimits.changes).map((line) => line.slice(0, screenLimits.change));
 }
 
 export interface WindowNumbers {
@@ -228,6 +239,7 @@ const lookFirst = "VENOM must look at the screen again before this move, so it d
 const unreadLook = "The hands sent back a look VENOM could not read.";
 const cannotSend = "This computer could not send back what it saw.";
 const observeMs = 60_000;
+const settledMs = 450;
 const spotMs = 15_000;
 const remoteMs = 10_000;
 const noSeen: Seen = { marks: [], focused: null };
@@ -239,6 +251,11 @@ type Looked = Seen & { readonly place: string };
 function caretOf(result: HandResult): RemoteSpot | null {
   const parsed = RemoteSpot.safeParse(result.data["caret"]);
   return parsed.success ? parsed.data : null;
+}
+
+function eyesOf(result: HandResult): { readonly awake: boolean; readonly moves: number; readonly still: number } | null {
+  const { awake, moves, still } = result.data;
+  return result.ok && typeof awake === "boolean" && typeof moves === "number" && typeof still === "number" ? { awake, moves, still } : null;
 }
 
 function nudged(share: number): number {
@@ -490,6 +507,12 @@ export class Hands {
     this.#run(command_id, body);
   }
 
+  stirred(): void {
+    if (this.#looked !== null && this.#running.size === 0) {
+      this.#options.stirred?.(this.#looked);
+    }
+  }
+
   haltAll(): number {
     return this.#halt(() => true);
   }
@@ -635,7 +658,7 @@ export class Hands {
     if (seen.data.calm) {
       this.#movedFrom.delete(task);
     }
-    const changed: Observation = before === undefined ? looked : { ...looked, changed: changesSince(before, looked) };
+    const changed: Observation = { ...looked, changed: withBlinks(before === undefined ? null : changesSince(before, looked), result.data["blinked"]) };
     const places = fresh ? await this.#places() : null;
     const observation: Observation = places === null ? changed : { ...changed, places };
     this.#lastLook.delete(task);
@@ -717,7 +740,7 @@ export class Hands {
     }
     if (move.name === "pause") {
       const downloading = this.#options.downloading;
-      return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000, await this.#finishedOf(task)) : pause(move.seconds, signal);
+      return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000, await this.#finishedOf(task)) : this.#waitWatching(worker, move.seconds, signal);
     }
     if (move.name === "read") {
       const opened = await (this.#options.readFile ?? ((file: string) => readNamed(file, homePlaces())))(move.file);
@@ -784,6 +807,41 @@ export class Hands {
       return finished(result.ok ? "done" : "failed", result.ok ? sealedFillWords : clip(result.detail, detailLimit) || "The hands gave no answer.");
     }
     return finished(result.ok ? "done" : "failed", clip(result.detail, detailLimit) || "The hands gave no answer.");
+  }
+
+  async #waitWatching(worker: HandWorker, seconds: number, signal: AbortSignal): Promise<Sent> {
+    const started = Date.now();
+    const waited = new AbortController();
+    const full = pause(seconds, AbortSignal.any([signal, waited.signal]));
+    const own = this.#options.ownWindows?.() ?? [];
+    const look = async () => eyesOf(await worker.send({ op: "eyes", own }, { timeoutMs: spotMs }));
+    const settled = async (): Promise<Sent | null> => {
+      let first: number | null = null;
+      while (!signal.aborted && !waited.signal.aborted) {
+        await new Promise((resolve) => setTimeout(resolve, this.#options.eyesEveryMs ?? 250));
+        if (signal.aborted || waited.signal.aborted) {
+          return null;
+        }
+        const eyes = await look();
+        if (eyes === null) {
+          return null;
+        }
+        if (!eyes.awake) {
+          continue;
+        }
+        first ??= eyes.moves;
+        if (eyes.moves > first && eyes.still >= settledMs) {
+          return finished("done", `Waited ${((Date.now() - started) / 1000).toFixed(1)} seconds, until the screen changed and settled.`);
+        }
+      }
+      return null;
+    };
+    const early = await Promise.race([full, settled().catch(() => null)]);
+    if (early === null) {
+      return full;
+    }
+    waited.abort();
+    return early;
   }
 
   async #places(): Promise<SavedPlace[] | null> {

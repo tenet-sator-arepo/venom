@@ -1,8 +1,8 @@
 import { Advisor as AdvisorSchema, AdvisorList, engines, LaterList, nothingChanged, Observation, OwnRule, OwnRuleList, PowerHistory, Task, TaskMove, TaskMoves, type BlockerEvent, type DeviceSession, type GatewayEvent, type MessageEvent, type MoveEvent, type ScreenMark, type TaskEvent, unsealedWords } from "@venom/contracts";
 import { encode } from "jpeg-js";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ownWindowWords } from "@venom/safety";
-import { BrainError } from "../src/brain.ts";
+import { BrainError, type Brain } from "../src/brain.ts";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { askingAdvisorWords, endBriefs, youFirstWords } from "../src/words.ts";
 import { guardAs, handToLoop, handToLoopAt, handToLoopDirect, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
@@ -672,6 +672,53 @@ describe("gentle when she takes the mouse or keyboard", () => {
     await near.until(goal("completed"));
     expect(near.moves.map((command) => command.move.name)).toEqual(["pause", "type"]);
   });
+
+  it("drops a thought about an old screen and looks again when another window comes to the front, at most twice per move", async () => {
+    const strict = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { retryMs: 10, failuresInARow: 2 } });
+    const usual = gateway;
+    gateway = strict;
+    strict.brain.script = handToLoop;
+    strict.brain.mover = movesWith([typing, finished]);
+    const brain: Brain = strict.brain;
+    const { move } = brain;
+    let held = 0;
+    let letGo: () => void = () => undefined;
+    brain.move = (request, signal) => {
+      held += 1;
+      if (held > 3) {
+        return move(request, signal);
+      }
+      return new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("dropped")), { once: true });
+        letGo = () => resolve(move(request, signal));
+      });
+    };
+    try {
+      const { here, near } = await account();
+      const other = await account();
+      const stir = async (token: string, taskId: string) => (await call(strict.base, "POST", `/v1/tasks/${taskId}/stirred`, { token })).status;
+      await say(here, "Write a shopping list in Notepad");
+      const started = (await near.until(goal("running"))) as TaskEvent;
+      await vi.waitFor(() => expect(held).toBe(1), { timeout: 5000 });
+      expect(await stir(other.here.device_token, started.task.id)).toBe(404);
+      const looks = near.looks.length;
+      expect(await stir(here.device_token, started.task.id)).toBe(204);
+      await vi.waitFor(() => expect(held).toBe(2), { timeout: 5000 });
+      expect(near.looks).toHaveLength(looks + 1);
+      expect(await stir(here.device_token, started.task.id)).toBe(204);
+      await vi.waitFor(() => expect(held).toBe(3), { timeout: 5000 });
+      expect(await stir(here.device_token, started.task.id)).toBe(204);
+      letGo();
+      await near.until(goal("completed"));
+      expect(held).toBe(4);
+      expect(near.looks.length).toBeGreaterThanOrEqual(looks + 2);
+      expect(near.moves.map((command) => command.move.name)).toEqual(["type"]);
+    } finally {
+      gateway = usual;
+      opened.splice(0).forEach((device) => device.close());
+      await strict.stop();
+    }
+  }, drillMs);
 
   it("never counts what she does while VENOM is blocked, and carries on when she clicks Resume", async () => {
     let down = true;

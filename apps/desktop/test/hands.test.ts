@@ -6,7 +6,7 @@ import { unsealedWords, type CommandBody, type CommandFrame, type CommandReport,
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
-import { changesSince, downloadNames, downloadsBusy, Hands, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
+import { changesSince, downloadNames, downloadsBusy, Hands, withBlinks, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
 
 const server = newKeyPair();
 const deviceId = randomUUID();
@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand" | "askSecret" | "places"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -492,6 +492,49 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const [stopped] = await answered(1);
     expect(stopped).toMatchObject({ outcome: "stopped", detail: "Stopped after 0 of 5 seconds." });
     expect([calls.length, hands.busy]).toEqual([0, false]);
+  });
+
+  it("ends a wait as soon as the screen changed and settled, and waits it out when nothing changes", async () => {
+    const eyes = [{ moves: 4, still: 20 }, { moves: 4, still: 900 }, { moves: 6, still: 40 }, { moves: 6, still: 500 }];
+    const { hands, calls, answered } = bench(async () => ok("Watching.", { awake: true, ...(eyes.shift() ?? { moves: 6, still: 5000 }) }), [77], undefined, { eyesEveryMs: 5 });
+    const started = Date.now();
+    hands.receive(signed({ kind: "move", task_id: randomUUID(), move_id: randomUUID(), move: { name: "pause", seconds: 5 }, confirmed: false }).frame);
+    const [waited] = await answered(1);
+    expect(waited).toMatchObject({ outcome: "done", detail: expect.stringContaining("until the screen changed and settled") });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(calls.map((call) => call.request)).toEqual(Array.from({ length: 4 }, () => ({ op: "eyes", own: [77] })));
+
+    const still = bench(async () => ok("Watching.", { awake: true, moves: 2, still: 5000 }), [], undefined, { eyesEveryMs: 5 });
+    still.hands.receive(signed({ kind: "move", task_id: randomUUID(), move_id: randomUUID(), move: { name: "pause", seconds: 1 }, confirmed: false }).frame);
+    expect(await still.answered(1)).toMatchObject([{ outcome: "done", detail: "Waited 1 seconds." }]);
+  });
+
+  it("tells the gateway another window came to the front only while the brain is choosing, never during VENOM's own move", async () => {
+    const stirred: string[] = [];
+    let moving: Hands | null = null;
+    const { hands, answered } = bench(async (request) => {
+      if (request.op === "eyes") {
+        moving?.stirred();
+        return ok("Watching.", { awake: false, moves: 0, still: 0 });
+      }
+      return looked(5);
+    }, [], undefined, { stirred: (taskId) => void stirred.push(taskId), eyesEveryMs: 5 });
+    moving = hands;
+    hands.stirred();
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    hands.stirred();
+    expect(stirred).toEqual([task]);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "pause", seconds: 1 }, confirmed: false }).frame);
+    await answered(2);
+    expect(stirred).toEqual([task]);
+  });
+
+  it("tells the brain about a window that opened and closed while it was not looking", () => {
+    expect(withBlinks(null, [])).toBeNull();
+    expect(withBlinks(["Nothing visible changed."], ["Error", "Error"])).toEqual(['A window named "Error" opened and closed again before this look.']);
+    expect(withBlinks(["A download started."], undefined)).toEqual(["A download started."]);
   });
 
   it("waits for a download only until it finishes, and never when none is running", async () => {
