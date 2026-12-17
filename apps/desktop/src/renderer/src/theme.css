@@ -740,3 +740,48 @@
     transform: translate(4px, 3px);
   }
 }
+
+@layer components {
+  .talk {
+    background: radial-gradient(95% 52% at 50% 30%, #0c4020 0%, #051a0d 45%, #020604 78%);
+  }
+
+  .talk-soft {
+    color: #b9c9bf;
+  }
+
+  .talk-side {
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: inset 0 0 0 1px rgba(125, 255, 170, 0.22);
+  }
+
+  .talk-orb {
+    color: #032010;
+    background: radial-gradient(circle at 38% 30%, #d9ffe5, #4dff8a 34%, #14b84a 68%, #067a2d);
+    box-shadow:
+      0 0 0 5px rgba(45, 240, 106, 0.12),
+      0 10px 26px -8px rgba(34, 229, 95, 0.6);
+  }
+
+  .talk-orb-on {
+    box-shadow:
+      0 0 0 6px rgba(45, 240, 106, 0.16),
+      0 0 0 14px rgba(45, 240, 106, 0.08),
+      0 0 46px 4px rgba(34, 229, 95, 0.6);
+  }
+
+  :root[data-theme="light"] {
+    .talk {
+      background: radial-gradient(95% 52% at 50% 30%, #bff5d1 0%, #e9fbef 48%, #f7fcf9 80%);
+    }
+
+    .talk-soft {
+      color: #48584f;
+    }
+
+    .talk-side {
+      background: #ffffff;
+      box-shadow: inset 0 0 0 1px #c9e6d3;
+    }
+  }
+}

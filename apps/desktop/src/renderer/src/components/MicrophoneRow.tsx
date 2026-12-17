@@ -139,7 +139,7 @@ export function MicrophoneRow({ bridge }: { readonly bridge: VenomBridge }) {
           {test.kind === "quiet" && <p role="alert" className="text-[13px] leading-snug text-status-wait">The microphone works, but you are very quiet, buddy. Come closer or choose another one.</p>}
           {test.kind === "trouble" && (
             <div role="alert" className="flex flex-col items-start gap-2">
-              <p className="text-[13px] leading-snug text-red-400">{troubleWords[test.trouble]}</p>
+              <p className="text-[13px] leading-snug text-red-400">{troubleWords.computer[test.trouble]}</p>
               <p className="max-w-full text-[11.5px] break-words text-ink-muted">{test.detail}</p>
               {test.trouble === "blocked" && (
                 <button type="button" onClick={() => void bridge.microphonePage()} className={button.compact}>

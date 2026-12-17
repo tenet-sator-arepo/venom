@@ -53,7 +53,7 @@ export function CallName({ bridge }: { readonly bridge: VenomBridge }) {
         return;
       }
       if (!(sound instanceof Float32Array)) {
-        stop(sound === null ? "I didn't hear you, buddy. Try again a little closer." : troubleWords[sound.trouble]);
+        stop(sound === null ? "I didn't hear you, buddy. Try again a little closer." : troubleWords.computer[sound.trouble]);
         return;
       }
       sounds.push(sound);

@@ -5,6 +5,7 @@ import { companionView, confirmTitle, lastTalk, saidDuring, talkDuring } from ".
 import { actOf, workedFor } from "../src/renderer/src/act-words.ts";
 import { initialTasks, taskCount, taskGroups } from "../src/renderer/src/tasks-state.ts";
 import type { Vision } from "../src/shared/bridge.ts";
+import { orbWords, talkLook } from "../src/renderer/src/talk-words.ts";
 import { headLook, headView } from "../src/renderer/src/head-view.ts";
 import type { CallState } from "../src/renderer/src/voice/call.ts";
 
@@ -146,6 +147,30 @@ describe("the eye in the popup", () => {
     expect(taskGroups(state).map((group) => group.name)).toEqual(["running"]);
     expect(taskCount(state)).toEqual({ open: 2, needsYou: false });
     expect(taskCount({ ...state, tasks: new Map([[held.id, held]]) }).needsYou).toBe(true);
+  });
+});
+
+describe("talking to VENOM on the phone", () => {
+  const call = (phase: CallState["phase"], heard: string | null = null): CallState => ({ phase, heard, note: null });
+  const job = goal("running", { spoken: true, origin_device_id: otherDevice });
+  const live = companionView([job], () => [opening("running")], deviceId);
+
+  it("leaves the usual popup on the computer when the words were said to the phone", () => {
+    expect(headView(live, false)).toBeNull();
+    expect(headView(companionView([goal("running", { spoken: true })], () => [], deviceId), false)).not.toBeNull();
+  });
+
+  it("shows what it heard, what it says back, and what a tap does", () => {
+    expect(talkLook(live, call("waiting", "make the report"), "make the report", null)).toMatchObject({ mode: "think", words: "On it...", heard: "make the report" });
+    expect(talkLook(companionView([], () => [], deviceId), call("waiting", "hello there"), "hello there", null)).toMatchObject({ words: "Hmm...", heard: "hello there" });
+    expect(talkLook(live, call("listening"), "make the report", null)).toMatchObject({ mode: "listen", words: "I'm listening", heard: null });
+    expect([orbWords(call("listening"), false), orbWords(call("waiting"), true), orbWords(call("speaking"), false), orbWords(call("away"), false)]).toEqual(["Stop talking and I send it", "Tap to add something", "Tap to interrupt me", "Tap to speak"]);
+  });
+
+  it("still shows the choices when its brain is stuck", () => {
+    const stuck = { reason: "struggling", engine: { id: "dove", name: "Dove", level: "simple" }, stronger: { id: "turbo", name: "Turbo", level: "everyday" } } as const;
+    const paused = companionView([goal("awaiting_confirmation", { asking: { question: "My brain is slow, buddy.", choices: ["Keep trying"], stuck, pause: null } })], () => [], deviceId);
+    expect(talkLook(paused, call("waiting"), null, null)).toMatchObject({ words: "My brain is slow, buddy.", choices: [{ words: "Keep trying", kind: "say" }] });
   });
 });
 

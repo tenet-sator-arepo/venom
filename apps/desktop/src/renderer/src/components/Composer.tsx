@@ -17,6 +17,7 @@ export interface ComposerProps {
   readonly seed: Seed | null;
   readonly onSend: (text: string) => Promise<boolean>;
   readonly onDismiss: () => void;
+  readonly onTalk: (() => void) | null;
 }
 
 const soon = {
@@ -24,7 +25,7 @@ const soon = {
   files: "Sending files is coming soon, buddy. You will drop a file here and I will keep it.",
 } as const;
 
-export function Composer({ connection, answering, notice, seed, onSend, onDismiss }: ComposerProps) {
+export function Composer({ connection, answering, notice, seed, onSend, onDismiss, onTalk }: ComposerProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
@@ -103,14 +104,20 @@ export function Composer({ connection, answering, notice, seed, onSend, onDismis
             placeholder="Message VENOM..."
             className="field-sizing-content max-h-40 min-h-[52px] w-full resize-none bg-transparent py-3.5 pl-1 text-[16.5px] text-ink outline-none placeholder:text-ink-muted focus-visible:shadow-none"
           />
-          <button
-            type="submit"
-            disabled={!canSend}
-            aria-label="Send"
-            className="glossy grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full transition-[transform,filter,opacity] duration-200 ease-ui hover:brightness-110 active:scale-95 disabled:opacity-80 sm:h-14 sm:w-14"
-          >
-            <Icon name="send" className="h-6 w-6" />
-          </button>
+          {onTalk !== null && trimmed === "" ? (
+            <button type="button" onClick={onTalk} disabled={!online} aria-label="Talk to VENOM" className="talk-orb grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full transition-transform active:scale-95 disabled:opacity-60">
+              <Icon name="mic" className="h-6 w-6" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!canSend}
+              aria-label="Send"
+              className="glossy grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full transition-[transform,filter,opacity] duration-200 ease-ui hover:brightness-110 active:scale-95 disabled:opacity-80 sm:h-14 sm:w-14"
+            >
+              <Icon name="send" className="h-6 w-6" />
+            </button>
+          )}
         </div>
         {(notice !== null || hint !== null || status !== null || draft.length > limit - 500) && (
           <div className={`flex min-h-5 items-center justify-between gap-3 px-5 ${text.detail}`}>

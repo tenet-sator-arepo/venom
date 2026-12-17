@@ -126,7 +126,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     teachHowTo: (said, draft) => gateway.teachHowTo(said, draft),
     keepTaughtHowTo: (howto) => gateway.keepTaughtHowTo(howto),
     history: () => gateway.history(),
-    send: (text) => gateway.send(text),
+    send: (text, spoken) => gateway.send(text, spoken),
     retry: (requestId) => gateway.retry(requestId),
     stop: async () => {
       if (sessions.view.kind === "signed_in") {
@@ -163,8 +163,8 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     companionFit: async () => undefined,
     companionThrough: async () => undefined,
     onVision: () => () => undefined,
-    hear: async () => unreadable,
-    speak: async () => unreadable,
+    hear: (audio) => gateway.hear(audio),
+    speak: (words) => gateway.speak(words),
     onVoice: () => () => undefined,
     microphonePage: async () => undefined,
     wake: async () => noWake,

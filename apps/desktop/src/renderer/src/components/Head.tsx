@@ -15,7 +15,7 @@ export interface HeadProps {
   readonly onThrough: (through: boolean) => void;
 }
 
-function Face({ mode }: { readonly mode: HeadMode }) {
+export function Face({ mode, className = "h-[222px] w-[296px]" }: { readonly mode: HeadMode; readonly className?: string }) {
   const place = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(true);
   useLayoutEffect(() => {
@@ -45,7 +45,7 @@ function Face({ mode }: { readonly mode: HeadMode }) {
     }
   }, [mode]);
   return (
-    <div ref={place} className="relative grid h-[222px] w-[296px] place-items-center">
+    <div ref={place} className={`relative grid place-items-center ${className}`}>
       {!drawn && <Emblem size={96} />}
     </div>
   );

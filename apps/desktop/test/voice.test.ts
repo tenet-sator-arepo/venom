@@ -109,7 +109,7 @@ describe("a spoken conversation", () => {
     const { call, later } = talking({ listen: () => Promise.reject(new DOMException("Could not start audio source", "NotReadableError")) });
     call.press(null);
     await settled();
-    expect(call.state).toMatchObject({ phase: "away", note: troubleWords.busy });
+    expect(call.state).toMatchObject({ phase: "away", note: troubleWords.computer.busy });
     later[0]?.();
     expect(call.state.note).toBeNull();
   });

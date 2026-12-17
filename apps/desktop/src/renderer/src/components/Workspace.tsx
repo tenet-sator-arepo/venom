@@ -32,6 +32,7 @@ import { engineName, ModelsPlace } from "./ModelsPlace.tsx";
 import { Rail } from "./Rail.tsx";
 import { ScreenPlace } from "./ScreenPlace.tsx";
 import { Sidebar, type PlaceName } from "./Sidebar.tsx";
+import { Talk } from "./Talk.tsx";
 
 const screenScheduler: Scheduler = {
   frame: (run) => {
@@ -85,6 +86,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const howtos = useHowTos(bridge, connection);
   const [place, setPlace] = useState<PlaceName>("chat");
   const [seed, setSeed] = useState<Seed | null>(null);
+  const [talking, setTalking] = useState(false);
   const openLink = useCallback((url: string) => void bridge.openLink(url), [bridge]);
   const saveDocument = useCallback((document: ChatDocument) => bridge.saveDocument(document), [bridge]);
   const { control, controlling, state, sending, answer, answerMove, loadMoves, stopTask, settings, save } = tasks;
@@ -191,7 +193,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
       <div className="flex min-h-0 flex-1 gap-4 px-3 pt-0.5 pb-[92px] sm:pr-3 sm:pl-3.5 min-[960px]:pb-2.5">
         <main className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden sm:panel sm:rounded-panel ${place === "chat" ? "flex" : "hidden"}`}>
           <MessageList name={account.name} store={store} devices={devices.devices} deviceId={device.id} plans={plans} onOpenLink={openLink} onSaveDocument={saveDocument} />
-          <Composer connection={connection} answering={answering} notice={notice} seed={seed} onSend={send} onDismiss={dismiss} />
+          <Composer connection={connection} answering={answering} notice={notice} seed={seed} onSend={send} onDismiss={dismiss} onTalk={device.type === "phone" ? () => setTalking(true) : null} />
         </main>
         {place === "chat" && (
           <Rail devicesOnline={online} engine={engine} answersLeft={power.power?.answers_left ?? null} memories={memory.items.length} working={signals.working} onQuick={quick} />
@@ -222,6 +224,19 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         )}
       </div>
       </div>
+      {talking && (
+        <Talk
+          bridge={bridge}
+          store={store}
+          tasks={tasks}
+          computer={live.watching}
+          onClose={() => setTalking(false)}
+          onType={() => {
+            setTalking(false);
+            quick("");
+          }}
+        />
+      )}
       <SealedCard ask={sealed.ask} onSeal={sealed.seal} />
       <ConfirmationGate
         queue={gateQueue}

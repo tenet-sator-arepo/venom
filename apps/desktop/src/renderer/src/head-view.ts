@@ -27,6 +27,8 @@ function plain(text: string): string {
   return text.replace(/\*\*|__|`/gu, "").replace(/^#{1,6}\s+/gmu, "").trim();
 }
 
+const spokenHere = (task: Task): boolean => task.spoken && task.origin_device_id === task.target_device_id;
+
 const answerKey = (asked: Message): string => `${asked.id} answer`;
 
 function endingOf(task: Task): HeadView {
@@ -63,18 +65,18 @@ export function headView(view: CompanionView, called: boolean): HeadView | null 
       return talkingOf(talk, false);
     }
     case "working":
-      if (!view.task.spoken && !called) {
+      if (!spokenHere(view.task) && !called) {
         return null;
       }
       return called && view.talk !== null ? talkingOf(view.talk, true) : thinking("On it...", true);
     case "waiting":
-      return view.task.spoken || called ? asking(`${view.task.id} ${view.task.moves} waiting`, "I'm holding on, buddy. Say carry on when you're ready.", [say("Carry on")]) : null;
+      return spokenHere(view.task) || called ? asking(`${view.task.id} ${view.task.moves} waiting`, "I'm holding on, buddy. Say carry on when you're ready.", [say("Carry on")]) : null;
     case "ask":
     case "pause":
-      return view.task.spoken || called ? asking(`${view.task.id} ${view.task.moves} ${view.question.question}`, view.question.question, view.question.choices.map(say)) : null;
+      return spokenHere(view.task) || called ? asking(`${view.task.id} ${view.task.moves} ${view.question.question}`, view.question.question, view.question.choices.map(say)) : null;
     case "confirm": {
       const words = view.move.detail === null ? view.title : `${view.title} ${view.move.detail}`;
-      return view.task.spoken || called ? asking(view.move.id, words, [{ words: "No", kind: "decline" }, { words: "Yes, do it", kind: "approve" }], true) : null;
+      return spokenHere(view.task) || called ? asking(view.move.id, words, [{ words: "No", kind: "decline" }, { words: "Yes, do it", kind: "approve" }], true) : null;
     }
   }
 }

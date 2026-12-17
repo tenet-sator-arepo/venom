@@ -1,4 +1,4 @@
-import { troubleOf, troubleWords } from "./trouble.ts";
+import { troubleOf, troubleWords, type MicrophoneTrouble } from "./trouble.ts";
 
 export type CallPhase = "away" | "asking" | "listening" | "hearing" | "waiting" | "speaking";
 
@@ -18,6 +18,7 @@ export interface Line {
 export interface CallOptions {
   readonly allowed: () => boolean;
   readonly allow: () => void;
+  readonly trouble?: Readonly<Record<MicrophoneTrouble, string>>;
   readonly listen: (signal: AbortSignal) => Promise<string | null>;
   readonly hear: (audio: string) => Promise<{ readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string }>;
   readonly send: (text: string) => Promise<{ readonly ok: boolean; readonly reason?: string }>;
@@ -131,7 +132,7 @@ export class Call {
       return;
     }
     if (audio !== null && typeof audio === "object") {
-      this.#leave(troubleWords[audio.trouble]);
+      this.#leave((this.#options.trouble ?? troubleWords.computer)[audio.trouble]);
       return;
     }
     if (audio === null) {
