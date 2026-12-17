@@ -796,3 +796,95 @@
       0 2px 8px -3px rgba(227, 164, 0, 0.8);
   }
 }
+
+@layer components {
+  .jobscan {
+    position: relative;
+    height: 240px;
+    overflow: hidden;
+    border-radius: 18px;
+    isolation: isolate;
+    background:
+      radial-gradient(90% 90% at 50% 120%, rgba(34, 229, 95, 0.1), transparent 60%),
+      rgba(0, 0, 0, 0.32);
+  }
+
+  .jobscan-grid {
+    position: absolute;
+    inset: 0;
+    opacity: 0.5;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 34px 34px;
+  }
+
+  .jobscan-rays,
+  .jobscan-blue,
+  .jobscan-bloom {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    transform: translate(-50%, -50%);
+    mix-blend-mode: screen;
+    pointer-events: none;
+  }
+
+  .jobscan-rays {
+    width: 900px;
+    height: 900px;
+    opacity: 0.6;
+    background: repeating-conic-gradient(from 0deg, rgba(180, 255, 205, 0.14) 0deg 1.3deg, transparent 1.3deg 11deg);
+    -webkit-mask: radial-gradient(circle, #000 1%, rgba(0, 0, 0, 0.5) 22%, transparent 60%);
+    mask: radial-gradient(circle, #000 1%, rgba(0, 0, 0, 0.5) 22%, transparent 60%);
+    animation: job-spin 55s linear infinite;
+  }
+
+  .jobscan-blue {
+    width: 420px;
+    height: 420px;
+    opacity: 0.5;
+    filter: blur(0.3px);
+    background: repeating-conic-gradient(from 4deg, rgba(96, 168, 255, 0.55) 0deg 0.5deg, transparent 0.5deg 9deg);
+    -webkit-mask: radial-gradient(circle, #000 2%, #000 16%, transparent 44%);
+    mask: radial-gradient(circle, #000 2%, #000 16%, transparent 44%);
+    animation: job-spin 44s linear infinite reverse;
+  }
+
+  .jobscan-bloom {
+    width: 440px;
+    height: 440px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(34, 229, 95, 0.28), rgba(125, 255, 170, 0.1) 40%, transparent 70%);
+    animation: job-breathe 6s ease-in-out infinite;
+  }
+
+  .jobscan-cap {
+    position: absolute;
+    left: 18px;
+    bottom: 16px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--color-green-300);
+  }
+}
+
+@keyframes job-spin {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes job-breathe {
+  0%,
+  100% {
+    opacity: 0.7;
+  }
+  50% {
+    opacity: 1;
+  }
+}

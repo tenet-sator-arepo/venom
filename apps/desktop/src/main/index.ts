@@ -17,7 +17,7 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { homePlaces, readNamed } from "./files.ts";
+import { foundInFolder, homePlaces, readNamed } from "./files.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
@@ -586,6 +586,7 @@ function wire(): void {
   handle(channels.developer, () => process.env["VENOM_DEVELOPER"] === "1");
   handle(channels.openLink, (url) => openLink(url));
   handle(channels.saveDocument, (document) => saveDocument(document));
+  handle(channels.findFiles, (folder) => (typeof folder === "string" ? foundInFolder(folder, homePlaces()) : { ok: false as const, reason: "Tell VENOM which folder to look in." }));
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));

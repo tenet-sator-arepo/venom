@@ -107,6 +107,15 @@ export type SafetyResult = { readonly ok: true; readonly settings: SafetySetting
 
 export type SaveResult = { readonly ok: true; readonly saved: string | null } | Failure;
 
+export interface FoundFile {
+  readonly name: string;
+  readonly path: string;
+  readonly kind: "image" | "video" | "doc" | "other";
+  readonly bytes: number;
+}
+
+export type FindResult = { readonly ok: true; readonly folder: string; readonly files: readonly FoundFile[] } | { readonly ok: false; readonly reason: string };
+
 export interface SealedAsk {
   readonly id: string;
   readonly kind: ScreenSecretKind;
@@ -254,6 +263,7 @@ export interface VenomBridge {
   developer(): Promise<boolean>;
   openLink(url: string): Promise<void>;
   saveDocument(document: ChatDocument): Promise<SaveResult>;
+  findFiles(folder: string): Promise<FindResult>;
   screenSignal(toDeviceId: string, sessionId: string, signal: ScreenSignal): Promise<StepResult>;
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
@@ -358,6 +368,7 @@ export const channels = {
   developer: "venom:developer",
   openLink: "venom:open-link",
   saveDocument: "venom:save-document",
+  findFiles: "venom:find-files",
   screenSignal: "venom:screen-signal",
   remoteSession: "venom:remote-session",
   remote: "venom:remote",

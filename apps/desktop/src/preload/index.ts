@@ -80,6 +80,7 @@ const bridge: VenomBridge = {
   developer: () => ipcRenderer.invoke(channels.developer),
   openLink: (url) => ipcRenderer.invoke(channels.openLink, url),
   saveDocument: (document) => ipcRenderer.invoke(channels.saveDocument, document),
+  findFiles: (folder) => ipcRenderer.invoke(channels.findFiles, folder),
   screenSignal: (toDeviceId, sessionId, signal) => ipcRenderer.invoke(channels.screenSignal, toDeviceId, sessionId, signal),
   remoteSession: (deviceId, on) => ipcRenderer.invoke(channels.remoteSession, deviceId, on),
   remote: (deviceId, action) => ipcRenderer.invoke(channels.remote, deviceId, action),

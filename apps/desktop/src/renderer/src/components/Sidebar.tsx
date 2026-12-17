@@ -2,19 +2,10 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 import { mark } from "../ui.ts";
 import { SideSmoke } from "./Art.tsx";
 import { Emblem, Gem } from "./Emblem.tsx";
-import { Icon, type IconName } from "./Icon.tsx";
+import { Icon } from "./Icon.tsx";
+import { placeNames, placeView, type PlaceName } from "../places-nav.ts";
 
-export type PlaceName = "chat" | "screen" | "devices" | "memory" | "models";
-
-export const placeNames: readonly PlaceName[] = ["chat", "screen", "devices", "memory", "models"];
-
-const placeView: Record<PlaceName, { readonly label: string; readonly icon: IconName }> = {
-  chat: { label: "Chat", icon: "home" },
-  screen: { label: "Screen", icon: "screen" },
-  devices: { label: "Devices", icon: "devices" },
-  memory: { label: "Memory", icon: "memory" },
-  models: { label: "Models", icon: "bolt" },
-};
+export type { PlaceName } from "../places-nav.ts";
 
 export interface SidebarSignals {
   readonly waiting: boolean;

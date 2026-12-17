@@ -5,6 +5,7 @@ import type { VenomBridge } from "../../../shared/bridge.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { isAnswering } from "../conversation.ts";
 import { isOpen, liveOutput, moveOf, movesOf, taskCount, type TasksState } from "../tasks-state.ts";
+import type { JobCard } from "../jobs-view.ts";
 import { unseenCount } from "../later-state.ts";
 import { awakeFor, controllerWords, watcherWords } from "../live-screen.ts";
 import { useDevices } from "../use-devices.ts";
@@ -30,6 +31,7 @@ import { MemoryPlace } from "./MemoryPlace.tsx";
 import { MessageList, type Plans } from "./MessageList.tsx";
 import { engineName, ModelsPlace } from "./ModelsPlace.tsx";
 import { Rail } from "./Rail.tsx";
+import { JobsPlace } from "./JobsPlace.tsx";
 import { ScreenPlace } from "./ScreenPlace.tsx";
 import { Sidebar, type PlaceName } from "./Sidebar.tsx";
 import { Talk } from "./Talk.tsx";
@@ -122,6 +124,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const gateClosed = useMemo(() => state.closed.filter((entry) => !inChat.has(entry.request.task_id)), [state.closed, inChat]);
   const job = useMemo(() => screenJob(state), [state]);
   const jobs = useMemo(() => finishedJobs(state), [state]);
+  const noJobs = useMemo<readonly JobCard[]>(() => [], []);
   const signals = useMemo(() => ({ waiting: taskCount(state).needsYou, working: goalsOf(state).some(isOpen), later: unseenCount(later.items) }), [state, later.items]);
   const engine = power.power === null ? null : engineName(power.engines, power.power);
   const live = useLiveScreen(bridge, devices.devices, device.id, connection, place === "screen");
@@ -221,6 +224,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             {place === "devices" && <DevicesPlace state={devices} />}
             {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
+            {place === "jobs" && <JobsPlace jobs={noJobs} onHand={(text) => void ask(text)} onFind={(folder) => bridge.findFiles(folder)} />}
           </main>
         )}
       </div>

@@ -156,6 +156,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     developer: async () => false,
     openLink: async (url) => openLink(url),
     saveDocument: async (document) => saveDocument(document),
+    findFiles: async () => ({ ok: false, reason: "VENOM finds files on the computer, not from the phone yet." }),
     screenSignal: (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal),
     remoteSession: (deviceId, on) => gateway.remoteSession(deviceId, on),
     remote: (deviceId, action) => gateway.remote(deviceId, action),

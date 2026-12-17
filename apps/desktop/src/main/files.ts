@@ -1,8 +1,9 @@
 import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, extname, isAbsolute, join, relative } from "node:path";
+import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 import { screenLimits, type FileReading } from "@venom/contracts";
+import type { FindResult, FoundFile } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
@@ -25,6 +26,65 @@ const sheets = new Set([".xlsx", ".xlsm"]);
 
 export function homePlaces(home: string = homedir()): string[] {
   return ["Downloads", "Documents", "Desktop"].map((place) => join(home, place));
+}
+
+const imageKinds = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".heic", ".tif", ".tiff", ".avif"]);
+const videoKinds = new Set([".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv"]);
+const documentKinds = new Set([".pdf", ".docx", ".doc", ".txt", ".md", ".csv", ".tsv", ".xlsx", ".xlsm", ".pptx", ".json", ".rtf", ".odt"]);
+
+export function fileKind(name: string): FoundFile["kind"] {
+  const kind = extname(name).toLowerCase();
+  if (imageKinds.has(kind)) {
+    return "image";
+  }
+  if (videoKinds.has(kind)) {
+    return "video";
+  }
+  if (documentKinds.has(kind)) {
+    return "doc";
+  }
+  return "other";
+}
+
+const foundLimit = 60;
+
+function resolveFolder(asked: string, places: readonly string[], home: string): string | null {
+  const native = asked.replace(/[\\/]+/g, sep);
+  const direct = isAbsolute(native) ? native : join(home, native);
+  return places.some((place) => direct === place || inside(direct, place)) ? direct : null;
+}
+
+export async function foundInFolder(folder: string, places: readonly string[], home: string = homedir()): Promise<FindResult> {
+  const asked = folder.trim();
+  if (asked === "") {
+    return { ok: false, reason: "Tell VENOM which folder to look in." };
+  }
+  const resolved = resolveFolder(asked, places, home);
+  if (resolved === null) {
+    return { ok: false, reason: `VENOM only looks in your Downloads, Documents and Desktop. "${asked}" is outside those.` };
+  }
+  const entries = await readdir(resolved, { withFileTypes: true }).catch(() => null);
+  if (entries === null) {
+    return { ok: false, reason: `VENOM could not open "${asked}". Check the folder name.` };
+  }
+  const files: FoundFile[] = [];
+  for (const entry of entries) {
+    const lower = entry.name.toLowerCase();
+    if (!entry.isFile() || lower.startsWith(".") || lower.startsWith("~$") || partialName(lower)) {
+      continue;
+    }
+    const path = join(resolved, entry.name);
+    const found = await stat(path).catch(() => null);
+    if (found?.isFile() === true) {
+      files.push({ name: entry.name, path, kind: fileKind(entry.name), bytes: found.size });
+    }
+  }
+  files.sort((left, right) => left.name.localeCompare(right.name));
+  return { ok: true, folder: resolved, files: files.slice(0, foundLimit) };
+}
+
+function partialName(name: string): boolean {
+  return [".crdownload", ".part", ".partial", ".tmp"].some((ending) => name.endsWith(ending));
 }
 
 export async function readNamed(asked: string, places: readonly string[]): Promise<FileRead> {
