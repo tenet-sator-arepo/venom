@@ -325,6 +325,17 @@ export function stopHereWords(goal: string): string {
   return `Okay, I stopped working on ${quoted(goal)} there.`;
 }
 
+export function holdingWords(job: string): string {
+  return `I'm holding ${quoted(job)} and I'll go back to it right after.`;
+}
+
+export function backToWords(task: Task, question: string | null): string {
+  const back = `Back to ${quoted(jobName(task))}, buddy.`;
+  return question === null ? back : `${back} ${question}`;
+}
+
+export const stillAskingWords = "I still need your yes or no on what I asked you.";
+
 export const guidedWords = "Got it. I will use that in my next move.";
 
 export const carryOnWords = "Okay, carrying on.";

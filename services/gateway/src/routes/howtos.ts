@@ -7,7 +7,7 @@ import { requireSignedIn } from "../auth.ts";
 import type { GatewayContext } from "../context.ts";
 import { BrainError } from "../brain.ts";
 import { conflict, GatewayError, notFound } from "../errors.ts";
-import { howToStartWords } from "../words.ts";
+import { holdingWords, howToStartWords } from "../words.ts";
 
 const HowToParams = z.strictObject({ howto_id: Id });
 
@@ -154,11 +154,12 @@ export function howToRoutes(app: FastifyInstance, { store, tasks, goals, loop, p
     if (target === null) {
       throw conflict(howToWords.noComputer);
     }
+    const held = await loop.inHand(target.id);
     const task = await loop.begin(device, howto.name, target, request.id);
     const applied = (await store.startHowTo({ device, requestId: request.id, howtoId: howto.id, taskId: task.id, stepByStep: step_by_step, replay: true })) ?? howto;
     broadcastTask(device.account_id, uuidv7(), task);
     broadcastHowTo(device.account_id, uuidv7(), applied);
-    await say(task, "report", howToStartWords(applied.name, target.name, step_by_step), null);
+    await say(task, "report", [howToStartWords(applied.name, target.name, step_by_step), ...(held === null ? [] : [holdingWords(held)])].join(" "), null);
     loop.run(task, target, request.id);
     return reply.code(201).send(HowToApplied.parse({ task, howto: applied }));
   });

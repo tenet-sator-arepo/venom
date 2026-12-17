@@ -16,6 +16,8 @@ import { switchedWords } from "../words.ts";
 
 const notDone = "VENOM could not do that. Try again.";
 
+type Meant = Command | { readonly kind: "apart"; readonly chat: boolean };
+
 const HistoryQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
@@ -41,26 +43,45 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     if (question.kind === "new") {
       trace.message(question.message);
     }
+    track(answerIn(trace, device, question, log, engine, spoken));
+    return trace.requestId;
+  }
+
+  function answerIn(trace: RequestTrace, device: DeviceRef, question: Question, log: FastifyBaseLogger, engine: EngineId, spoken: boolean, chat = false): Promise<void> {
     answering.add(question.requestId);
     const onPower = (status: PowerStatus, eventId: string) => broadcastPower(device.account_id, eventId, status);
     const onMemory = (item: MemoryItem, eventId: string) => broadcastMemory(device.account_id, eventId, item);
     const onTask = (task: Task, eventId: string) => broadcastTask(device.account_id, eventId, task);
     const onKept = (kept: Kept, eventId: string) => broadcastKept(device.account_id, eventId, kept);
     const onHowTo = (howto: HowTo, eventId: string) => broadcastHowTo(device.account_id, eventId, howto);
-    track(
-      converse({ store, brain, power, memory, tasks, identity, loop, engine, spoken, trace, device, signal: stopping, log, onPower, onMemory, onTask, onKept, onHowTo }, question).finally(() => {
-        answering.delete(question.requestId);
-      }),
-    );
-    return trace.requestId;
+    return converse({ store, brain, power, memory, tasks, identity, loop, engine, spoken, chat, trace, device, signal: stopping, log, onPower, onMemory, onTask, onKept, onHowTo }, question).finally(() => {
+      answering.delete(question.requestId);
+    });
   }
 
-  async function carryOut(device: DeviceRef, requestId: string, message: Message, command: Command, log: FastifyBaseLogger): Promise<void> {
+  async function apart(trace: RequestTrace, device: DeviceRef, message: Message, chat: boolean, spoken: boolean, log: FastifyBaseLogger): Promise<string | null> {
+    try {
+      const engine = await power.admit(device.account_id, await availableEngines());
+      await answerIn(trace, device, { kind: "new", message, requestId: trace.requestId }, log, engine, spoken, chat);
+      return null;
+    } catch (error) {
+      if (error instanceof PowerError) {
+        return error.message;
+      }
+      throw error;
+    }
+  }
+
+  async function carryOut(device: DeviceRef, requestId: string, message: Message, command: Command, spoken: boolean, log: FastifyBaseLogger): Promise<void> {
     const trace = new RequestTrace(hub, requests, device.account_id, requestId);
     trace.accepted({ request_id: requestId, message_id: message.id });
     trace.message(message);
     try {
-      const text = await answerOf(device, requestId, await heard(device, requestId, command, log), log);
+      const meant = await heard(device, requestId, command, log);
+      const text = meant.kind === "apart" ? await apart(trace, device, message, meant.chat, spoken, log) : await answerOf(device, requestId, meant, log);
+      if (text === null) {
+        return;
+      }
       trace.message(await store.recordMessage({ device, requestId, speaker: "venom", text }));
       trace.completed();
     } catch (error) {
@@ -69,11 +90,11 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     }
   }
 
-  async function heard(device: DeviceRef, requestId: string, command: Command, log: FastifyBaseLogger): Promise<Command> {
+  async function heard(device: DeviceRef, requestId: string, command: Command, log: FastifyBaseLogger): Promise<Meant> {
     if (command.kind !== "guide" || command.word !== null || command.chosen) {
       return command;
     }
-    const reply = await brain.judge({ request_id: requestId, text: command.text, question: command.question }, stopping).catch((error: unknown) => {
+    const reply = await brain.judge({ request_id: requestId, text: command.text, question: command.question, goal: command.goal }, stopping).catch((error: unknown) => {
       log.warn({ err: error }, "the brain could not judge her words, so they reach the job as they are");
       return null;
     });
@@ -93,6 +114,9 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
         return { ...command, word: "yes" };
       case "engine":
         return reply.engine === null ? command : switched(device, requestId, reply.engine);
+      case "chat":
+      case "job":
+        return { kind: "apart", chat: reply.kind === "chat" };
       case "words":
         return command;
     }
@@ -135,7 +159,7 @@ export function messageRoutes(app: FastifyInstance, context: GatewayContext): vo
     const command = await decide(tasks, goals, device.account_id, text);
     if (command !== null) {
       const message = await save(device, request.id, text, request.log);
-      track(carryOut(device, request.id, message, command, request.log));
+      track(carryOut(device, request.id, message, command, spoken, request.log));
       return reply.code(202).send(SendMessageAccepted.parse({ request_id: request.id }));
     }
     const engine = await power.admit(device.account_id, await availableEngines());

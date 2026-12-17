@@ -1,7 +1,7 @@
 import { progressOf, type GatewayEvent, type Message, type Task, type TaskMove } from "@venom/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { CompanionController, type CompanionWindow, type MainWindow } from "../src/main/companion.ts";
-import { companionView, confirmTitle, lastTalk, saidDuring } from "../src/renderer/src/companion-state.ts";
+import { companionView, confirmTitle, lastTalk, saidDuring, talkDuring } from "../src/renderer/src/companion-state.ts";
 import { headLook, headView } from "../src/renderer/src/head-view.ts";
 import type { CallState } from "../src/renderer/src/voice/call.ts";
 
@@ -148,6 +148,17 @@ describe("VENOM's head, only for what she says out loud", () => {
     const writing = headView({ kind: "ready", last: null, talk: { ...talk, writing: "It is one page in the browser. It" } }, true);
     expect(writing).toMatchObject({ line: { key: `${asked.id} answer`, more: true } });
     expect(headView({ kind: "ready", last: null, talk: { ...talk, writing: "It is one page in the" } }, true)).toMatchObject({ line: null });
+  });
+
+  it("answers her while a job goes on, and goes back to the job when she only gave it words for a new one", () => {
+    const open = goal("running");
+    const asked = line("06", "user", "how far are you?", "2026-12-02T08:05:00.000Z");
+    const reply = line("07", "venom", "Chrome is open, buddy. I'm picking your account now.", "2026-12-02T08:05:02.000Z");
+    const head = (messages: readonly Message[]) => headView(companionView([open], () => [], deviceId, undefined, (task) => talkDuring(messages, new Map(), task)), true);
+    expect(head([asked])).toMatchObject({ line: null, words: "Hmm...", busy: true });
+    expect(head([asked, reply])).toMatchObject({ line: { key: `${asked.id} answer`, words: reply.text }, busy: true });
+    expect(head([asked, { ...reply, task_id: taskId }])).toMatchObject({ line: null });
+    expect(head([line("05", "user", open.request_text, "2026-12-02T07:59:59.000Z")])).toMatchObject({ line: null, words: "On it..." });
   });
 
   it("listens, thinks and talks with its face", () => {

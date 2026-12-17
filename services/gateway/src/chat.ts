@@ -11,7 +11,7 @@ export type Command =
   | { readonly kind: "stop" }
   | { readonly kind: "answer"; readonly taskId: string; readonly stepId: string; readonly decision: ConfirmDecision }
   | { readonly kind: "answer_move"; readonly taskId: string; readonly moveId: string; readonly decision: ConfirmDecision }
-  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null; readonly chosen: boolean }
+  | { readonly kind: "guide"; readonly taskId: string; readonly text: string; readonly word: Word; readonly question: string | null; readonly goal: string; readonly chosen: boolean }
   | { readonly kind: "run"; readonly taskId: string }
   | { readonly kind: "asking"; readonly ask: boolean; readonly effect: Effect | null }
   | { readonly kind: "say"; readonly text: string };
@@ -48,7 +48,7 @@ export async function decide(tasks: Tasks, goals: Goals, accountId: string, text
     }
   }
   if (goal !== null) {
-    return { kind: "guide", taskId: goal.task.id, text, word: spoken === null ? null : spoken.kind === "yes" ? "yes" : "no", question: lastWords(goal.task.asking?.question ?? goal.said), chosen: goal.task.asking?.choices.some((choice) => same(text, choice)) ?? false };
+    return { kind: "guide", taskId: goal.task.id, text, word: spoken === null ? null : spoken.kind === "yes" ? "yes" : "no", question: lastWords(goal.task.asking?.question ?? goal.said), goal: goal.task.request_text, chosen: goal.task.asking?.choices.some((choice) => same(text, choice)) ?? false };
   }
   if (spoken === null || spoken.kind === "no" || !spoken.runs) {
     return null;

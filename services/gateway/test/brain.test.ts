@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { NextMove, type MoveRequest, type TurnEvent, type TurnRequest } from "@venom/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { BrainError, createBrainClient } from "../src/brain.ts";
+import { BrainError, brainEmbedder, createBrainClient } from "../src/brain.ts";
+import { scriptedBrain } from "../src/testing.ts";
 
 type Handler = (request: IncomingMessage, response: ServerResponse, body: string) => void;
 
@@ -18,6 +19,8 @@ const turn: TurnRequest = {
   task_mode: "plan",
   howtos: [],
   jobs: [],
+  working: [],
+  chat: false,
   spoken: false,
   text: "Explain what a mutex is",
 };
@@ -163,6 +166,21 @@ describe("brain client", () => {
       response.end(JSON.stringify({ model: "m", vectors: [[1]], usage: { input_tokens: 1, output_tokens: 0, cost_micro_usd: 0 } }));
     });
     expect(await problemOf(createBrainClient({ url }).embed({ request_id: turn.request_id, texts: ["one", "two"] }))).toBe("malformed");
+  });
+});
+
+describe("remembering what words mean", () => {
+  it("asks once for the same words, counts them once, and asks again after a failure", async () => {
+    const brain = scriptedBrain();
+    const embedder = brainEmbedder(brain);
+    const [first, second] = await Promise.all([embedder.embed(["open my mail"], turn.request_id), embedder.embed(["open my mail"], turn.request_id)]);
+    expect([brain.embedded.length, second.usage.input_tokens]).toEqual([1, 0]);
+    expect(second.vectors).toEqual(first.vectors);
+    brain.embedding.working = false;
+    await expect(embedder.embed(["something new"], turn.request_id)).rejects.toThrow();
+    brain.embedding.working = true;
+    await embedder.embed(["something new"], turn.request_id);
+    expect(brain.embedded).toHaveLength(3);
   });
 });
 

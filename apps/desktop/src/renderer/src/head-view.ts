@@ -1,6 +1,6 @@
 import type { Message, Task } from "@venom/contracts";
 import { briefWords } from "./chat-folds.ts";
-import type { CompanionView } from "./companion-state.ts";
+import type { CompanionView, Talk } from "./companion-state.ts";
 import type { HeadMode } from "./head/skull.ts";
 import { pieceEnd, type CallState, type Line } from "./voice/call.ts";
 
@@ -35,6 +35,18 @@ function endingOf(task: Task): HeadView {
   return { line: { key: task.id, words, tap: false }, words, choices: [], busy: false };
 }
 
+function talkingOf(talk: Talk, busy: boolean): HeadView {
+  if (talk.reply !== null) {
+    const words = plain(talk.reply.text);
+    return { line: { key: answerKey(talk.asked), words, tap: false }, words, choices: [], busy };
+  }
+  const writing = plain(talk.writing ?? "");
+  if (talk.failure === null && pieceEnd(writing, 0, true) > 0) {
+    return { line: { key: answerKey(talk.asked), words: writing, tap: false, more: true }, words: writing, choices: [], busy };
+  }
+  return talk.failure === null ? thinking(writing || "Hmm...", busy) : { ...asking(talk.asked.id, "I couldn't answer just now, buddy. Ask me again in a moment.", []), busy };
+}
+
 export function headView(view: CompanionView, called: boolean): HeadView | null {
   switch (view.kind) {
     case "hidden":
@@ -48,18 +60,13 @@ export function headView(view: CompanionView, called: boolean): HeadView | null 
       if (talk === null) {
         return last === null ? thinking("Hey buddy.", false) : endingOf(last);
       }
-      if (talk.reply !== null) {
-        const words = plain(talk.reply.text);
-        return { line: { key: answerKey(talk.asked), words, tap: false }, words, choices: [], busy: false };
-      }
-      const writing = plain(talk.writing ?? "");
-      if (talk.failure === null && pieceEnd(writing, 0, true) > 0) {
-        return { line: { key: answerKey(talk.asked), words: writing, tap: false, more: true }, words: writing, choices: [], busy: false };
-      }
-      return talk.failure === null ? thinking(writing || "Hmm...", false) : { ...asking(talk.asked.id, "I couldn't answer just now, buddy. Ask me again in a moment.", []), busy: false };
+      return talkingOf(talk, false);
     }
     case "working":
-      return view.task.spoken || called ? thinking("On it...", true) : null;
+      if (!view.task.spoken && !called) {
+        return null;
+      }
+      return called && view.talk !== null ? talkingOf(view.talk, true) : thinking("On it...", true);
     case "waiting":
       return view.task.spoken || called ? asking(`${view.task.id} ${view.task.moves} waiting`, "I'm holding on, buddy. Say carry on when you're ready.", [say("Carry on")]) : null;
     case "ask":

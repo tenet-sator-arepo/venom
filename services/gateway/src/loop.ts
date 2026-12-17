@@ -7,6 +7,7 @@ import {
   screenLimits,
   unsealedWords,
   sureScreenMove,
+  workingLimits,
   type AdvisorBrief,
   type Blocker,
   type BlockerKind,
@@ -47,6 +48,7 @@ import {
   type TaskMove,
   type Thumbnail,
   type TokenUsage,
+  type WorkingJob,
 } from "@venom/contracts";
 import type { DeviceRef, ReplayStep } from "@venom/db";
 import type { Identity } from "@venom/identity";
@@ -83,12 +85,14 @@ import {
   lostThinkingWords,
   slowThinkingWords,
   backDeviceWords,
+  backToWords,
   backThinkingWords,
   goneDeviceWords,
   goneThinkingWords,
   keepGoingWords,
   lockedWords,
   moveQuestionWords,
+  stillAskingWords,
   offerWords,
   openedWords,
   pairedWords,
@@ -179,6 +183,12 @@ interface Driving {
   readonly taskId: string;
   readonly targetId: string;
   readonly resumes: string | null;
+  readonly direct: boolean;
+  below: Driving | null;
+  above: Driving | null;
+  parked: boolean;
+  backFrom: string | null;
+  leave: () => void;
   goal: string;
   resumed: string | null;
   readonly abort: AbortController;
@@ -218,6 +228,7 @@ interface Thought {
 }
 
 interface Turn {
+  doubted: string | null;
   guess: Thought | null;
   missed: number;
   task: Task;
@@ -405,6 +416,10 @@ function faceOf({ id, name, level }: EngineSpec): StuckEngine {
   return { id, name, level };
 }
 
+function makesRoom({ above, direct }: Driving, task: Pick<Task, "status">): boolean {
+  return above !== null && !(direct && task.status === "running");
+}
+
 function heardFrom(driving: Driving): Heard | null {
   const { heard } = driving;
   driving.heard = null;
@@ -571,15 +586,28 @@ export class GoalLoop {
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), thinking: null, glances: 0, blocked: false, carryOn: false };
+    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, direct: task.direct, below: null, above: null, parked: false, backFrom: null, leave: () => undefined, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), thinking: null, glances: 0, blocked: false, carryOn: false };
+    this.#putOnTop(driving);
     this.#driving.set(task.id, driving);
     const work = this.#drive(driving, task, target, requestId, needs, start, whole)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
       .finally(() => {
         this.#unblock(driving);
         this.#driving.delete(task.id);
+        this.#takeOut(driving);
       });
     this.#options.track(work);
+  }
+
+  async inHand(targetId: string): Promise<string | null> {
+    const front = this.#front(targetId);
+    const task = front === null || front.direct ? null : await this.#options.goals.state(front.accountId, front.taskId);
+    return task === null ? null : (task.title ?? task.request_text);
+  }
+
+  async working(accountId: string): Promise<WorkingJob[]> {
+    const jobs = [...this.#driving.values()].filter((driving) => driving.accountId === accountId).reverse().slice(0, workingLimits.jobs);
+    return (await Promise.all(jobs.map((driving) => this.#progress(driving)))).filter((job) => job !== null);
   }
 
   hear(taskId: string, text: string, word: Word): string {
@@ -718,6 +746,7 @@ export class GoalLoop {
       this.#options.rules(task.account_id).catch(() => []),
     ]);
     const turn: Turn = {
+      doubted: null,
       guess: null,
       missed: 0,
       task,
@@ -756,6 +785,8 @@ export class GoalLoop {
       places: [],
       ready: null,
     };
+    await this.#room(driving);
+    turn.deadline = Date.now() + this.#limits.totalMs;
     const named = task.title === null && howto !== null ? await goals.track(task.account_id, task.id, task.checklist, howto.name).catch(() => null) : null;
     if (named !== null) {
       turn.task = named;
@@ -864,6 +895,9 @@ export class GoalLoop {
     try {
       thought ??= await this.#think(driving, turn, engine, observation);
       driving.thinking = thought.stop;
+      if (makesRoom(driving, turn.task)) {
+        thought.stop.abort();
+      }
       first = await thought.first;
       if (first === null) {
         reply = await thought.reply;
@@ -873,7 +907,7 @@ export class GoalLoop {
         return false;
       }
       if (thought?.stop.signal.aborted === true) {
-        log.info({ task_id: driving.taskId }, "another window came to the front while the brain was thinking, so VENOM looks again");
+        log.info({ task_id: driving.taskId }, driving.above === null ? "another window came to the front while the brain was thinking, so VENOM looks again" : "the user asked for something else, so VENOM stops thinking about this job and makes room");
         return true;
       }
       log.warn({ err: error, task_id: driving.taskId }, "the brain could not choose a move");
@@ -916,11 +950,19 @@ export class GoalLoop {
       this.#missed(turn, null);
       return true;
     }
+    if (fitting.next.kind === "move" && makesRoom(driving, turn.task)) {
+      return true;
+    }
     if (guess !== null) {
       log.info({ task_id: driving.taskId, saved_ms: Date.now() - guess.at }, "a thought prepared ahead still fits the screen, so VENOM uses it");
     }
-    await this.#follow(driving, turn, fitting);
     const { seen, next } = fitting;
+    if (next.kind === "done" && turn.task.moves === 0 && turn.doubted === null && !turn.task.direct) {
+      turn.doubted = next.answer;
+      log.info({ task_id: driving.taskId }, "the brain said done before it made a single move, so VENOM looks again and asks for proof on the screen");
+      return true;
+    }
+    await this.#follow(driving, turn, fitting);
     switch (next.kind) {
       case "done":
         await this.#options.advisorsHelped(driving.accountId, [...turn.asked]).catch(() => undefined);
@@ -933,7 +975,7 @@ export class GoalLoop {
         return this.#listen(driving, turn, next.question, next.choices ?? []);
       case "move": {
         const carried = await this.#move(driving, turn, observation, picture, seen, next);
-        const whole = rest === null || !carried ? chosen : await rest;
+        const whole = rest === null || !carried ? chosen : await this.#unlessHeld(driving, turn, rest);
         if (whole !== null && whole !== chosen && carried) {
           await this.#follow(driving, turn, whole);
         }
@@ -957,10 +999,13 @@ export class GoalLoop {
       order: await this.#order(driving, engine),
       goal: driving.goal,
       resumed: driving.resumed,
+      holding: driving.below?.goal ?? null,
+      back_from: driving.backFrom,
       earlier: turn.earlier,
       unfinished: turn.unfinished,
       recent: [...turn.recent],
       direct: turn.task.direct,
+      doubted: turn.doubted,
       moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
       guidance: driving.guidance,
       memories: turn.memories,
@@ -1119,6 +1164,7 @@ export class GoalLoop {
     const key = outcome === "done" ? clickedKey(choice.move, observation) : null;
     driving.clicked = key === null ? null : { key, move: proposed.move.id };
     driving.made = outcome === "done" ? made : null;
+    driving.backFrom = outcome === "done" ? null : driving.backFrom;
     turn.last = choice.move.name;
     const detail = answer.kind === "report" || answer.kind === "lost" ? answer.detail : "The computer sent the wrong kind of answer.";
     const finished = await goals.finish(driving.accountId, proposed.move.id, outcome, detail, uuidv7());
@@ -1517,6 +1563,7 @@ export class GoalLoop {
     }
     driving.blocked = true;
     driving.carryOn = false;
+    this.#wakeAbove(driving);
     this.#options.publishBlocker(driving.accountId, uuidv7(), { kind, task_id: driving.taskId, balance: found.balance });
     const since = Date.now();
     while (!driving.carryOn) {
@@ -1685,7 +1732,128 @@ export class GoalLoop {
       return false;
     }
     turn.task = task;
+    return !makesRoom(driving, task) || this.#stepAside(driving, turn);
+  }
+
+  #front(targetId: string): Driving | null {
+    return [...this.#driving.values()].findLast((driving) => driving.targetId === targetId && driving.above === null && !driving.abort.signal.aborted) ?? null;
+  }
+
+  #putOnTop(driving: Driving): void {
+    const below = this.#front(driving.targetId);
+    if (below === null) {
+      return;
+    }
+    driving.below = below;
+    below.above = driving;
+    if (!below.direct) {
+      below.thinking?.abort();
+      below.leave();
+    }
+    this.#wake(below);
+  }
+
+  #takeOut({ below, above }: Driving): void {
+    if (above !== null) {
+      above.below = below;
+      this.#wake(above);
+    }
+    if (below !== null) {
+      below.above = above;
+      this.#wake(below);
+    }
+  }
+
+  #wakeAbove({ above }: Driving): void {
+    if (above !== null) {
+      this.#wake(above);
+    }
+  }
+
+  async #room(driving: Driving): Promise<void> {
+    while (driving.below !== null && !driving.below.parked && !driving.below.blocked && !driving.abort.signal.aborted && !this.#options.closing.aborted) {
+      await this.#pause(driving, this.#limits.totalMs);
+    }
+  }
+
+  #unlessHeld(driving: Driving, turn: Turn, rest: Promise<NextMove | null>): Promise<NextMove | null> {
+    if (makesRoom(driving, turn.task)) {
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      driving.leave = () => resolve(null);
+      void rest.then(resolve);
+    });
+  }
+
+  async #stepAside(driving: Driving, turn: Turn): Promise<boolean> {
+    const { goals } = this.#options;
+    const since = Date.now();
+    const working = turn.task.status === "running";
+    if (turn.guess !== null) {
+      void this.#rest(turn, turn.guess);
+    }
+    turn.guess = null;
+    turn.sure = [];
+    turn.finish = null;
+    turn.ready = null;
+    turn.start = null;
+    driving.made = null;
+    driving.clicked = null;
+    if (working) {
+      const held = await goals.hold(driving.accountId, driving.taskId, uuidv7());
+      if (held === null) {
+        return false;
+      }
+      turn.task = held;
+      this.#options.publishTask(driving.accountId, uuidv7(), held);
+    }
+    driving.parked = true;
+    this.#wakeAbove(driving);
+    while (driving.above !== null) {
+      if (driving.abort.signal.aborted || this.#options.closing.aborted) {
+        return false;
+      }
+      driving.backFrom = driving.above.goal;
+      await this.#pause(driving, this.#limits.totalMs);
+    }
+    driving.parked = false;
+    driving.woken = !working;
+    driving.interrupted = false;
+    driving.glances = 0;
+    turn.deadline += Date.now() - since;
+    if (driving.abort.signal.aborted || this.#options.closing.aborted) {
+      return false;
+    }
+    const back = working ? await goals.carryOn(driving.accountId, driving.taskId, uuidv7()) : await goals.state(driving.accountId, driving.taskId);
+    if (back === null || (back.status !== "running" && back.status !== "awaiting_confirmation")) {
+      return false;
+    }
+    turn.task = back;
+    this.#options.publishTask(driving.accountId, uuidv7(), back);
+    const asked = working || back.status === "running" || turn.held !== null ? null : (back.asking?.question ?? stillAskingWords);
+    await this.#tell(back, "report", backToWords(back, asked), null);
     return true;
+  }
+
+  async #progress(driving: Driving): Promise<WorkingJob | null> {
+    const { goals } = this.#options;
+    const [task, moves] = await Promise.all([goals.state(driving.accountId, driving.taskId), goals.list(driving.accountId, driving.taskId)]);
+    if (task === null || (task.status !== "running" && task.status !== "awaiting_confirmation")) {
+      return null;
+    }
+    const now = moves?.findLast((move) => move.status === "running" || move.status === "asking") ?? null;
+    return {
+      goal: task.request_text,
+      title: task.title,
+      held: driving.above !== null,
+      question: task.asking?.question ?? (now?.status === "asking" ? stillAskingWords : null),
+      checklist: task.checklist,
+      did: (moves ?? []).filter((move) => move.status === "done").map((move) => move.intent).slice(-workingLimits.did),
+      doing: now?.intent ?? null,
+      moves: task.moves,
+      minutes: Math.min(workingLimits.minutes, Math.max(0, Math.floor((Date.now() - Date.parse(task.created_at)) / 60_000))),
+    };
   }
 
   async #end(driving: Driving, turn: Turn, status: "completed" | "failed" | "cancelled", words: string | null, brief: string | null, result: string = words ?? ""): Promise<void> {

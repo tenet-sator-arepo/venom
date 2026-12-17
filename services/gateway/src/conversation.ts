@@ -10,7 +10,7 @@ import { BrainError, type Brain } from "./brain.ts";
 import type { RequestTrace } from "./live-hub.ts";
 import type { GoalLoop } from "./loop.ts";
 import { asksForLater, isKeptWords, keptWords, laterTitle, withoutKeptWords, withoutLaterAsk } from "./later.ts";
-import { goalStartWords, howToStartWords, planWaiting, resumeStartWords } from "./words.ts";
+import { goalStartWords, holdingWords, howToStartWords, planWaiting, resumeStartWords } from "./words.ts";
 
 export const historyLimit = 20;
 
@@ -24,6 +24,7 @@ export interface Exchange {
   readonly loop: GoalLoop;
   readonly engine: EngineId;
   readonly spoken: boolean;
+  readonly chat: boolean;
   readonly trace: RequestTrace;
   readonly device: DeviceRef;
   readonly signal: AbortSignal;
@@ -94,16 +95,17 @@ async function remember(exchange: Exchange, question: Question): Promise<Remembe
 }
 
 async function answer(exchange: Exchange, question: Question): Promise<void> {
-  const { store, brain, memory, loop, engine, spoken, trace, device, signal } = exchange;
+  const { store, brain, memory, loop, engine, spoken, chat, trace, device, signal } = exchange;
   const asked = question.message;
   const remembered = await remember(exchange, question);
-  const [history, recall, target, howtos, resumable, learnedFrom] = await Promise.all([
+  const [history, recall, target, howtos, resumable, learnedFrom, working] = await Promise.all([
     store.conversationBefore(device.account_id, asked.id, historyLimit),
     memory.recall(device.account_id, asked.text, trace.requestId),
     loop.target(device),
     store.howtos(device.account_id),
     loop.resumable(device.account_id).catch(() => []),
     store.howToWords(device.account_id).catch(() => new Map<string, string>()),
+    loop.working(device.account_id).catch(() => []),
   ]);
   const offered = target === null ? [] : howtos.slice(0, howToLimits.offered);
   const jobs = target === null ? [] : resumable;
@@ -119,6 +121,8 @@ async function answer(exchange: Exchange, question: Question): Promise<void> {
     task_mode: target === null ? "plan" : "loop",
     howtos: howToChoices(offered, learnedFrom),
     jobs: jobs.map((job, index) => ({ number: index + 1, title: job.title, goal: job.goal })),
+    working,
+    chat,
     spoken,
     text: withoutLaterAsk(asked.text),
   });
@@ -227,19 +231,21 @@ async function goal({ store, loop, power, device, spoken, trace, onTask, onHowTo
     return { text: refused.message, taskId: null, kind: "text" };
   }
   try {
+    const held = await loop.inHand(target.id);
+    const also = held === null ? "" : ` ${holdingWords(held)}`;
     const task = await loop.begin(device, asked.text, target, trace.requestId, resuming?.id ?? null, direct, spoken);
     onTask(task, uuidv7());
     if (resuming !== null) {
-      return { text: resumeStartWords(resuming.title ?? resuming.goal, target.name), taskId: task.id, kind: "report", started: { task, target } };
+      return { text: `${resumeStartWords(resuming.title ?? resuming.goal, target.name)}${also}`, taskId: task.id, kind: "report", started: { task, target } };
     }
     if (using !== null) {
       const applied = await store.startHowTo({ device, requestId: trace.requestId, howtoId: using.howto.id, taskId: task.id, stepByStep: using.stepByStep, replay: using.replay });
       if (applied !== null) {
         onHowTo(applied, uuidv7());
-        return { text: howToStartWords(applied.name, target.name, using.stepByStep), taskId: task.id, kind: "report", started: { task, target } };
+        return { text: `${howToStartWords(applied.name, target.name, using.stepByStep)}${also}`, taskId: task.id, kind: "report", started: { task, target } };
       }
     }
-    return { text: goalStartWords(task, target.name, target.id !== device.id), taskId: task.id, kind: "report", started: { task, target } };
+    return { text: held === null ? goalStartWords(task, target.name, target.id !== device.id) : `On it, buddy.${also}`, taskId: task.id, kind: "report", started: { task, target } };
   } catch (error) {
     if (error instanceof TaskError) {
       return { text: error.message, taskId: null, kind: "text" };

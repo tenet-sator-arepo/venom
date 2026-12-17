@@ -30,6 +30,7 @@ import { CommandGuard, refusalWords, refusesMove, refusesUnconfirmed, unconfirme
 import { readdir } from "node:fs/promises";
 import { runCommand, type CommandRunner } from "./commands.ts";
 import { homePlaces, readNamed, type FileRead } from "./files.ts";
+import { pageAddress } from "./page-text.ts";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
 import type { SealRequest } from "./sealer.ts";
 import type { DeviceTrust } from "./session-manager.ts";
@@ -60,6 +61,7 @@ export interface HandsOptions {
   readonly downloadCheckMs?: number;
   readonly downloads?: () => Promise<readonly string[] | null>;
   readonly readFile?: (file: string) => Promise<FileRead>;
+  readonly readPage?: (address: string, signal: AbortSignal) => Promise<FileRead>;
   readonly runCommand?: CommandRunner;
   readonly askSecret?: (request: Omit<SealRequest, "device">, signal: AbortSignal) => Promise<string | null>;
   readonly places?: () => Promise<readonly SavedPlace[]>;
@@ -450,6 +452,7 @@ export class Hands {
   readonly #readings = new Map<string, FileReading>();
   readonly #ran = new Map<string, CommandOutput>();
   #looked: string | null = null;
+  #worked: string | null = null;
   #remoting: Promise<void> = Promise.resolve();
   #gliding: { dx: number; dy: number } | null = null;
   #caret: RemoteSpot | null = null;
@@ -593,7 +596,7 @@ export class Hands {
           return sent;
         }
         watch?.started(command.task_id, false);
-        const observation = await this.#lookAfter(command.task_id, abort.signal).catch(() => null);
+        const observation = await (command.move.name === "read" ? this.#sameLook(command.task_id) ?? this.#lookAfter(command.task_id, abort.signal) : this.#lookAfter(command.task_id, abort.signal)).catch(() => null);
         watch?.finished(command.task_id, false);
         return observation === null ? sent : { kind: "finished" as const, finished: { ...sent.finished, observation } };
       })
@@ -601,6 +604,26 @@ export class Hands {
         this.#running.delete(commandId);
         this.#deliver(commandId, sent);
       });
+  }
+
+  #sameLook(task: string): Promise<Observation> | null {
+    const last = this.#lastLook.get(task);
+    const reading = this.#readings.get(task);
+    if (this.#looked !== task || last === undefined || reading === undefined) {
+      return null;
+    }
+    this.#readings.delete(task);
+    this.#movedFrom.delete(task);
+    return Promise.resolve({ ...last, calm: true, reading, ran: null, changed: null });
+  }
+
+  async #cameBack(worker: HandWorker, task: string, signal: AbortSignal): Promise<void> {
+    const window = this.#windows.get(task);
+    const away = this.#worked !== null && this.#worked !== task;
+    this.#worked = task;
+    if (away && window !== undefined) {
+      await worker.send({ op: "open_app", app: "window", open: null, profile: null, window, task }, { signal, timeoutMs: spotMs }).catch(() => undefined);
+    }
   }
 
   async #lookAfter(task: string, signal: AbortSignal): Promise<Observation | null> {
@@ -628,6 +651,7 @@ export class Hands {
   }
 
   async #observe(worker: HandWorker, { task_id: task }: ObserveCommand, signal: AbortSignal, fresh: boolean): Promise<Sent> {
+    await this.#cameBack(worker, task, signal);
     const window = this.#windows.get(task) ?? null;
     const own = this.#options.ownWindows?.() ?? [];
     const behind = window === null ? await this.#ownWindowsInFront(worker, signal) : own;
@@ -743,7 +767,11 @@ export class Hands {
       return move.download === true && downloading !== undefined ? awaitDownload(move.seconds, signal, downloading, this.#options.downloadCheckMs ?? 1000, await this.#finishedOf(task)) : this.#waitWatching(worker, move.seconds, signal);
     }
     if (move.name === "read") {
-      const opened = await (this.#options.readFile ?? ((file: string) => readNamed(file, homePlaces())))(move.file);
+      const page = pageAddress(move.file);
+      const opened = page !== null && this.#options.readPage !== undefined ? await this.#options.readPage(page, signal) : await (this.#options.readFile ?? ((file: string) => readNamed(file, homePlaces())))(move.file);
+      if (signal.aborted) {
+        return finished("stopped", "Stopped before it finished.");
+      }
       if (opened.kind === "unread") {
         return finished("failed", opened.detail);
       }

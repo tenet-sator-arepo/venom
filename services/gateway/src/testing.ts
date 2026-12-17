@@ -127,9 +127,10 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     async engines() {
       return brain.available;
     },
-    async move(request, _signal, started) {
+    async move(request, signal, started) {
       brain.moves.push(request);
-      return brain.mover(request, started);
+      const left = new Promise<never>((_, refuse) => signal.addEventListener("abort", () => refuse(new BrainError("stopped")), { once: true }));
+      return Promise.race([brain.mover(request, started), left]);
     },
     async teach(request) {
       brain.lessons.push(request);

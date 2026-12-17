@@ -6,6 +6,7 @@ import pytest
 
 from venom_contracts.engines import get_engine
 from venom_contracts.models import (
+    ChecklistStep,
     ConversationEntry,
     DraftStep,
     EngineId,
@@ -25,6 +26,7 @@ from venom_contracts.models import (
     TurnFailed,
     TurnRequest,
     TypeTextAction,
+    WorkingJob,
 )
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.turns import ANSWER_CHARACTERS, BROKEN_PLAN, Orchestrator, fit, recent
@@ -165,6 +167,19 @@ async def test_gives_no_level_for_a_resumed_job() -> None:
     assert isinstance(final, TurnDone)
     assert (final.resume, final.level) == (1, None)
 
+
+
+async def test_the_same_words_again_are_a_new_job_and_never_resume_the_old_one() -> None:
+    words = "Open Chrome and find the opening hours."
+    jobs = [ResumableJob(number=1, title=None, goal=words), ResumableJob(number=2, title=None, goal="check my credits")]
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "resume": 1, "level": "everyday"}', "quick")]})
+    final = (await run(provider, turn("open Chrome and find the  opening hours", task_mode="loop", jobs=jobs)))[-1]
+
+    assert isinstance(final, TurnDone)
+    assert (final.resume, final.level) == (None, "everyday")
+    shown = "\n".join(entry.text for entry in provider.calls[0].turns)
+    assert "2. check my credits" in shown
+    assert f"1. {words}" not in shown
 
 
 async def test_hands_the_gateway_the_first_move_the_words_already_name() -> None:
@@ -443,6 +458,55 @@ async def test_hears_an_engine_name_as_a_switch_with_every_engine_named_and_neve
     assert [(switch.kind, switch.engine), (unnamed.kind, unnamed.engine)] == [("engine", "oracle"), ("words", None)]
     assert provider.calls[0].turns[0].text.startswith("VENOM's engines: ")
     assert "Oracle (oracle)" in provider.calls[0].turns[0].text
+
+
+async def test_knows_the_job_when_it_judges_whether_her_words_are_a_new_one() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "job"}', "quick"), structured('{"kind": "chat"}', "quick")]})
+    judge = judge_with(provider)
+    new = await judge.judge(judged("open my mail", "On it, buddy.").model_copy(update={"goal": "write the weekly report"}))
+    talk = await judge.judge(judged("how far are you?").model_copy(update={"goal": "write the weekly report"}))
+
+    assert isinstance(new, JudgeDone) and isinstance(talk, JudgeDone)
+    assert (new.kind, talk.kind) == ("job", "chat")
+    assert provider.calls[0].turns[0].text.endswith("\nThe job VENOM is doing: write the weekly report\nVENOM last said: On it, buddy.\nThe user's newest message: open my mail")
+
+
+REPORT = WorkingJob(
+    goal="write the weekly report",
+    title="Weekly report",
+    held=False,
+    question=None,
+    checklist=[ChecklistStep(words="Open Word", state="done"), ChecklistStep(words="Write it", state="now"), ChecklistStep(words="Save it", state="next")],
+    did=["Open Word", "Write the title"],
+    doing="Write the first part",
+    moves=2,
+    minutes=3,
+)
+
+
+async def test_answers_from_the_record_of_the_job_without_understanding_first_when_she_only_talks() -> None:
+    provider = ScriptedProvider({PRIMARY: [answer("The title is there, buddy.", PRIMARY)]})
+    final = (await run(provider, turn("how far are you?").model_copy(update={"chat": True, "working": [REPORT, REPORT.model_copy(update={"held": True, "title": None})]})))[-1]
+
+    assert isinstance(final, TurnDone)
+    assert (final.intent, final.text) == ("question", "The title is there, buddy.")
+    assert [call.model for call in provider.calls] == [PRIMARY]
+    record = provider.calls[0].turns[0].text
+    assert provider.calls[0].turns[-1].text.endswith("how far are you?")
+    assert '- "Weekly report": write the weekly report\n  State: working on it now. Started 3 minutes ago, 2 moves made.' in record
+    assert "Steps: Open Word (done); Write it (on it now); Save it (still to do)" in record
+    assert "Done last, in order: Open Word; Write the title\n  Doing right now: Write the first part" in record
+    assert "State: on hold until the newer job is done" in record
+
+
+async def test_gives_the_record_to_the_understanding_stage_and_says_nothing_when_no_job_is_in_hand() -> None:
+    shown: list[str] = []
+    for working in ([REPORT], []):
+        provider = ScriptedProvider({"quick": [question()], PRIMARY: [answer("Fine.", PRIMARY)]})
+        await run(provider, turn("what is a mutex?", task_mode="loop").model_copy(update={"working": working}))
+        shown.append("\n".join(entry.text for call in provider.calls for entry in call.turns))
+    assert shown[0].count("live record") == 2
+    assert "live record" not in shown[1]
 
 
 async def test_says_plainly_when_it_could_not_judge_the_words() -> None:

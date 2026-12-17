@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { useStore } from "zustand";
 import type { VenomBridge } from "../../../shared/bridge.ts";
 import { briefWords, jobTitle } from "../chat-folds.ts";
-import { companionView, lastTalk, saidDuring, type Talk } from "../companion-state.ts";
+import { companionView, lastTalk, saidDuring, talkDuring, type Talk } from "../companion-state.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
 import { headLook, headView, type HeadChoice } from "../head-view.ts";
@@ -519,7 +519,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const secret = useSealed(bridge);
   const sealing = useSealing(secret.ask, secret.seal);
   const { held } = useBlocker(bridge);
-  const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list));
+  const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list), (open) => talkDuring(messages, answers, open));
   const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
   const [called, setCalled] = useState(false);
   const seen = headView(live, true);

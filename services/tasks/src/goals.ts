@@ -334,6 +334,11 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
           select text from (
             select text, created_at, id from messages
             where account_id = ${accountId} and speaker = 'user' and created_at > ${task.created_at} and created_at <= ${task.updated_at}
+              and not exists (
+                select 1 from tasks other
+                where other.account_id = ${accountId} and other.kind = 'goal' and other.id <> ${taskId}
+                  and other.request_text = messages.text and other.created_at between messages.created_at and messages.created_at + interval '5 minutes'
+              )
             order by created_at desc, id desc limit ${screenLimits.guidance}
           ) recent order by created_at, id
         `,

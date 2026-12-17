@@ -203,6 +203,26 @@ describe("one trip per move: the look comes back with the move", () => {
   });
 });
 
+describe("Done needs proof", () => {
+  it("looks again when the brain says done before a single move, and then does the job", async () => {
+    gateway.brain.mover = movesWith([finished, typing, finished]);
+    const { here, near } = await account();
+    await say(here, "Write a shopping list in Notepad");
+    const ended = (await near.until(goal("completed"))) as TaskEvent;
+    expect(ended.task.moves).toBe(1);
+    expect(near.looks).toHaveLength(3);
+    expect(gateway.brain.moves.slice(-3).map((request) => request.doubted)).toEqual([null, "Your shopping list is in Notepad.", "Your shopping list is in Notepad."]);
+  });
+
+  it("believes it the second time, when the answer really is on the screen", async () => {
+    gateway.brain.mover = movesWith([finished]);
+    const { here, near } = await account();
+    await say(here, "What is in my Notepad?");
+    expect(((await near.until(goal("completed"))) as TaskEvent).task.moves).toBe(0);
+    expect(near.looks).toHaveLength(2);
+  });
+});
+
 describe("Direct start", () => {
   const notepadStart = { name: "open" as const, app: "Notepad", open: null, profile: null, window: null };
 
@@ -335,8 +355,8 @@ describe("Smart waiting", () => {
       await say(here, "Write a shopping list in Notepad");
       const ended = (await near.until(goal("completed"))) as TaskEvent;
       expect(near.moves).toHaveLength(0);
-      expect(gateway.brain.moves.slice(before).map(({ observation }) => observation.window)).toEqual([notepad.look(1)?.window, other.window]);
-      await vi.waitFor(async () => expect(await spentOn(ended.task.id)).toBe(2));
+      expect(gateway.brain.moves.slice(before).map(({ observation }) => observation.window)).toEqual([notepad.look(1)?.window, other.window, other.window]);
+      await vi.waitFor(async () => expect(await spentOn(ended.task.id)).toBe(3));
     });
 
     it("stops preparing thoughts for the job after two that did not fit", async () => {

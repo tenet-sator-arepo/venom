@@ -32,7 +32,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "readPage" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -379,6 +379,39 @@ describe("the hands in VENOM's look, think, act loop", () => {
     expect(missing).toMatchObject({ outcome: "failed", detail: 'I could not find a file named "budget" in Downloads, Documents or Desktop.' });
     expect(asked).toEqual(["Participants_BIC", "budget"]);
     expect(calls.map((call) => call.request.op)).toEqual(["observe", "observe"]);
+  });
+
+  it("reads a web page with one look in all, because reading never changes the screen", async () => {
+    const reading = { file: "https://rdb.rw/contact", text: "Open 7:00 to 17:00", cut: false };
+    const { hands, calls, answered } = bench(async () => looked(4242), [], undefined, {
+      lookAfterMoves: true,
+      readPage: async (address) => ({ kind: "read", reading: { ...reading, file: address }, summary: "Read the web page." }),
+      readFile: async () => ({ kind: "unread", detail: "That is not a file." }),
+    });
+    const task = randomUUID();
+    const read = () => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "read", file: reading.file }, confirmed: false } as const).frame;
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    hands.receive(read());
+    const [, first] = await answered(2);
+    hands.receive(read());
+    const [, , second] = await answered(3);
+    expect([first, second].map((answer) => answer !== undefined && "outcome" in answer && [answer.outcome, answer.observation?.window, answer.observation?.reading])).toEqual([
+      ["done", "Untitled - Notepad", reading],
+      ["done", "Untitled - Notepad", reading],
+    ]);
+    expect(calls.map((call) => call.request.op)).toEqual(["observe"]);
+  });
+
+  it("brings the window of a job back to the front by itself after another job was in between", async () => {
+    const { hands, calls, answered } = bench(async () => looked(4242));
+    const [report, mail] = [randomUUID(), randomUUID()];
+    for (const [index, task] of [report, report, mail, report].entries()) {
+      hands.receive(signed({ kind: "observe", task_id: task }).frame);
+      await answered(index + 1);
+    }
+    expect(calls.map((call) => call.request.op)).toEqual(["observe", "observe", "observe", "open_app", "observe"]);
+    expect(calls[3]?.request).toMatchObject({ window: 4242, task: report });
   });
 
   it("runs a command without touching the screen, hands what it printed to the very next look only, and refuses a command that needs a password", async () => {

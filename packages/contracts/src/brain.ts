@@ -33,6 +33,26 @@ export const ResumableJob = z
   })
   .register(contracts, { id: "ResumableJob" });
 
+export const workingLimits = {
+  jobs: 3,
+  did: 8,
+  minutes: 24 * 60,
+} as const;
+
+export const WorkingJob = z
+  .strictObject({
+    goal: MessageText,
+    title: z.string().min(1).max(goalLimits.title).nullable().default(null),
+    held: z.boolean(),
+    question: z.string().min(1).max(goalLimits.question).nullable().default(null),
+    checklist: z.array(ChecklistStep).max(goalLimits.steps).default([]),
+    did: z.array(z.string().min(1).max(screenLimits.intent)).max(workingLimits.did).default([]),
+    doing: z.string().min(1).max(screenLimits.intent).nullable().default(null),
+    moves: z.int().nonnegative(),
+    minutes: z.int().nonnegative().max(workingLimits.minutes),
+  })
+  .register(contracts, { id: "WorkingJob" });
+
 export const TurnRequest = z
   .strictObject({
     request_id: Id,
@@ -46,6 +66,8 @@ export const TurnRequest = z
     task_mode: TaskMode,
     howtos: z.array(HowToChoice).max(howToLimits.offered).default([]),
     jobs: z.array(ResumableJob).max(unfinishedLimit).default([]),
+    working: z.array(WorkingJob).max(workingLimits.jobs).default([]),
+    chat: z.boolean().default(false),
     spoken: z.boolean().default(false),
     text: MessageText,
   })
@@ -233,10 +255,13 @@ export const MoveRequest = z
     order: z.array(ModelName).max(scoreLimits.models).default([]),
     goal: MessageText,
     resumed: MessageText.nullable().default(null),
+    holding: MessageText.nullable().default(null),
+    back_from: MessageText.nullable().default(null),
     earlier: EarlierGoal.nullable(),
     unfinished: z.array(EarlierGoal).max(unfinishedLimit).default([]),
     recent: z.array(RecentJob).max(recentLimits.jobs).default([]),
     direct: z.boolean().default(false),
+    doubted: z.string().min(1).max(screenLimits.answer).nullable().default(null),
     moves: z.array(PastMove).max(screenLimits.moves),
     guidance: z.array(MessageText).max(screenLimits.guidance),
     memories: z.array(MemoryContext).max(40),
@@ -312,7 +337,7 @@ export const TeachReply = z
   .discriminatedUnion("type", [TeachDone, TeachFailed])
   .register(contracts, { id: "TeachReply" });
 
-export const AnswerKind = z.enum(["stop", "carry_on", "engine", "words"]).register(contracts, { id: "AnswerKind" });
+export const AnswerKind = z.enum(["stop", "carry_on", "engine", "chat", "job", "words"]).register(contracts, { id: "AnswerKind" });
 
 export const AnswerJudgement = z
   .strictObject({ kind: AnswerKind, engine: EngineId.nullable().default(null) })
@@ -323,6 +348,7 @@ export const JudgeRequest = z
     request_id: Id,
     text: MessageText,
     question: z.string().min(1).max(goalLimits.question).nullable(),
+    goal: MessageText.nullable().default(null),
   })
   .register(contracts, { id: "JudgeRequest" });
 
@@ -395,6 +421,7 @@ export type TurnRequest = z.infer<typeof TurnRequest>;
 export type IntentKind = z.infer<typeof IntentKind>;
 export type Intent = z.infer<typeof Intent>;
 export type ResumableJob = z.infer<typeof ResumableJob>;
+export type WorkingJob = z.infer<typeof WorkingJob>;
 export type TextOutput = z.infer<typeof TextOutput>;
 export type StructuredOutput = z.infer<typeof StructuredOutput>;
 export type ReasoningOutput = z.infer<typeof ReasoningOutput>;

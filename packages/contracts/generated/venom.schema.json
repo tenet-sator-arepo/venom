@@ -740,6 +740,9 @@
     },
     {
       "$ref": "#/$defs/WaitAction"
+    },
+    {
+      "$ref": "#/$defs/WorkingJob"
     }
   ],
   "$defs": {
@@ -1114,6 +1117,8 @@
         "stop",
         "carry_on",
         "engine",
+        "chat",
+        "job",
         "words"
       ]
     },
@@ -3848,6 +3853,17 @@
               "type": "null"
             }
           ]
+        },
+        "goal": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageText"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -4862,6 +4878,28 @@
             }
           ]
         },
+        "holding": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "back_from": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "earlier": {
           "anyOf": [
             {
@@ -4891,6 +4929,19 @@
         "direct": {
           "default": false,
           "type": "boolean"
+        },
+        "doubted": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "moves": {
           "maxItems": 40,
@@ -9419,6 +9470,18 @@
             "$ref": "#/$defs/ResumableJob"
           }
         },
+        "working": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkingJob"
+          }
+        },
+        "chat": {
+          "default": false,
+          "type": "boolean"
+        },
         "spoken": {
           "default": false,
           "type": "boolean"
@@ -9488,6 +9551,91 @@
       "required": [
         "name",
         "seconds"
+      ],
+      "additionalProperties": false
+    },
+    "WorkingJob": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "$ref": "#/$defs/MessageText"
+        },
+        "title": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "question": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checklist": {
+          "default": [],
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChecklistStep"
+          }
+        },
+        "did": {
+          "default": [],
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "doing": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "moves": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440
+        }
+      },
+      "required": [
+        "goal",
+        "held",
+        "moves",
+        "minutes"
       ],
       "additionalProperties": false
     }

@@ -18,6 +18,7 @@ import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
 import { homePlaces, readNamed } from "./files.ts";
+import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
 import { HandHelper } from "./hand-helper.ts";
@@ -350,6 +351,7 @@ function wire(): void {
     worker: helper,
     watch: attention,
     downloading: () => downloadsBusy(app.getPath("downloads")),
+    readPage: (address, signal) => readPage(address, signal),
     readFile: (file) => readNamed(file, [...new Set([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop"), ...homePlaces()])]),
     downloads: () => downloadNames(app.getPath("downloads")),
     askSecret: (request, signal) => sealer.ask({ ...request, device: hostname() }, signal),

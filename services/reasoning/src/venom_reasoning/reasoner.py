@@ -68,6 +68,7 @@ SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Ca
 @dataclass(frozen=True, slots=True)
 class Limits:
     first_output: float = 60.0
+    first_words: float = 20.0
     idle: float = 30.0
     total: float = 120.0
 
@@ -93,8 +94,10 @@ class Reasoner:
         turns = with_picture(to_turns(request.messages), request.picture)
         last = ReasoningError("internal", "The model could not answer.")
 
-        tries = SHAPE_TRIES if shape is not None else 1
-        for model in self._awake(models, request.role):
+        awake = self._awake(models, request.role)
+        for place, model in enumerate(awake, 1):
+            hurried = draft is not None and place < len(awake)
+            tries = SHAPE_TRIES if shape is not None and not hurried else 1
             call = ModelCall(
                 model=model,
                 system=instructions(prompt.text, request.memories, request.remembered, request.connectors),
@@ -108,7 +111,7 @@ class Reasoner:
                 if draft is not None:
                     draft.text = ""
                 try:
-                    async for event in self._attempt(call):
+                    async for event in self._attempt(call, self._limits.first_words if hurried else None):
                         match event:
                             case TextChunk(text=text):
                                 if draft is None:
@@ -162,14 +165,15 @@ class Reasoner:
         self._resting[key] = self._clock() + REST_SECONDS
         log.warning("%s failed %d times in a row, so VENOM skips it for %d minutes", key, STRIKES, int(REST_SECONDS // 60))
 
-    async def _attempt(self, call: ModelCall) -> AsyncGenerator[ProviderEvent]:
+    async def _attempt(self, call: ModelCall, patience: float | None = None) -> AsyncGenerator[ProviderEvent]:
         stream = self._provider.stream(call)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self._limits.total
         wait = self._limits.first_output
+        begins_by = deadline if patience is None else loop.time() + patience
         try:
             while True:
-                remaining = deadline - loop.time()
+                remaining = min(deadline, begins_by) - loop.time()
                 try:
                     event = await asyncio.wait_for(anext(stream), timeout=max(0.0, min(wait, remaining)))
                 except StopAsyncIteration:
@@ -177,6 +181,8 @@ class Reasoner:
                 except TimeoutError:
                     raise ReasoningError("timeout", "The model took too long to answer.") from None
                 wait = self._limits.idle
+                if not isinstance(event, Thinking):
+                    begins_by = deadline
                 yield event
                 if isinstance(event, Completion):
                     return

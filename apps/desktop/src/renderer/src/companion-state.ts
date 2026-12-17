@@ -4,7 +4,7 @@ import type { Answer } from "./conversation.ts";
 export type CompanionView =
   | { readonly kind: "hidden" }
   | { readonly kind: "ready"; readonly last: Task | null; readonly talk: Talk | null }
-  | { readonly kind: "working"; readonly task: Task; readonly doing: string | null }
+  | { readonly kind: "working"; readonly task: Task; readonly doing: string | null; readonly talk: Talk | null }
   | { readonly kind: "confirm"; readonly task: Task; readonly move: TaskMove; readonly title: string; readonly website: boolean }
   | { readonly kind: "ask"; readonly task: Task; readonly question: GoalQuestion }
   | { readonly kind: "stuck"; readonly task: Task; readonly question: GoalQuestion; readonly stuck: StuckBrain }
@@ -63,7 +63,23 @@ export function lastTalk(messages: readonly Message[], answers: ReadonlyMap<stri
   return { asked, reply: after[0] ?? null, writing: answer === undefined || answer.text.length === 0 ? null : answer.text, failure: answer?.failure ?? null };
 }
 
-export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => readonly TaskMove[], deviceId: string, talk: (tasks: readonly Task[]) => Talk | null = () => null): CompanionView {
+export function talkDuring(messages: readonly Message[], answers: ReadonlyMap<string, Answer>, task: Task): Talk | null {
+  const asked = messages.findLast((message) => message.speaker === "user");
+  if (asked === undefined || asked.created_at <= task.created_at) {
+    return null;
+  }
+  const answer = [...answers.values()].find((item) => item.askedId === asked.id);
+  const reply = messages.find((message) => message.speaker === "venom" && message.task_id === null && message.created_at >= asked.created_at) ?? null;
+  return { asked, reply, writing: answer === undefined || answer.text.length === 0 ? null : answer.text, failure: answer?.failure ?? null };
+}
+
+export function companionView(
+  tasks: Iterable<Task>,
+  moves: (taskId: string) => readonly TaskMove[],
+  deviceId: string,
+  talk: (tasks: readonly Task[]) => Talk | null = () => null,
+  during: (task: Task) => Talk | null = () => null,
+): CompanionView {
   const list = [...tasks];
   const task = newest(list, deviceId, openStatuses);
   if (task === null) {
@@ -86,5 +102,5 @@ export function companionView(tasks: Iterable<Task>, moves: (taskId: string) => 
   if (task.status === "awaiting_confirmation") {
     return { kind: "waiting", task };
   }
-  return { kind: "working", task, doing: made.at(-1)?.intent ?? null };
+  return { kind: "working", task, doing: made.at(-1)?.intent ?? null, talk: during(task) };
 }

@@ -226,9 +226,29 @@ async function posted<T>(endpoint: URL, request: unknown, signal: AbortSignal, l
   return parsed.data;
 }
 
+const embeddedMs = 60_000;
+const embeddedKept = 20;
+
 export function brainEmbedder(brain: Brain): Embedder {
+  const kept = new Map<string, { readonly at: number; readonly work: ReturnType<Embedder["embed"]> }>();
   return {
-    embed: (texts, requestId) => brain.embed({ request_id: requestId, texts: [...texts] }),
+    async embed(texts, requestId) {
+      const key = JSON.stringify(texts);
+      const known = kept.get(key);
+      if (known !== undefined && Date.now() - known.at < embeddedMs) {
+        return { ...(await known.work), usage: { input_tokens: 0, output_tokens: 0, cost_micro_usd: 0 } };
+      }
+      const work = brain.embed({ request_id: requestId, texts: [...texts] });
+      kept.delete(key);
+      kept.set(key, { at: Date.now(), work });
+      for (const oldest of [...kept.keys()].slice(0, Math.max(0, kept.size - embeddedKept))) {
+        kept.delete(oldest);
+      }
+      return work.catch((error: unknown) => {
+        kept.delete(key);
+        throw error;
+      });
+    },
   };
 }
 
