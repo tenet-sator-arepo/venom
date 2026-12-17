@@ -30,7 +30,7 @@ export interface AccountMenuProps {
   readonly saving: boolean;
   readonly failure: string | null;
   readonly developer: boolean;
-  readonly onAskAgain: (effect: SkippableEffect) => void;
+  readonly onToggleAsk: (effect: SkippableEffect) => void;
   readonly onDrill: (kind: DrillKind) => Promise<boolean>;
   readonly onSignOut: () => Promise<boolean>;
 }
@@ -135,7 +135,7 @@ function Group({ label, children }: { readonly label: string; readonly children:
   );
 }
 
-export function AccountMenu({ account, rules, rulesBusy, onAddRule, onRemoveRule, skipped, saving, failure, developer, onAskAgain, onDrill, onSignOut }: AccountMenuProps) {
+export function AccountMenu({ account, rules, rulesBusy, onAddRule, onRemoveRule, skipped, saving, failure, developer, onToggleAsk, onDrill, onSignOut }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -228,19 +228,22 @@ export function AccountMenu({ account, rules, rulesBusy, onAddRule, onRemoveRule
             {effects.map(({ effect, label, icon }) => {
               const asks = !skipped.includes(effect);
               return (
-                <Row key={effect} icon={icon} title={label} note={asks ? "VENOM asks first" : "VENOM goes ahead"}>
+                <Row key={effect} icon={icon} title={label} note={asks ? "VENOM asks first" : "VENOM goes ahead without asking"}>
                   <Switch
                     on={asks}
                     label={`Ask me before ${label.toLowerCase()}`}
-                    disabled={asks || saving}
-                    hint={asks ? 'To stop asking, tell VENOM in the chat, like "don\'t ask me before posting"' : "Ask me again"}
-                    onFlip={() => onAskAgain(effect)}
+                    disabled={saving}
+                    hint={asks ? "Tap to let VENOM go ahead without asking" : "Tap to have VENOM ask first again"}
+                    onFlip={() => onToggleAsk(effect)}
                   />
                 </Row>
               );
             })}
-            <Row icon="lock" title="Paying and passwords" note="Always asks. This can't be turned off." tile="glossy-amber">
-              <Switch on label="Paying and passwords always ask" disabled hint="Always asks" onFlip={() => undefined} />
+            <Row icon="lock" title="Paying and passwords" note="VENOM always asks. For your safety, this stays on." tile="glossy-amber">
+              <span className="locked-always flex shrink-0 items-center gap-1.5 rounded-full py-1.5 pr-3 pl-2.5 text-[12.5px] font-bold" title="VENOM always asks before paying or using a password">
+                <Icon name="lock" className="h-3.5 w-3.5" />
+                Always on
+              </span>
             </Row>
           </Group>
           <Group label="My own rules">

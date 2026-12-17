@@ -144,10 +144,11 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
     setPlace("chat");
     setSeed({ text, at: Date.now() });
   }, []);
-  const askAgain = useCallback(
+  const toggleAsk = useCallback(
     (effect: SkippableEffect) => {
       if (settings !== null) {
-        void save({ ...settings, skip_asking: settings.skip_asking.filter((listed) => listed !== effect) });
+        const skip = settings.skip_asking.includes(effect) ? settings.skip_asking.filter((listed) => listed !== effect) : [...settings.skip_asking, effect];
+        void save({ ...settings, skip_asking: skip });
       }
     },
     [settings, save],
@@ -183,7 +184,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
           saving: tasks.saving,
           failure: rules.failure ?? tasks.failure,
           developer: tasks.developer,
-          onAskAgain: askAgain,
+          onToggleAsk: toggleAsk,
           onDrill: tasks.drill,
           onSignOut: () => devices.remove(device.id),
         }}
