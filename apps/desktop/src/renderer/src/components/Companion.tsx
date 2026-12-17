@@ -12,10 +12,12 @@ import { useVoice } from "../use-voice.ts";
 import { useBlocker } from "../use-blocker.ts";
 import { useSealed } from "../use-sealed.ts";
 import { useTasks } from "../use-tasks.ts";
+import { useVision } from "../use-vision.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Head as Face } from "./Head.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { blockerWords } from "./blocker-words.ts";
+import { HeldJob, Lens } from "./Lens.tsx";
 import { Pipe } from "./Pipe.tsx";
 import { SealedBody, useSealing } from "./SealedCard.tsx";
 import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
@@ -521,6 +523,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const { held } = useBlocker(bridge);
   const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list), (open) => talkDuring(messages, answers, open));
   const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
+  const vision = useVision(bridge, task?.id ?? null);
   const [called, setCalled] = useState(false);
   const seen = headView(live, true);
   const free = held === null && sealing.shown === null;
@@ -678,7 +681,8 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       {sealing.shown === null && view.kind === "working" && (
         <Shell tone="green">
           <Head eyebrow={view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
-          <Pipe steps={view.task.checklist} />
+          <Lens task={view.task} move={view.move} vision={vision} />
+          {view.held !== null && <HeldJob task={view.held} />}
           <Said lines={said} />
           <TellBar key="working" placeholder="Add something while I work..." busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>

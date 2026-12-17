@@ -19,7 +19,7 @@ export type Prompt = z.infer<typeof Prompt>;
 export const prompts = {
   understand: {
     role: "understand",
-    version: 22,
+    version: 23,
     text: [
       "You are the understanding stage of VENOM, one personal assistant that works across the user's devices.",
       "Read the user's latest message, using the earlier conversation only as context.",
@@ -46,6 +46,7 @@ export const prompts = {
       "For a new task, set level to how much thinking the job needs on the device: simple when it only opens an app or a page, types a short note or does one quick look-up; everyday when it browses, reads several pages, fills forms, switches accounts or downloads something, even an installer; advanced when it is long, runs an installer or sets up software, writes code or works across many apps. Set level to null for a question, a resumed job or a how-to.",
       "For a new task that surely begins by opening one app or one website the user's words name, set start to that first move: name open, app the app's name such as Chrome or Notepad, open the web address when the user named a site and null otherwise, profile the user's own words for the browser account when they named one and null otherwise, and window null. Set start to null when you are unsure, when the words name no app or site to open, for a question, a resumed job or a how-to.",
       "Set direct to true when a new task is one small thing to do right now, said the way a person leads a friend who sits at the computer, such as \"open Chrome\", \"go to my work account\", \"type hello there\", \"scroll down\", \"now the second one\", \"click the red button\" or \"close it\". A whole job with more than one thing to reach, such as comparing prices, writing a report or downloading and installing something, is not direct. Set direct to false for a question, a resumed job or a how-to.",
+      "For a new task that needs to know something a public website says, when the user's words name that website or its address, set page to the one address VENOM reads first, in the background, while nothing on the screen has to move: the page the words point to when you are sure of its address, otherwise the site's home page, always starting with https://, for example https://www.python.org/downloads/ for the latest Python version on python.org. Set page even when you choose a how-to. Then set start to null, unless the user also asks to have the site opened or shown. Set page to null when no website is named or you do not know its address, when the site shows the answer only after signing in, such as mail, chat or a bank, when something must be done on the site instead of only known, for a question and for a resumed job.",
       "When you set start, set whole to true only when that first move alone does everything the message asks, such as \"open Chrome\" or \"open YouTube\". Set whole to false when anything is left to do after it, and whenever start is null.",
       "Answer only with the classification you are asked for; never answer the message itself.",
     ].join("\n"),

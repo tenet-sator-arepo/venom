@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { unsealedWords, type CommandBody, type CommandFrame, type CommandReport, type DeviceAction, type Observation, type ObservationReport, type RemoteAction, type SpotReport, type StepOutputChunk } from "@venom/contracts";
+import { unsealedWords, type CommandBody, type CommandFrame, type CommandReport, type DeviceAction, type Observation, type ObservationReport, type RemoteAction, type ScreenMove, type SpotReport, type StepOutputChunk } from "@venom/contracts";
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
+import type { Vision } from "../src/shared/bridge.ts";
 import { changesSince, downloadNames, downloadsBusy, Hands, withBlinks, type HandsOptions, type HandsWatch, type HandWorker } from "../src/main/hands.ts";
 
 const server = newKeyPair();
@@ -32,7 +33,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "stepAside" | "lookAfterMoves" | "readFile" | "readPage" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "saw" | "stepAside" | "lookAfterMoves" | "readFile" | "readPage" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -401,6 +402,42 @@ describe("the hands in VENOM's look, think, act loop", () => {
       ["done", "Untitled - Notepad", reading],
     ]);
     expect(calls.map((call) => call.request.op)).toEqual(["observe"]);
+  });
+
+  it("looks at the screen while the first page is still loading, and answers with both", async () => {
+    const order: string[] = [];
+    const { hands, calls, answered } = bench(async () => (order.push("looked"), looked(4242)), [], undefined, {
+      lookAfterMoves: true,
+      places: async () => [],
+      readPage: async (address) => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        order.push("read");
+        return { kind: "read", reading: { file: address, text: "Python 3.15.3", cut: false }, summary: "Read the web page." };
+      },
+    });
+    hands.receive(signed({ kind: "move", task_id: randomUUID(), move_id: randomUUID(), move: { name: "read", file: "https://www.python.org/" }, confirmed: false }).frame);
+    const [answer] = await answered(1);
+    expect(order).toEqual(["looked", "read"]);
+    expect(calls).toHaveLength(1);
+    expect(answer).toMatchObject({ outcome: "done", observation: { window: "Untitled - Notepad", places: [], reading: { file: "https://www.python.org/" } } });
+  });
+
+  it("shows on her computer what it sees: the screen, the spot it is about to click, and the lines of a page", async () => {
+    const visions: Vision[] = [];
+    const { hands, answered } = bench(async () => looked(4242), [], undefined, {
+      saw: (vision) => visions.push(vision),
+      readPage: async (address) => ({ kind: "read", reading: { file: address, cut: false, text: "Python  3.15.3\n\n \nDec. 8, 2026" }, summary: "Read the web page." }),
+    });
+    const task = randomUUID();
+    const move = (made: ScreenMove) => hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: made, confirmed: false }).frame);
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    move({ name: "read", file: "https://www.python.org/" });
+    await answered(2);
+    move({ name: "click", mark: 1, point: null, double: false });
+    await answered(3);
+    expect(visions.map((vision) => (vision.kind === "page" ? vision.lines : vision.aim === null ? "screen" : vision.label))).toEqual(["screen", [], ["Python 3.15.3", "Dec. 8, 2026"], expect.any(String)]);
+    expect(visions.every((vision) => vision.task === task)).toBe(true);
   });
 
   it("brings the window of a job back to the front by itself after another job was in between", async () => {

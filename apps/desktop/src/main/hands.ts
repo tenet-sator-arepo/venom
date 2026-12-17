@@ -31,6 +31,7 @@ import { readdir } from "node:fs/promises";
 import { runCommand, type CommandRunner } from "./commands.ts";
 import { homePlaces, readNamed, type FileRead } from "./files.ts";
 import { pageAddress } from "./page-text.ts";
+import type { Vision } from "../shared/bridge.ts";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
 import type { SealRequest } from "./sealer.ts";
 import type { DeviceTrust } from "./session-manager.ts";
@@ -52,6 +53,7 @@ export interface HandsOptions {
   readonly spotted?: (report: SpotReport) => Promise<unknown>;
   readonly ownWindows?: () => readonly number[];
   readonly stepAside?: (aside: boolean) => void;
+  readonly saw?: (vision: Vision) => unknown;
   readonly lookAfterMoves?: boolean;
   readonly refused?: (reason: string) => void;
   readonly worker?: HandWorker | null;
@@ -85,6 +87,14 @@ export async function downloadNames(folder: string): Promise<string[] | null> {
 
 export async function downloadsBusy(folder: string): Promise<boolean> {
   return ((await downloadNames(folder)) ?? []).some(partial);
+}
+
+const glimpseLines = 60;
+const glimpseWidth = 90;
+
+export function glimpse(text: string): string[] {
+  const lines = text.split("\n").map((line) => line.replace(/\s+/gu, " ").trim()).filter((line) => line.length > 2);
+  return lines.slice(0, glimpseLines).map((line) => line.slice(0, glimpseWidth));
 }
 
 const titleShown = 120;
@@ -606,6 +616,18 @@ export class Hands {
       });
   }
 
+  #showScreen(task: string, move: ScreenMove | null): void {
+    const last = this.#lastLook.get(task);
+    if (last === undefined) {
+      return;
+    }
+    const { picture, width, height, marks } = last;
+    const mark = move !== null && "mark" in move && move.mark !== null ? marks[move.mark - 1] : undefined;
+    const point = move?.name === "click" ? move.point : null;
+    const aim = mark?.box ?? (point === null ? null : { x: point.x, y: point.y, width: 0, height: 0 });
+    this.#options.saw?.({ kind: "screen", task, picture, width, height, aim, label: mark === undefined || mark.name.trim() === "" ? null : mark.name });
+  }
+
   #sameLook(task: string): Promise<Observation> | null {
     const last = this.#lastLook.get(task);
     const reading = this.#readings.get(task);
@@ -631,7 +653,8 @@ export class Hands {
     if (worker === undefined || worker === null) {
       return null;
     }
-    const looked = await this.#observe(worker, { kind: "observe", task_id: task }, signal, false);
+    const looked = await this.#observe(worker, { kind: "observe", task_id: task }, signal, !this.#lastLook.has(task));
+    this.#showScreen(task, null);
     return looked.kind === "observed" && !signal.aborted ? looked.observation : null;
   }
 
@@ -642,7 +665,7 @@ export class Hands {
     }
     switch (command.kind) {
       case "observe":
-        return this.#observe(worker, command, signal, true);
+        return this.#observe(worker, command, signal, true).finally(() => this.#showScreen(command.task_id, null));
       case "spot":
         return this.#spot(worker, command, signal);
       case "move":
@@ -684,9 +707,9 @@ export class Hands {
     }
     const changed: Observation = { ...looked, changed: withBlinks(before === undefined ? null : changesSince(before, looked), result.data["blinked"]) };
     const places = fresh ? await this.#places() : null;
-    const observation: Observation = places === null ? changed : { ...changed, places };
+    const observation: Observation = { ...changed, places };
     this.#lastLook.delete(task);
-    this.#lastLook.set(task, looked);
+    this.#lastLook.set(task, { ...looked, places });
     this.#forgetOldest(this.#lastLook);
     return { kind: "observed", observation };
   }
@@ -768,6 +791,9 @@ export class Hands {
     }
     if (move.name === "read") {
       const page = pageAddress(move.file);
+      const place = page ?? move.file;
+      this.#options.saw?.({ kind: "page", task, place, lines: [] });
+      const seeing = last === undefined ? this.#observe(worker, { kind: "observe", task_id: task }, signal, true).catch(() => null) : null;
       const opened = page !== null && this.#options.readPage !== undefined ? await this.#options.readPage(page, signal) : await (this.#options.readFile ?? ((file: string) => readNamed(file, homePlaces())))(move.file);
       if (signal.aborted) {
         return finished("stopped", "Stopped before it finished.");
@@ -775,6 +801,8 @@ export class Hands {
       if (opened.kind === "unread") {
         return finished("failed", opened.detail);
       }
+      this.#options.saw?.({ kind: "page", task, place, lines: glimpse(opened.reading.text) });
+      await seeing;
       this.#readings.set(task, opened.reading);
       this.#forgetOldest(this.#readings);
       return finished("done", opened.summary);
@@ -814,6 +842,7 @@ export class Hands {
     if (sealed !== null && sealed.kind === "finished") {
       return sealed;
     }
+    this.#showScreen(task, move);
     this.#looked = null;
     this.#spots.delete(task);
     const listing = this.#options.downloads;

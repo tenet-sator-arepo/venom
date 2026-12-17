@@ -145,6 +145,10 @@ export function openedWords({ app, open }: { readonly app: string; readonly open
   return `${name.charAt(0).toUpperCase()}${name.slice(1)} is open now.`;
 }
 
+export function placeWords(address: string): string {
+  return URL.canParse(address) ? new URL(address).host.replace(/^www\./, "") : address;
+}
+
 export const startSeenWords = "Your words already said where to start, so I started straight away.";
 
 export function startIntent({ app, open, profile }: { readonly app: string; readonly open: string | null; readonly profile: string | null }): string {

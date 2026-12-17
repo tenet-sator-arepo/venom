@@ -260,6 +260,7 @@ export interface VenomBridge {
   pointer(): Promise<Pointing | null>;
   companionFit(width: number, height: number, focus: boolean, place: CompanionPlace): Promise<void>;
   companionThrough(through: boolean): Promise<void>;
+  onVision(listener: (vision: Vision) => void): () => void;
   hear(audio: string): Promise<HearResult>;
   speak(words: string): Promise<SpeakResult>;
   onVoice(listener: (how: VoiceCall) => void): () => void;
@@ -276,6 +277,18 @@ export interface VenomBridge {
   onEvent(listener: (event: GatewayEvent) => void): () => void;
   onConnection(listener: (state: ConnectionState) => void): () => void;
 }
+
+export type Vision =
+  | {
+      readonly kind: "screen";
+      readonly task: string;
+      readonly picture: string;
+      readonly width: number;
+      readonly height: number;
+      readonly aim: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+      readonly label: string | null;
+    }
+  | { readonly kind: "page"; readonly task: string; readonly place: string; readonly lines: readonly string[] };
 
 export const channels = {
   auth: "venom:auth",
@@ -349,6 +362,7 @@ export const channels = {
   pointer: "venom:pointer",
   companionFit: "venom:companion-fit",
   companionThrough: "venom:companion-through",
+  vision: "venom:vision",
   hear: "venom:hear",
   speak: "venom:speak",
   voiceCalled: "venom:voice-called",

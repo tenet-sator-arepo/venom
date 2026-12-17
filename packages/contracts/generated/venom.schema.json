@@ -3740,6 +3740,19 @@
             }
           ]
         },
+        "page": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 260
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "direct": {
           "default": false,
           "type": "boolean"
@@ -9325,6 +9338,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ScreenOpen"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 260
             },
             {
               "type": "null"

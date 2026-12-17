@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from time import perf_counter
@@ -182,10 +183,13 @@ class Orchestrator:
             direct = fresh and read.direct
             level = read.level if fresh and not direct else None
             start = read.start if fresh else None
-            whole = direct and start is not None and read.whole
+            page = first_page(read.page) if resumed is None else None
+            if page is not None:
+                log.info("the message names where the answer is, so VENOM reads %s straight away", page, extra=context)
+            whole = direct and start is not None and page is None and read.whole
             if direct:
                 log.info("one instruction to do at once%s", ", and opening it is all of it" if whole else "", extra=context)
-            yield TurnDone(type="done", intent="task", text=fit(turn.text), document=None, plan=None, howto=None if resumed is not None else picked, resume=resumed, level=level, start=start, direct=direct, whole=whole, model=None, usage=understood)
+            yield TurnDone(type="done", intent="task", text=fit(turn.text), document=None, plan=None, howto=None if resumed is not None else picked, resume=resumed, level=level, start=start, page=page, direct=direct, whole=whole, model=None, usage=understood)
             return
 
         if intent == "task":
@@ -342,6 +346,16 @@ def progress(job: WorkingJob) -> str:
 
 def counted(total: int, one: str) -> str:
     return f"{total} {one}{'' if total == 1 else 's'}"
+
+
+PUBLIC_PAGE = re.compile(r"https?://[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(:\d+)?([/?#]\S*)?", re.IGNORECASE)
+
+
+def first_page(named: str | None) -> str | None:
+    address = (named or "").strip()
+    if "://" not in address:
+        address = f"https://{address}"
+    return address if PUBLIC_PAGE.fullmatch(address) else None
 
 
 def left_over(turn: TurnRequest) -> list[ResumableJob]:

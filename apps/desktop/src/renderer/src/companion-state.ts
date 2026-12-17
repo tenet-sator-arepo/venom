@@ -1,10 +1,11 @@
 import type { GoalQuestion, Message, PauseStage, StuckBrain, Task, TaskMove } from "@venom/contracts";
 import type { Answer } from "./conversation.ts";
+import { heldJobs } from "./tasks-state.ts";
 
 export type CompanionView =
   | { readonly kind: "hidden" }
   | { readonly kind: "ready"; readonly last: Task | null; readonly talk: Talk | null }
-  | { readonly kind: "working"; readonly task: Task; readonly doing: string | null; readonly talk: Talk | null }
+  | { readonly kind: "working"; readonly task: Task; readonly doing: string | null; readonly move: TaskMove | null; readonly held: Task | null; readonly talk: Talk | null }
   | { readonly kind: "confirm"; readonly task: Task; readonly move: TaskMove; readonly title: string; readonly website: boolean }
   | { readonly kind: "ask"; readonly task: Task; readonly question: GoalQuestion }
   | { readonly kind: "stuck"; readonly task: Task; readonly question: GoalQuestion; readonly stuck: StuckBrain }
@@ -102,5 +103,5 @@ export function companionView(
   if (task.status === "awaiting_confirmation") {
     return { kind: "waiting", task };
   }
-  return { kind: "working", task, doing: made.at(-1)?.intent ?? null, talk: during(task) };
+  return { kind: "working", task, doing: made.at(-1)?.intent ?? null, move: made.at(-1) ?? null, held: heldJobs(list, deviceId).find((job) => !job.direct) ?? null, talk: during(task) };
 }

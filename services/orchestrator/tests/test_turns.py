@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import UTC, datetime
 from uuid import UUID
@@ -228,6 +229,34 @@ async def test_says_in_the_log_when_a_job_starts_by_opening_an_app_straight_away
         await run(provider, turn("open chrome with work and download python", task_mode="loop"))
 
     assert "starting by opening Chrome straight away" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("named", "page"),
+    [
+        ("https://www.python.org/downloads/", "https://www.python.org/downloads/"),
+        ("python.org", "https://python.org"),
+        ("http://localhost:8787/secret", None),
+        ("file:///C:/Users", None),
+        ("the python site", None),
+    ],
+)
+async def test_hands_over_the_page_to_read_first_only_when_it_is_a_public_address(named: str, page: str | None) -> None:
+    provider = ScriptedProvider({"quick": [structured(json.dumps({"kind": "task", "page": named}), "quick")]})
+    events = await run(provider, turn("find the latest python on python.org", task_mode="loop"))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert final.page == page
+
+
+async def test_reads_no_page_first_for_a_resumed_job() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"kind": "task", "resume": 1, "page": "https://www.python.org/"}', "quick")]})
+    events = await run(provider, turn("can you continue", task_mode="loop", jobs=LEFT))
+
+    final = events[-1]
+    assert isinstance(final, TurnDone)
+    assert final.page is None
 
 
 async def test_gives_no_first_move_for_a_resumed_job() -> None:

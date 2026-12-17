@@ -160,6 +160,7 @@ const zoomSteps: Readonly<Record<string, number>> = { "=": 0.5, "+": 0.5, "-": -
 const zoomRange = 3;
 
 let mainWindow: BrowserWindow | null = null;
+let companionWindow: BrowserWindow | null = null;
 let mainChanged: () => void = () => undefined;
 
 const securePreferences = {
@@ -200,6 +201,7 @@ function createCompanion(): BrowserWindow {
   window.setContentProtection(true);
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
+  companionWindow = window;
   loadRenderer(window, "companion");
   return window;
 }
@@ -346,6 +348,7 @@ function wire(): void {
     spotted: (report) => gateway.spotted(report),
     ownWindows: () => BrowserWindow.getAllWindows().map(nativeHandle),
     stepAside: (aside) => companion.stepAside(aside),
+    saw: (vision) => companionWindow?.isDestroyed() === false && companionWindow.webContents.send(channels.vision, vision),
     lookAfterMoves: true,
     refused: (reason) => console.warn(`[venom] ${reason}`),
     worker: helper,

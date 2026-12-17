@@ -100,6 +100,7 @@ import {
   rereadWords,
   replaySeenWords,
   startIntent,
+  placeWords,
   startSeenWords,
   sureSeenWords,
   ownRuleWords,
@@ -244,6 +245,7 @@ interface Turn {
   replayed: number;
   onPath: boolean;
   start: ScreenOpen | null;
+  page: string | null;
   readonly whole: boolean;
   last: ScreenMove["name"] | null;
   sure: ReplayStep[];
@@ -340,6 +342,8 @@ function keptOf(observation: Observation, kept: Kept): Kept {
   const still = observation.changed === null || observation.changed.includes(nothingChanged);
   return { reading: observation.reading ?? kept.reading, ran: observation.ran ?? kept.ran, changed: still ? (kept.changed ?? observation.changed) : observation.changed };
 }
+
+const notLooked: Observation = { picture: "", width: 1, height: 1, window: "", app: "", marks: [], focused: null, calm: true, open: [], downloads: null, changed: null, reading: null, ran: null, places: null };
 
 export function startable(start: ScreenOpen | null, observation: Observation): ScreenOpen | null {
   if (start === null || start.window !== null) {
@@ -580,7 +584,7 @@ export class GoalLoop {
     return this.#options.goals.resumable(accountId);
   }
 
-  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null, whole = false): void {
+  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null, whole = false, page: string | null = null): void {
     if (this.#driving.has(task.id)) {
       return;
     }
@@ -589,7 +593,7 @@ export class GoalLoop {
     const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, direct: task.direct, below: null, above: null, parked: false, backFrom: null, leave: () => undefined, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), thinking: null, glances: 0, blocked: false, carryOn: false };
     this.#putOnTop(driving);
     this.#driving.set(task.id, driving);
-    const work = this.#drive(driving, task, target, requestId, needs, start, whole)
+    const work = this.#drive(driving, task, target, requestId, needs, start, whole, page)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
       .finally(() => {
         this.#unblock(driving);
@@ -730,7 +734,7 @@ export class GoalLoop {
     }
   }
 
-  async #drive(driving: Driving, started: Task, target: Device, requestId: string, needs: EngineLevel | null, start: ScreenOpen | null, whole: boolean): Promise<void> {
+  async #drive(driving: Driving, started: Task, target: Device, requestId: string, needs: EngineLevel | null, start: ScreenOpen | null, whole: boolean, page: string | null): Promise<void> {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
@@ -762,6 +766,7 @@ export class GoalLoop {
       replayed: 0,
       onPath: true,
       start: carried === null && howto === null && replay.length === 0 ? start : null,
+      page: carried === null && replay.length === 0 ? page : null,
       whole,
       last: null,
       sure: [],
@@ -831,6 +836,11 @@ export class GoalLoop {
     }
     if (this.#locked.has(turn.target.id)) {
       return this.#unlock(driving, turn);
+    }
+    if (turn.page !== null) {
+      const file = turn.page;
+      turn.page = null;
+      return this.#move(driving, turn, notLooked, null, startSeenWords, { kind: "move", intent: `Read ${placeWords(file)}`, effects: [], move: { name: "read", file }, then: [], finish: null, rule: null });
     }
     const looked = await this.#look(driving, turn);
     if (looked.kind === "unseen") {
@@ -1035,7 +1045,7 @@ export class GoalLoop {
   }
 
   async #guess(driving: Driving, turn: Turn, observation: Observation): Promise<void> {
-    const planned = turn.start !== null || turn.sure.length > 0 || turn.finish !== null || turn.replay[turn.replayed] !== undefined;
+    const planned = turn.start !== null || turn.page !== null || turn.sure.length > 0 || turn.finish !== null || turn.replay[turn.replayed] !== undefined;
     if (planned || turn.guess !== null || turn.missed >= missesAllowed || driving.interrupted || (observation.downloads?.started ?? 0) > 0) {
       return;
     }

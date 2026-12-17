@@ -2,6 +2,9 @@ import { progressOf, type GatewayEvent, type Message, type Task, type TaskMove }
 import { describe, expect, it, vi } from "vitest";
 import { CompanionController, type CompanionWindow, type MainWindow } from "../src/main/companion.ts";
 import { companionView, confirmTitle, lastTalk, saidDuring, talkDuring } from "../src/renderer/src/companion-state.ts";
+import { actOf, workedFor } from "../src/renderer/src/act-words.ts";
+import { initialTasks, taskCount, taskGroups } from "../src/renderer/src/tasks-state.ts";
+import type { Vision } from "../src/shared/bridge.ts";
 import { headLook, headView } from "../src/renderer/src/head-view.ts";
 import type { CallState } from "../src/renderer/src/voice/call.ts";
 
@@ -107,6 +110,42 @@ describe("what the companion on the screen shows", () => {
     expect(lastTalk([asked], new Map([["r", { requestId: "r", origin: "r", askedId: asked.id, text: "Did you", failure: null }]]), [done])).toMatchObject({ reply: null, writing: "Did you" });
     expect(lastTalk([line("02", "user", "use muncox", "2026-12-02T08:00:20.000Z")], new Map(), [done])).toBeNull();
     expect(lastTalk([asked], new Map(), [done, goal("running", { created_at: "2026-12-02T08:05:01.000Z" })])).toBeNull();
+  });
+});
+
+describe("the eye in the popup", () => {
+  const doing = (status: TaskMove["status"], move: TaskMove["move"]): TaskMove => ({ ...opening(status), move });
+  const screen: Vision = { kind: "screen", task: taskId, picture: "AAAA", width: 1280, height: 800, aim: { x: 10, y: 10, width: 80, height: 20 }, label: "Create report" };
+  const words = (last: TaskMove | null, vision: Vision | null) => {
+    const { verb, what } = actOf(last, vision);
+    return what === null ? verb : `${verb} ${what}`;
+  };
+
+  it("says what VENOM is doing right now in plain words", () => {
+    expect(words(null, null)).toBe("Looking at your screen");
+    expect(words(null, screen)).toBe("Thinking");
+    expect(words(doing("running", { name: "click", mark: 1, point: null, double: false }), screen)).toBe("Clicking Create report");
+    expect(words(doing("running", { name: "read", file: "https://www.python.org/downloads/" }), null)).toBe("Reading python.org");
+    expect(words(doing("done", { name: "read", file: "https://www.python.org/downloads/" }), null)).toBe("Thinking about python.org");
+    expect(words(doing("running", { name: "read", file: "C:\\Users\\me\\Downloads\\report.pdf" }), null)).toBe("Reading report.pdf");
+    expect(words(doing("done", { name: "key", key: "enter" }), screen)).toBe("Thinking");
+  });
+
+  it("counts the time of the job", () => {
+    expect(workedFor(started, Date.parse(started) + 9_400)).toBe("9 s");
+    expect(workedFor(started, Date.parse(started) + 125_000)).toBe("2:05");
+    expect(workedFor(started, Date.parse(started) - 5_000)).toBe("0 s");
+  });
+
+  it("keeps the job that waits under the one in hand, and never says that one needs her", () => {
+    const held = goal("awaiting_confirmation", { request_text: "find the opening hours" });
+    const now = goal("running", { id: moveId, created_at: "2026-12-02T08:01:00.000Z" });
+    expect(companionView([held, now], () => [opening("running")], deviceId)).toMatchObject({ kind: "working", task: now, held, move: { status: "running" } });
+    expect(companionView([now], () => [], deviceId)).toMatchObject({ held: null, move: null });
+    const state = { ...initialTasks, tasks: new Map([held, now].map((task) => [task.id, task])) };
+    expect(taskGroups(state).map((group) => group.name)).toEqual(["running"]);
+    expect(taskCount(state)).toEqual({ open: 2, needsYou: false });
+    expect(taskCount({ ...state, tasks: new Map([[held.id, held]]) }).needsYou).toBe(true);
   });
 });
 

@@ -277,10 +277,19 @@ const groupTitles: readonly (readonly [TaskGroupName, string])[] = [
   ["stopped", "Stopped"],
 ];
 
+export function isHeld(tasks: Iterable<Task>, task: Task): boolean {
+  return !task.direct && task.asking === null && isOpen(task) && heldJobs(tasks, task.target_device_id).includes(task);
+}
+
+export function heldJobs(tasks: Iterable<Task>, deviceId: string | null): readonly Task[] {
+  const open = [...tasks].filter((task) => task.kind === "goal" && task.target_device_id === deviceId && isOpen(task));
+  return open.sort((left, right) => right.created_at.localeCompare(left.created_at)).slice(1);
+}
+
 export function taskGroups(state: TasksState): readonly TaskGroup[] {
   const newestFirst = [...state.tasks.values()].sort((left, right) => right.created_at.localeCompare(left.created_at));
   return groupTitles
-    .map(([name, title]) => ({ name, title, tasks: newestFirst.filter((task) => groupOf[task.status] === name) }))
+    .map(([name, title]) => ({ name, title, tasks: newestFirst.filter((task) => (isHeld(state.tasks.values(), task) ? "running" : groupOf[task.status]) === name) }))
     .filter((group) => group.tasks.length > 0);
 }
 
@@ -291,5 +300,5 @@ export interface TaskCount {
 
 export function taskCount(state: TasksState): TaskCount {
   const open = [...state.tasks.values()].filter(isOpen);
-  return { open: open.length, needsYou: open.some((task) => task.status === "awaiting_confirmation") };
+  return { open: open.length, needsYou: open.some((task) => task.status === "awaiting_confirmation" && !isHeld(open, task)) };
 }

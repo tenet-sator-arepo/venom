@@ -162,6 +162,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     pointer: async () => null,
     companionFit: async () => undefined,
     companionThrough: async () => undefined,
+    onVision: () => () => undefined,
     hear: async () => unreadable,
     speak: async () => unreadable,
     onVoice: () => () => undefined,

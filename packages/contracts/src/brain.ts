@@ -86,6 +86,7 @@ export const Intent = z
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
+    page: z.string().min(1).max(screenLimits.fileName).nullable().default(null),
     direct: z.boolean().default(false),
     whole: z.boolean().default(false),
   })
@@ -196,6 +197,7 @@ export const TurnDone = z
     resume: z.int().min(1).max(unfinishedLimit).nullable().default(null),
     level: EngineLevel.nullable().default(null),
     start: ScreenOpen.nullable().default(null),
+    page: z.string().min(1).max(screenLimits.fileName).nullable().default(null),
     direct: z.boolean().default(false),
     whole: z.boolean().default(false),
     model: ModelName.nullable(),

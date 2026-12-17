@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { GatewayEvent } from "@venom/contracts";
-import { channels, type AuthView, type BlockerState, type ConnectionState, type HaltView, type SealedAsk, type VenomBridge, type VoiceCall, type WakeView } from "../shared/bridge.ts";
+import { channels, type AuthView, type BlockerState, type ConnectionState, type HaltView, type SealedAsk, type VenomBridge, type Vision, type VoiceCall, type WakeView } from "../shared/bridge.ts";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T) => listener(payload);
@@ -86,6 +86,7 @@ const bridge: VenomBridge = {
   pointer: () => ipcRenderer.invoke(channels.pointer),
   companionFit: (width, height, focus, place) => ipcRenderer.invoke(channels.companionFit, width, height, focus, place),
   companionThrough: (through) => ipcRenderer.invoke(channels.companionThrough, through),
+  onVision: (listener) => subscribe<Vision>(channels.vision, listener),
   hear: (audio) => ipcRenderer.invoke(channels.hear, audio),
   speak: (words) => ipcRenderer.invoke(channels.speak, words),
   onVoice: (listener) => subscribe<VoiceCall>(channels.voiceCalled, listener),

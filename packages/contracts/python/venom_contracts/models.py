@@ -412,6 +412,9 @@ type Howto = Annotated[int, Field(ge=1, le=40)]
 type Resume = Annotated[int, Field(ge=1, le=3)]
 
 
+type Page = Annotated[str, Field(max_length=260, min_length=1)]
+
+
 type IntentKind = Literal["question", "task"]
 
 
@@ -1788,6 +1791,7 @@ class Intent(BaseModel):
     resume: Resume | None = None
     level: EngineLevel | None = None
     start: ScreenOpen | None = None
+    page: Page | None = None
     direct: bool = False
     whole: bool = False
 
@@ -2734,6 +2738,7 @@ class TurnDone(BaseModel):
     resume: Resume | None = None
     level: EngineLevel | None = None
     start: ScreenOpen | None = None
+    page: Page | None = None
     direct: bool = False
     whole: bool = False
     model: ModelName | None

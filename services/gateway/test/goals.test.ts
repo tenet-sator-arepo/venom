@@ -5,7 +5,7 @@ import { ownWindowWords } from "@venom/safety";
 import { BrainError, type Brain } from "../src/brain.ts";
 import { thumbnailOf } from "../src/thumbnail.ts";
 import { askingAdvisorWords, endBriefs, youFirstWords } from "../src/words.ts";
-import { choose, guardAs, handToLoop, handToLoopAt, handToLoopDirect, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
+import { choose, guardAs, handToLoop, handToLoopAt, handToLoopDirect, handToLoopReading, handToLoopStarting, hearAs, movesWith, scriptedUsage, understood, type MoveScript, type ScriptedMove as NextMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice, type Screen } from "./acting-device.ts";
 import { attachOverHttp, call, createEnvironment, destroyEnvironment, drillMs, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
@@ -237,6 +237,20 @@ describe("Direct start", () => {
     expect(near.moves.map((command) => command.move.name)).toEqual(["open", "type"]);
     expect(gateway.brain.moves.length - before).toBe(2);
     expect(gateway.brain.moves.at(-2)?.moves.map((past) => `${past.intent}: ${past.outcome}`)).toEqual(["Open Notepad: done"]);
+  });
+
+  it("reads the page her words name before it looks at the screen or asks the brain", async () => {
+    gateway.brain.script = handToLoopReading("https://www.python.org/downloads/");
+    gateway.brain.mover = movesWith([finished]);
+    const looksAtMove: number[] = [];
+    const { here, near } = await account({ look: notepad.look, move: () => (looksAtMove.push(near.looks.length), { outcome: "done", detail: "Read the web page python.org." }) });
+    const before = gateway.brain.moves.length;
+    await say(here, "find the latest Python 3 version on python.org");
+
+    await near.until(goal("completed"));
+    expect(near.moves.map((command) => command.move)).toEqual([{ name: "read", file: "https://www.python.org/downloads/" }]);
+    expect(looksAtMove).toEqual([0]);
+    expect(gateway.brain.moves.slice(before).map((asked) => asked.moves.map((past) => `${past.intent}: ${past.outcome}`))).toEqual([["Read python.org: done"]]);
   });
 
   it("leaves the first move to the brain when that app is already open, so it can reuse the window", async () => {
