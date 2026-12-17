@@ -129,6 +129,8 @@ export class HeadScene {
   #drawing: Drawing;
   #frame = 0;
   #before = 0;
+  #awake = false;
+  #waiting: (() => void)[] = [];
 
   private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, loudness: () => number) {
     this.#canvas = canvas;
@@ -137,7 +139,6 @@ export class HeadScene {
     this.#drawing = this.#build();
     canvas.addEventListener("webglcontextlost", this.#lost);
     canvas.addEventListener("webglcontextrestored", this.#restored);
-    this.#frame = requestAnimationFrame(this.#draw);
   }
 
   static on(canvas: HTMLCanvasElement, loudness: () => number): HeadScene | null {
@@ -150,10 +151,27 @@ export class HeadScene {
     this.#gaze.toY = clamp(y, -0.6, 0.6);
   }
 
-  close(): void {
+  wake(): void {
     cancelAnimationFrame(this.#frame);
-    this.#canvas.removeEventListener("webglcontextlost", this.#lost);
-    this.#canvas.removeEventListener("webglcontextrestored", this.#restored);
+    this.#awake = true;
+    this.#before = 0;
+    this.#frame = requestAnimationFrame(this.#draw);
+  }
+
+  rest(): void {
+    cancelAnimationFrame(this.#frame);
+    this.#awake = false;
+    this.#tell();
+  }
+
+  drawn(): Promise<void> {
+    return this.#awake ? new Promise((resolve) => this.#waiting.push(resolve)) : Promise.resolve();
+  }
+
+  #tell(): void {
+    for (const resolve of this.#waiting.splice(0)) {
+      resolve();
+    }
   }
 
   readonly #lost = (event: Event) => {
@@ -163,7 +181,9 @@ export class HeadScene {
 
   readonly #restored = () => {
     this.#drawing = this.#build();
-    this.#frame = requestAnimationFrame(this.#draw);
+    if (this.#awake) {
+      this.wake();
+    }
   };
 
   #build(): Drawing {
@@ -227,5 +247,6 @@ export class HeadScene {
     }
     lines.use(values);
     drawLines();
+    this.#tell();
   };
 }

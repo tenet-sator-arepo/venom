@@ -97,6 +97,8 @@ const bridge: VenomBridge = {
   wakeReady: () => ipcRenderer.invoke(channels.wakeReady),
   wakeLearn: (name, sounds) => ipcRenderer.invoke(channels.wakeLearn, name, sounds),
   wakeHear: (block) => ipcRenderer.invoke(channels.wakeHear, block),
+  onCompanionShown: (listener) => subscribe<number>(channels.companionShown, listener),
+  companionDrawn: (ticket) => ipcRenderer.invoke(channels.companionDrawn, ticket),
   companionOpen: () => ipcRenderer.invoke(channels.companionOpen),
   companionHide: () => ipcRenderer.invoke(channels.companionHide),
   frame: {

@@ -7,6 +7,7 @@ import { companionView, lastTalk, saidDuring, talkDuring, type Talk } from "../c
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { movesOf } from "../tasks-state.ts";
 import { headLook, headView, type HeadChoice } from "../head-view.ts";
+import { keptHead, painted } from "../head/kept-head.ts";
 import { useEar } from "../use-ear.ts";
 import { useVoice } from "../use-voice.ts";
 import { useBlocker } from "../use-blocker.ts";
@@ -537,6 +538,13 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const { loadMoves } = tasks;
 
   useEffect(() => conversation.connect(), [conversation]);
+
+  useEffect(() => bridge.onCompanionShown((ticket) => void painted().then(() => bridge.companionDrawn(ticket))), [bridge]);
+
+  useEffect(() => {
+    const ready = window.setTimeout(keptHead, 1500);
+    return () => window.clearTimeout(ready);
+  }, []);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";

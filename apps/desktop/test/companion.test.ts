@@ -243,6 +243,7 @@ function windows() {
     }),
     focus: vi.fn(),
     setBounds: vi.fn(),
+    setOpacity: vi.fn(),
     setIgnoreMouseEvents: vi.fn(),
   };
   const main: MainWindow & { minimized: boolean } = {
@@ -336,6 +337,43 @@ describe("the companion window on the laptop", () => {
     control.stepAside(false);
     control.through(false);
     expect(vi.mocked(companion.setIgnoreMouseEvents).mock.calls).toEqual([[true, { forward: true }], [true], [true, { forward: true }], [false]]);
+  });
+
+  it("stays invisible until the new picture is drawn, so the old card never flashes before the head", () => {
+    vi.useFakeTimers();
+    const { companion, main } = windows();
+    const shown: number[] = [];
+    const control = new CompanionController({
+      create: () => companion,
+      main: () => main,
+      deviceId: () => deviceId,
+      workArea: () => ({ x: 0, y: 0, width: 1920, height: 1152 }),
+      mark: () => undefined,
+      shown: (ticket) => shown.push(ticket),
+    });
+    const opacity = () => vi.mocked(companion.setOpacity).mock.calls.map(([value]) => value);
+    control.fit(404, 330, false, "crown");
+    expect(companion.visible).toBe(true);
+    expect(opacity()).toEqual([0]);
+    control.fit(404, 350, false, "crown");
+    expect(shown).toEqual([1]);
+    control.drawn(1);
+    expect(opacity()).toEqual([0, 1]);
+
+    main.minimize();
+    control.fit(424, 300, false, "corner");
+    expect(shown).toEqual([1, 2]);
+    control.drawn(1);
+    expect(opacity()).toEqual([0, 1, 0]);
+    vi.advanceTimersByTime(1200);
+    expect(opacity()).toEqual([0, 1, 0, 1]);
+
+    control.tuck();
+    control.reveal();
+    expect(shown).toEqual([1, 2, 3]);
+    control.drawn(3);
+    expect(opacity().at(-1)).toBe(1);
+    vi.useRealTimers();
   });
 
   it("hides in the tray, marks the tray when a job ends, comes back when clicked, and comes back by itself for a new job or a question", () => {

@@ -271,6 +271,8 @@ export interface VenomBridge {
   wakeReady(): Promise<WakeLearnt>;
   wakeLearn(name: string, sounds: readonly Float32Array[]): Promise<WakeLearnt>;
   wakeHear(block: Float32Array): Promise<void>;
+  onCompanionShown(listener: (ticket: number) => void): () => void;
+  companionDrawn(ticket: number): Promise<void>;
   companionOpen(): Promise<void>;
   companionHide(): Promise<void>;
   connection(): Promise<ConnectionState>;
@@ -373,6 +375,8 @@ export const channels = {
   wakeReady: "venom:wake-ready",
   wakeLearn: "venom:wake-learn",
   wakeHear: "venom:wake-hear",
+  companionShown: "venom:companion-shown",
+  companionDrawn: "venom:companion-drawn",
   companionOpen: "venom:companion-open",
   companionHide: "venom:companion-hide",
   frameMinimize: "venom:frame-minimize",

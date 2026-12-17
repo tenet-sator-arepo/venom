@@ -371,6 +371,7 @@ function wire(): void {
     deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
     workArea: () => displays.getPrimaryDisplay().workArea,
     mark: (mark, words) => tray?.mark(mark, words),
+    shown: (ticket) => companionWindow?.webContents.send(channels.companionShown, ticket),
   });
   const wake = new Wake({
     file: join(app.getPath("userData"), "wake.json"),
@@ -591,6 +592,7 @@ function wire(): void {
   handle(channels.pointer, () => pointerSpot(hands.caret));
   handle(channels.companionFit, (width, height, focus, place) => companion.fit(width, height, focus, place));
   handle(channels.companionThrough, (through) => companion.through(through === true));
+  handle(channels.companionDrawn, (ticket) => companion.drawn(ticket));
   handle(channels.companionOpen, () => companion.open());
   handle(channels.companionHide, () => companion.tuck());
   handle(channels.frameMinimize, () => mainWindow?.minimize());

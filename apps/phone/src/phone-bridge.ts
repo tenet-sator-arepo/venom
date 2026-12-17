@@ -173,6 +173,8 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     wakeReady: async () => unreadable,
     wakeLearn: async () => unreadable,
     wakeHear: async () => undefined,
+    onCompanionShown: () => () => undefined,
+    companionDrawn: async () => undefined,
     companionOpen: async () => undefined,
     companionHide: async () => undefined,
     connection: async () => gateway.state,

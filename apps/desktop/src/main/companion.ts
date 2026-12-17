@@ -8,6 +8,7 @@ export interface CompanionWindow {
   hide(): void;
   focus(): void;
   setBounds(bounds: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }): void;
+  setOpacity(opacity: number): void;
   setIgnoreMouseEvents(ignore: boolean, options?: { readonly forward: boolean }): void;
 }
 
@@ -36,10 +37,12 @@ export interface CompanionOptions {
   readonly deviceId: () => string | null;
   readonly workArea: () => WorkArea;
   readonly mark: (mark: TrayMark, words: string) => void;
+  readonly shown?: (ticket: number) => void;
 }
 
 const openStatuses: ReadonlySet<Task["status"]> = new Set(["created", "running", "awaiting_confirmation"]);
 const margin = 12;
+const coveredMs = 1200;
 
 const endedWords: Partial<Record<Task["status"], string>> = {
   completed: "VENOM · Done · click to open",
@@ -51,6 +54,9 @@ const endedWords: Partial<Record<Task["status"], string>> = {
 export class CompanionController {
   readonly #options: CompanionOptions;
   #window: CompanionWindow | null = null;
+  #placed: CompanionPlace | null = null;
+  #ticket = 0;
+  #cover: NodeJS.Timeout | null = null;
   #engaged: string | null = null;
   #tucked = false;
   #blocked = false;
@@ -196,6 +202,29 @@ export class CompanionController {
     this.#engaged = null;
   }
 
+  drawn(ticket: unknown): void {
+    if (ticket === this.#ticket) {
+      this.#uncover();
+    }
+  }
+
+  #coverUp(window: CompanionWindow): void {
+    this.#ticket += 1;
+    if (this.#cover !== null) {
+      clearTimeout(this.#cover);
+    }
+    this.#cover = setTimeout(() => this.#uncover(), coveredMs);
+    window.setOpacity(0);
+  }
+
+  #uncover(): void {
+    if (this.#cover !== null) {
+      clearTimeout(this.#cover);
+      this.#cover = null;
+      this.#current()?.setOpacity(1);
+    }
+  }
+
   #letPass(): void {
     const window = this.#current();
     if (this.#through && !this.#aside) {
@@ -222,9 +251,17 @@ export class CompanionController {
       this.#at === "crown"
         ? { x: area.x + Math.round((area.width - size.width) / 2), y: area.y }
         : { x: area.x + area.width - size.width - margin, y: area.y + area.height - size.height - margin };
+    const arriving = this.#options.shown !== undefined && (!window.isVisible() || this.#placed !== this.#at);
+    if (arriving) {
+      this.#coverUp(window);
+    }
+    this.#placed = this.#at;
     window.setBounds({ ...spot, ...size });
     if (!window.isVisible()) {
       window.showInactive();
+    }
+    if (arriving) {
+      this.#options.shown?.(this.#ticket);
     }
     return window;
   }

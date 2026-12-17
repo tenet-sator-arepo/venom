@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HeadScene } from "../head/scene.ts";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { keptHead } from "../head/kept-head.ts";
 import type { HeadMode } from "../head/skull.ts";
 import type { HeadChoice, HeadLook } from "../head-view.ts";
-import { loudness } from "../voice/sound.ts";
 import { Emblem } from "./Emblem.tsx";
 import { Icon } from "./Icon.tsx";
 
@@ -17,36 +16,36 @@ export interface HeadProps {
 }
 
 function Face({ mode }: { readonly mode: HeadMode }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<HeadScene | null>(null);
+  const place = useRef<HTMLDivElement>(null);
   const [drawn, setDrawn] = useState(true);
-  useEffect(() => {
-    const element = canvas.current;
-    if (element === null) {
+  useLayoutEffect(() => {
+    const head = keptHead();
+    setDrawn(head !== null);
+    if (place.current === null || head === null) {
       return;
     }
-    const made = HeadScene.on(element, () => loudness.now);
-    scene.current = made;
-    setDrawn(made !== null);
+    const { canvas, scene } = head;
+    place.current.prepend(canvas);
+    scene.wake();
     const look = (event: MouseEvent) => {
-      const box = element.getBoundingClientRect();
-      made?.look((event.clientX - box.x - box.width / 2) / box.width, (event.clientY - box.y - box.height / 2) / box.height);
+      const box = canvas.getBoundingClientRect();
+      scene.look((event.clientX - box.x - box.width / 2) / box.width, (event.clientY - box.y - box.height / 2) / box.height);
     };
     window.addEventListener("mousemove", look);
     return () => {
       window.removeEventListener("mousemove", look);
-      made?.close();
-      scene.current = null;
+      scene.rest();
+      canvas.remove();
     };
   }, []);
-  useEffect(() => {
-    if (scene.current !== null) {
-      scene.current.mode = mode;
+  useLayoutEffect(() => {
+    const head = keptHead();
+    if (head !== null) {
+      head.scene.mode = mode;
     }
   }, [mode]);
   return (
-    <div className="relative grid h-[222px] w-[296px] place-items-center">
-      <canvas ref={canvas} role="img" aria-label="VENOM" className="absolute inset-0 h-full w-full" />
+    <div ref={place} className="relative grid h-[222px] w-[296px] place-items-center">
       {!drawn && <Emblem size={96} />}
     </div>
   );
