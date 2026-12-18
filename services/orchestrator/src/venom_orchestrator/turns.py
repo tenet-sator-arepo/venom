@@ -59,7 +59,7 @@ UNDERSTAND_TOKENS = 512
 JUDGE_TOKENS = 256
 
 GUARD_TOKENS = 128
-RESOLVE_TOKENS = 64
+RESOLVE_TOKENS = 512
 PLAN_TOKENS = 4000
 ANSWER_CHARACTERS = 16_000
 CUT_NOTICE = "\n\n*The answer was cut here because it reached the length limit.*"

@@ -91,8 +91,45 @@ async function walkEntries(places: readonly string[]): Promise<Entry[]> {
   return out;
 }
 
+function editDistance(a: string, b: string): number {
+  if (a === b) {
+    return 0;
+  }
+  const cols = b.length;
+  if (a.length === 0) {
+    return cols;
+  }
+  if (cols === 0) {
+    return a.length;
+  }
+  let prev: number[] = [];
+  for (let column = 0; column <= cols; column += 1) {
+    prev.push(column);
+  }
+  for (let row = 1; row <= a.length; row += 1) {
+    const curr: number[] = [row];
+    for (let column = 1; column <= cols; column += 1) {
+      const cost = a.charCodeAt(row - 1) === b.charCodeAt(column - 1) ? 0 : 1;
+      curr.push(Math.min((prev[column] ?? 0) + 1, (curr[column - 1] ?? 0) + 1, (prev[column - 1] ?? 0) + cost));
+    }
+    prev = curr;
+  }
+  return prev[cols] ?? 0;
+}
+
+function close(piece: string, word: string): boolean {
+  if (piece === word || piece.includes(word) || word.includes(piece)) {
+    return true;
+  }
+  const shortest = Math.min(piece.length, word.length);
+  if (shortest < 4) {
+    return false;
+  }
+  return editDistance(piece, word) <= Math.max(1, Math.floor(shortest / 4));
+}
+
 function overlap(have: readonly string[], wanted: readonly string[]): number {
-  return wanted.filter((word) => have.some((piece) => piece === word || piece.includes(word) || word.includes(piece))).length;
+  return wanted.filter((word) => have.some((piece) => close(piece, word))).length;
 }
 
 async function findTarget(asked: string, places: readonly string[]): Promise<string | null> {

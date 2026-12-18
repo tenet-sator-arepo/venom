@@ -71,6 +71,19 @@ describe("finding files in a folder", () => {
     }
   });
 
+  it("forgives a small misspelling, finding 'Ovenna' when the user types 'ovena'", async () => {
+    const h = await home();
+    const ovenna = join(h, "Desktop", "Ovenna");
+    await mkdir(ovenna, { recursive: true });
+    await writeFile(join(ovenna, "wallet.pdf"), "x".repeat(10));
+    const result = await foundInFolder("find ovena folder on desktop", places(h), h);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.folder).toBe(ovenna);
+      expect(result.files.map((file) => file.name)).toEqual(["wallet.pdf"]);
+    }
+  });
+
   it("lands on the right folder from a whole sentence that names a file", async () => {
     const h = await home();
     const ovena = join(h, "Downloads", "Ovena");
