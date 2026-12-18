@@ -116,6 +116,36 @@ export interface FoundFile {
 
 export type FindResult = { readonly ok: true; readonly folder: string; readonly files: readonly FoundFile[] } | { readonly ok: false; readonly reason: string };
 
+export interface FileSense {
+  readonly name: string;
+  readonly kind: FoundFile["kind"];
+  readonly parts: string;
+  readonly snippet: string;
+}
+
+export type ReadResult = { readonly ok: true; readonly sense: FileSense } | { readonly ok: false; readonly reason: string };
+
+export interface SavedFile {
+  readonly name: string;
+  readonly path: string;
+  readonly kind: FoundFile["kind"];
+}
+
+export interface Job {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly folder: string | null;
+  readonly files: readonly SavedFile[];
+  readonly created_at: string;
+}
+
+export interface NewJob {
+  readonly description: string;
+  readonly folder: string | null;
+  readonly files: readonly SavedFile[];
+}
+
 export interface SealedAsk {
   readonly id: string;
   readonly kind: ScreenSecretKind;
@@ -264,6 +294,10 @@ export interface VenomBridge {
   openLink(url: string): Promise<void>;
   saveDocument(document: ChatDocument): Promise<SaveResult>;
   findFiles(folder: string): Promise<FindResult>;
+  readFile(path: string): Promise<ReadResult>;
+  listJobs(): Promise<readonly Job[]>;
+  saveJob(job: NewJob): Promise<Job>;
+  removeJob(id: string): Promise<void>;
   screenSignal(toDeviceId: string, sessionId: string, signal: ScreenSignal): Promise<StepResult>;
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
@@ -369,6 +403,10 @@ export const channels = {
   openLink: "venom:open-link",
   saveDocument: "venom:save-document",
   findFiles: "venom:find-files",
+  readFile: "venom:read-file",
+  listJobs: "venom:list-jobs",
+  saveJob: "venom:save-job",
+  removeJob: "venom:remove-job",
   screenSignal: "venom:screen-signal",
   remoteSession: "venom:remote-session",
   remote: "venom:remote",

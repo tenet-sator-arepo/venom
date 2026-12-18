@@ -1,9 +1,9 @@
 import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 import { screenLimits, type FileReading } from "@venom/contracts";
-import type { FindResult, FoundFile } from "../shared/bridge.ts";
+import type { FindResult, FoundFile, ReadResult } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
@@ -47,11 +47,71 @@ export function fileKind(name: string): FoundFile["kind"] {
 }
 
 const foundLimit = 60;
+const placeWords = new Set(["downloads", "documents", "desktop"]);
+const fillerWords = new Set(["in", "the", "my", "a", "an", "folder", "file", "files", "under", "inside", "on", "at", "of", "to", "from", "named", "called"]);
 
-function resolveFolder(asked: string, places: readonly string[], home: string): string | null {
+async function literalFolder(asked: string, places: readonly string[], home: string): Promise<string | null> {
   const native = asked.replace(/[\\/]+/g, sep);
   const direct = isAbsolute(native) ? native : join(home, native);
-  return places.some((place) => direct === place || inside(direct, place)) ? direct : null;
+  if (!places.some((place) => direct === place || inside(direct, place))) {
+    return null;
+  }
+  const found = await stat(direct).catch(() => null);
+  return found?.isDirectory() === true ? direct : null;
+}
+
+interface Entry {
+  readonly path: string;
+  readonly modified: number;
+  readonly dir: boolean;
+}
+
+async function walkEntries(places: readonly string[]): Promise<Entry[]> {
+  const out: Entry[] = [];
+  const queue = places.map((place) => ({ folder: place, depth: 0 }));
+  for (let next = queue.shift(); next !== undefined && out.length < searchLimit; next = queue.shift()) {
+    const entries = await readdir(next.folder, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      const lower = entry.name.toLowerCase();
+      if (lower.startsWith(".") || lower.startsWith("~$") || skipped.has(lower)) {
+        continue;
+      }
+      const path = join(next.folder, entry.name);
+      const found = await stat(path).catch(() => null);
+      if (found?.isDirectory() === true) {
+        out.push({ path, modified: found.mtimeMs, dir: true });
+        if (next.depth < searchDepth) {
+          queue.push({ folder: path, depth: next.depth + 1 });
+        }
+      } else if (found?.isFile() === true) {
+        out.push({ path, modified: found.mtimeMs, dir: false });
+      }
+    }
+  }
+  return out;
+}
+
+function overlap(have: readonly string[], wanted: readonly string[]): number {
+  return wanted.filter((word) => have.some((piece) => piece === word || piece.includes(word) || word.includes(piece))).length;
+}
+
+async function findTarget(asked: string, places: readonly string[]): Promise<string | null> {
+  const lower = asked.toLowerCase();
+  const scoped = places.filter((place) => lower.includes(basename(place).toLowerCase()));
+  const roots = scoped.length > 0 ? scoped : places;
+  const wanted = words(lower).filter((word) => !placeWords.has(word) && !fillerWords.has(word));
+  if (wanted.length === 0) {
+    return roots[0] ?? null;
+  }
+  const scored = (await walkEntries(roots))
+    .map((entry) => ({ entry, score: overlap(words(basename(entry.path)), wanted) }))
+    .filter((hit) => hit.score > 0)
+    .toSorted((first, second) => second.score - first.score || Number(second.entry.dir) - Number(first.entry.dir) || second.entry.modified - first.entry.modified);
+  const best = scored[0];
+  if (best === undefined) {
+    return null;
+  }
+  return best.entry.dir ? best.entry.path : dirname(best.entry.path);
 }
 
 export async function foundInFolder(folder: string, places: readonly string[], home: string = homedir()): Promise<FindResult> {
@@ -59,9 +119,9 @@ export async function foundInFolder(folder: string, places: readonly string[], h
   if (asked === "") {
     return { ok: false, reason: "Tell VENOM which folder to look in." };
   }
-  const resolved = resolveFolder(asked, places, home);
+  const resolved = (await literalFolder(asked, places, home)) ?? (await findTarget(asked, places));
   if (resolved === null) {
-    return { ok: false, reason: `VENOM only looks in your Downloads, Documents and Desktop. "${asked}" is outside those.` };
+    return { ok: false, reason: `VENOM looked in your Downloads, Documents and Desktop but could not find "${asked}".` };
   }
   const entries = await readdir(resolved, { withFileTypes: true }).catch(() => null);
   if (entries === null) {
@@ -85,6 +145,43 @@ export async function foundInFolder(folder: string, places: readonly string[], h
 
 function partialName(name: string): boolean {
   return [".crdownload", ".part", ".partial", ".tmp"].some((ending) => name.endsWith(ending));
+}
+
+function snippetOf(text: string): string {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  return clip(lines.slice(0, 3).join(" · "), 180);
+}
+
+export async function understand(path: string, places: readonly string[]): Promise<ReadResult> {
+  const asked = path.trim();
+  if (!isAbsolute(asked) || !places.some((place) => inside(asked, place))) {
+    return { ok: false, reason: "VENOM reads files only inside your Downloads, Documents and Desktop." };
+  }
+  const found = await stat(asked).catch(() => null);
+  if (found?.isFile() !== true) {
+    return { ok: false, reason: "VENOM could not open that file." };
+  }
+  const name = basename(asked);
+  const kind = fileKind(name);
+  if (kind === "image") {
+    return { ok: true, sense: { name, kind, parts: "an image", snippet: "VENOM will look at this picture while it works the job." } };
+  }
+  if (kind === "video") {
+    return { ok: true, sense: { name, kind, parts: "a video", snippet: "VENOM will watch this while it works the job." } };
+  }
+  if (found.size > largestBytes) {
+    return { ok: false, reason: clip(`"${name}" is too big to read straight from the disk.`) };
+  }
+  try {
+    const { text, parts } = await contents(asked);
+    return { ok: true, sense: { name, kind, parts, snippet: snippetOf(text) } };
+  } catch (error) {
+    const reason = error instanceof UnreadableKind ? error.message : `VENOM could not read "${name}"`;
+    return { ok: false, reason: clip(`${reason}.`) };
+  }
 }
 
 export async function readNamed(asked: string, places: readonly string[]): Promise<FileRead> {

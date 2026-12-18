@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileKind, foundInFolder } from "../src/main/files.ts";
+import { fileKind, foundInFolder, understand } from "../src/main/files.ts";
 
 const made: string[] = [];
 
@@ -53,8 +53,66 @@ describe("finding files in a folder", () => {
   it("refuses a folder outside Downloads, Documents and Desktop, and explains a missing or blank one", async () => {
     const h = await home();
     await mkdir(join(h, "Downloads"), { recursive: true });
-    expect(await foundInFolder("/etc", places(h), h)).toEqual({ ok: false, reason: expect.stringContaining("outside") });
+    expect((await foundInFolder("/etc", places(h), h)).ok).toBe(false);
     expect((await foundInFolder("Downloads/nope", places(h), h)).ok).toBe(false);
     expect(await foundInFolder("   ", places(h), h)).toEqual({ ok: false, reason: expect.stringContaining("which folder") });
+  });
+
+  it("finds a folder by name even when the user types a phrase like 'Ovena in downloads'", async () => {
+    const h = await home();
+    const ovena = join(h, "Downloads", "Ovena");
+    await mkdir(ovena, { recursive: true });
+    await writeFile(join(ovena, "report.pdf"), "x".repeat(10));
+    const result = await foundInFolder("Ovena in downloads", places(h), h);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.folder).toBe(ovena);
+      expect(result.files.map((file) => file.name)).toEqual(["report.pdf"]);
+    }
+  });
+
+  it("lands on the right folder from a whole sentence that names a file", async () => {
+    const h = await home();
+    const ovena = join(h, "Downloads", "Ovena");
+    await mkdir(ovena, { recursive: true });
+    await writeFile(join(ovena, "Ovenna Digital Wallet Documentation.pdf"), "x".repeat(10));
+    await writeFile(join(ovena, "notes.txt"), "y");
+    const result = await foundInFolder("in downloads in folder Ovena the file Ovenna Digital Wallet Documentation", places(h), h);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.folder).toBe(ovena);
+      expect(result.files.map((file) => file.name)).toContain("Ovenna Digital Wallet Documentation.pdf");
+    }
+  });
+});
+
+describe("reading a found file into an understanding", () => {
+  it("reads a text file and gives its shape and a snippet from the real content", async () => {
+    const h = await home();
+    const folder = join(h, "Documents");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "notes.md"), "# Plan\n\nFirst line here\nSecond line");
+    const result = await understand(join(folder, "notes.md"), places(h));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.sense.kind).toBe("doc");
+      expect(result.sense.parts).toContain("line");
+      expect(result.sense.snippet).toContain("Plan");
+    }
+  });
+
+  it("names an image without reading its bytes, and refuses an unknown kind or a file outside the home folders", async () => {
+    const h = await home();
+    const folder = join(h, "Downloads");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "logo.png"), "x");
+    await writeFile(join(folder, "data.zip"), "x");
+    const image = await understand(join(folder, "logo.png"), places(h));
+    expect(image.ok).toBe(true);
+    if (image.ok) {
+      expect(image.sense.kind).toBe("image");
+    }
+    expect((await understand(join(folder, "data.zip"), places(h))).ok).toBe(false);
+    expect((await understand("/etc/hosts", places(h))).ok).toBe(false);
   });
 });

@@ -97,7 +97,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -410,6 +410,39 @@ export const GuardFailed = z
 
 export const GuardReply = z.discriminatedUnion("type", [GuardDone, GuardFailed]).register(contracts, { id: "GuardReply" });
 
+export const resolveLimits = { folders: 300, name: 260, asked: 400 } as const;
+
+export const ResolveVerdict = z
+  .strictObject({ choice: z.int().min(1).max(resolveLimits.folders).nullable() })
+  .register(contracts, { id: "ResolveVerdict" });
+
+export const ResolveRequest = z
+  .strictObject({
+    request_id: Id,
+    asked: z.string().min(1).max(resolveLimits.asked),
+    folders: z.array(z.string().min(1).max(resolveLimits.name)).min(1).max(resolveLimits.folders),
+  })
+  .register(contracts, { id: "ResolveRequest" });
+
+export const ResolveDone = z
+  .strictObject({
+    type: z.literal("resolved"),
+    choice: z.int().min(1).max(resolveLimits.folders).nullable(),
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "ResolveDone" });
+
+export const ResolveFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "ResolveFailed" });
+
+export const ResolveReply = z.discriminatedUnion("type", [ResolveDone, ResolveFailed]).register(contracts, { id: "ResolveReply" });
+
 export const DoctorReply = z
   .strictObject({
     blocker: BlockerKind.exclude(["brain"]).nullable(),
@@ -466,4 +499,9 @@ export type GuardRequest = z.infer<typeof GuardRequest>;
 export type GuardDone = z.infer<typeof GuardDone>;
 export type GuardFailed = z.infer<typeof GuardFailed>;
 export type GuardReply = z.infer<typeof GuardReply>;
+export type ResolveVerdict = z.infer<typeof ResolveVerdict>;
+export type ResolveRequest = z.infer<typeof ResolveRequest>;
+export type ResolveDone = z.infer<typeof ResolveDone>;
+export type ResolveFailed = z.infer<typeof ResolveFailed>;
+export type ResolveReply = z.infer<typeof ResolveReply>;
 export type DoctorReply = z.infer<typeof DoctorReply>;

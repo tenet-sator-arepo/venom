@@ -1,4 +1,5 @@
 import type { Task, TaskStatus } from "@venom/contracts";
+import type { Job } from "../../shared/bridge.ts";
 
 export interface JobCard {
   readonly id: string;
@@ -48,6 +49,10 @@ export function jobCards(tasks: readonly Task[], limit = 8): readonly JobCard[] 
 
 export function canHand(text: string): boolean {
   return text.trim().length > 0;
+}
+
+export function jobToCard(job: Job): JobCard {
+  return { id: job.id, title: job.title, status: "Ready", running: false, percent: 0, moves: 0 };
 }
 
 export function bytesWords(bytes: number): string {

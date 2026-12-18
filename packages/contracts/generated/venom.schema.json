@@ -469,6 +469,18 @@
       "$ref": "#/$defs/RequestEvent"
     },
     {
+      "$ref": "#/$defs/ResolveDone"
+    },
+    {
+      "$ref": "#/$defs/ResolveFailed"
+    },
+    {
+      "$ref": "#/$defs/ResolveRequest"
+    },
+    {
+      "$ref": "#/$defs/ResolveVerdict"
+    },
+    {
       "$ref": "#/$defs/RestoreStep"
     },
     {
@@ -5921,7 +5933,8 @@
         "teach",
         "judge",
         "guard",
-        "talk"
+        "talk",
+        "resolve"
       ]
     },
     "PublicKey": {
@@ -6503,6 +6516,126 @@
         "completed",
         "failed"
       ]
+    },
+    "ResolveDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "resolved"
+        },
+        "choice": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "choice",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "ResolveFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "ResolveReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ResolveDone"
+        },
+        {
+          "$ref": "#/$defs/ResolveFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "ResolveRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "asked": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "folders": {
+          "minItems": 1,
+          "maxItems": 300,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 260
+          }
+        }
+      },
+      "required": [
+        "request_id",
+        "asked",
+        "folders"
+      ],
+      "additionalProperties": false
+    },
+    "ResolveVerdict": {
+      "type": "object",
+      "properties": {
+        "choice": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "choice"
+      ],
+      "additionalProperties": false
     },
     "RestoreStep": {
       "type": "object",
@@ -8404,7 +8537,8 @@
             "NextMove",
             "TaughtHowTo",
             "AnswerJudgement",
-            "GuardVerdict"
+            "GuardVerdict",
+            "ResolveVerdict"
           ]
         }
       },

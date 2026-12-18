@@ -19,6 +19,8 @@ from venom_contracts.models import (
     MemoryContext,
     OpenAppAction,
     PlanDraft,
+    ResolveDone,
+    ResolveRequest,
     ResumableJob,
     TaskMode,
     TurnDelta,
@@ -555,3 +557,38 @@ async def test_talks_like_a_friend_when_she_speaks_and_writes_when_she_types() -
         rules.append(str(provider.calls[-1]))
     assert "talking to you out loud" in rules[0]
     assert "talking to you out loud" not in rules[1]
+
+
+def resolve_with(provider: ScriptedProvider) -> Orchestrator:
+    return Orchestrator(Reasoner(provider, Limits(first_output=0.5, idle=0.5, total=2.0)), EngineCatalogue(("quick",)))
+
+
+def asked(phrase: str, folders: list[str]) -> ResolveRequest:
+    return ResolveRequest(request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e04"), asked=phrase, folders=folders)
+
+
+async def test_picks_the_folder_the_user_means_even_when_she_misspells_it() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"choice": 2}', "quick")]})
+    reply = await resolve_with(provider).resolve(asked("ovena on my desktop", ["Reports", "Ovenna", "Taxes"]))
+
+    assert isinstance(reply, ResolveDone)
+    assert reply.choice == 2
+    sent = provider.calls[0].turns[0].text
+    assert "1. Reports\n2. Ovenna\n3. Taxes" in sent
+    assert sent.endswith("What the user typed: ovena on my desktop")
+
+
+async def test_says_none_when_no_folder_fits() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"choice": null}', "quick")]})
+    reply = await resolve_with(provider).resolve(asked("holiday photos", ["Reports", "Taxes"]))
+
+    assert isinstance(reply, ResolveDone)
+    assert reply.choice is None
+
+
+async def test_ignores_a_choice_that_is_not_in_the_list() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"choice": 9}', "quick")]})
+    reply = await resolve_with(provider).resolve(asked("ovena", ["Reports", "Ovenna"]))
+
+    assert isinstance(reply, ResolveDone)
+    assert reply.choice is None

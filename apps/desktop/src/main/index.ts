@@ -17,7 +17,9 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { foundInFolder, homePlaces, readNamed } from "./files.ts";
+import { foundInFolder, homePlaces, readNamed, understand } from "./files.ts";
+import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
+import type { NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
@@ -587,6 +589,14 @@ function wire(): void {
   handle(channels.openLink, (url) => openLink(url));
   handle(channels.saveDocument, (document) => saveDocument(document));
   handle(channels.findFiles, (folder) => (typeof folder === "string" ? foundInFolder(folder, homePlaces()) : { ok: false as const, reason: "Tell VENOM which folder to look in." }));
+  handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, homePlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
+  const jobsFile = join(app.getPath("userData"), "jobs.json");
+  handle(channels.listJobs, () => readJobsFile(jobsFile));
+  handle(channels.saveJob, (job) => {
+    const input = (job ?? {}) as Partial<NewJob>;
+    return saveJobFile(jobsFile, { description: typeof input.description === "string" ? input.description : "", folder: typeof input.folder === "string" ? input.folder : null, files: Array.isArray(input.files) ? input.files : [] });
+  });
+  handle(channels.removeJob, (id) => removeJobFile(jobsFile, typeof id === "string" ? id : ""));
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));

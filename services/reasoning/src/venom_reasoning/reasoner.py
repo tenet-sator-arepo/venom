@@ -27,6 +27,7 @@ from venom_contracts.models import (
     ReasoningFailed,
     ReasoningOutput,
     ReasoningRequest,
+    ResolveVerdict,
     ScreenClick,
     StructuredOutput,
     TaughtHowTo,
@@ -39,7 +40,7 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict}
 
 SHAPE_TRIES = 2
 

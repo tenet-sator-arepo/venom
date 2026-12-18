@@ -29,6 +29,11 @@ from venom_contracts.models import (
     ReasoningFailed,
     ReasoningOutput,
     ReasoningRequest,
+    ResolveDone,
+    ResolveFailed,
+    ResolveReply,
+    ResolveRequest,
+    ResolveVerdict,
     ResumableJob,
     StructuredOutput,
     TextOutput,
@@ -54,6 +59,7 @@ UNDERSTAND_TOKENS = 512
 JUDGE_TOKENS = 256
 
 GUARD_TOKENS = 128
+RESOLVE_TOKENS = 64
 PLAN_TOKENS = 4000
 ANSWER_CHARACTERS = 16_000
 CUT_NOTICE = "\n\n*The answer was cut here because it reached the length limit.*"
@@ -138,6 +144,37 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return GuardFailed(type="failed", reason="internal", detail="Checking her rules ended without a result.")
+
+    async def resolve(self, asked: ResolveRequest) -> ResolveReply:
+        context = {"request_id": str(asked.request_id)}
+        folders = "\n".join(f"{number}. {name}" for number, name in enumerate(asked.folders, 1))
+        text = f"The folders VENOM can see, numbered:\n{folders}\n\nWhat the user typed: {asked.asked}"
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="resolve",
+            prompt_version=get_prompt("resolve").version,
+            messages=[ConversationEntry(speaker="user", text=text)],
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="ResolveVerdict"),
+            max_output_tokens=RESOLVE_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        verdict = ResolveVerdict.model_validate_json(text)
+                        choice = verdict.choice if verdict.choice is not None and 1 <= verdict.choice <= len(asked.folders) else None
+                        log.info("picked the folder the user meant: %s", "none fit" if choice is None else f"folder {choice}", extra=context)
+                        return ResolveDone(type="resolved", choice=choice, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not pick the folder the user meant: %s", reason, extra=context)
+                        return ResolveFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return ResolveFailed(type="failed", reason="internal", detail="Picking the folder ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

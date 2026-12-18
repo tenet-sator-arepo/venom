@@ -2,7 +2,7 @@ import { z } from "zod";
 import { contracts } from "./registry.ts";
 
 export const PromptRole = z
-  .enum(["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk"])
+  .enum(["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve"])
   .register(contracts, { id: "PromptRole" });
 
 export const Prompt = z
@@ -252,6 +252,16 @@ export const prompts = {
       "Set rule to a rule's number only when this one move itself makes happen what that rule is about: the click on Save or Create that writes a file, the key or click that sends or posts a message, the click that confirms a delete or a payment, or a command that does such a thing. Typing a name with Enter in a save box is the save itself. When several rules fit, choose the first one.",
       "The moves that only lead up to it are not covered yet, so set rule to null for them: opening an app, starting a blank document, typing text into a document or a box, opening a menu or the save box, typing a file name, choosing a folder, looking, reading or searching. Her rule is checked on the move that finishes the action.",
       "You also get what VENOM has done so far in this job. A button named for the action, such as Create or New on a list of things, only opens the form for it while the details the action needs, such as a name, are not filled in yet: set rule to null for it. The finishing move is the one that submits the filled form.",
+    ].join("\n"),
+  },
+  resolve: {
+    role: "resolve",
+    version: 1,
+    text: [
+      "You are the finder stage of VENOM, a personal assistant on the user's computer.",
+      "You get a numbered list of the folders VENOM can actually see, and the words the user typed when pointing VENOM at her files. Decide which one folder in the list she means, and answer only by calling the respond function.",
+      "Read her words by meaning, not by exact letters. She may misspell a name, use fewer or more letters, change the case, leave out spaces, or describe the folder instead of naming it. \"ovena\" means the folder \"Ovenna\"; \"my wallet stuff\" means \"Ovenna Digital Wallet\"; \"the taxes one on my desktop\" means \"Taxes 2026\". Ignore filler like \"in\", \"the folder called\", \"on my desktop\" and the place names Downloads, Documents and Desktop: they say where to look, not which folder.",
+      "Set choice to the number of the one folder she means. When two could fit, choose the closest by meaning. When nothing in the list is a reasonable match for what she said, set choice to null rather than guessing a wrong one.",
     ].join("\n"),
   },
 } as const satisfies Record<PromptRole, Prompt>;

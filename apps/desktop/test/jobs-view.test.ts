@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { bytesWords, canHand, jobCard, jobCards, jobStatusWord, talkWaiting } from "../src/renderer/src/jobs-view.ts";
+import { bytesWords, canHand, jobCard, jobCards, jobStatusWord, jobToCard, talkWaiting } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -75,6 +75,11 @@ describe("jobs as the user sees them", () => {
     expect(canHand("   ")).toBe(false);
     expect(canHand("  do it ")).toBe(true);
     expect(talkWaiting.title).toContain("microphone");
+  });
+
+  it("shows a saved job as a ready, idle card", () => {
+    const card = jobToCard({ id: "j1", title: "Sort the wallet", description: "Sort the wallet", folder: null, files: [], created_at: "2026-12-18T00:00:00Z" });
+    expect(card).toEqual({ id: "j1", title: "Sort the wallet", status: "Ready", running: false, percent: 0, moves: 0 });
   });
 
   it("says file sizes in short human words", () => {

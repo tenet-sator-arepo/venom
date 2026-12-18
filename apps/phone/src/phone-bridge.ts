@@ -157,6 +157,12 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     openLink: async (url) => openLink(url),
     saveDocument: async (document) => saveDocument(document),
     findFiles: async () => ({ ok: false, reason: "VENOM finds files on the computer, not from the phone yet." }),
+    readFile: async () => ({ ok: false, reason: "VENOM reads files on the computer, not from the phone yet." }),
+    listJobs: async () => [],
+    saveJob: async () => {
+      throw new Error("Jobs are saved on the computer, not from the phone yet.");
+    },
+    removeJob: async () => undefined,
     screenSignal: (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal),
     remoteSession: (deviceId, on) => gateway.remoteSession(deviceId, on),
     remote: (deviceId, action) => gateway.remote(deviceId, action),
