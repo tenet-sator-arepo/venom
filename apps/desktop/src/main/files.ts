@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import { screenLimits, type FileReading } from "@venom/contracts";
+import { resolveLimits, screenLimits, type FileReading } from "@venom/contracts";
 import type { FindResult, FoundFile, ReadResult } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
@@ -51,8 +51,6 @@ export function fileKind(name: string): FoundFile["kind"] {
 }
 
 const foundLimit = 60;
-const placeWords = new Set(["downloads", "documents", "desktop"]);
-const fillerWords = new Set(["in", "the", "my", "a", "an", "folder", "file", "files", "under", "inside", "on", "at", "of", "to", "from", "named", "called"]);
 
 async function literalFolder(asked: string, places: readonly string[], home: string): Promise<string | null> {
   const native = asked.replace(/[\\/]+/g, sep);
@@ -121,38 +119,20 @@ function editDistance(a: string, b: string): number {
   return prev[cols] ?? 0;
 }
 
-function close(piece: string, word: string): boolean {
-  if (piece === word || piece.includes(word) || word.includes(piece)) {
+function sameName(name: string, asked: string): boolean {
+  if (name === asked) {
     return true;
   }
-  const shortest = Math.min(piece.length, word.length);
-  if (shortest < 4) {
-    return false;
-  }
-  return editDistance(piece, word) <= Math.max(1, Math.floor(shortest / 4));
-}
-
-function overlap(have: readonly string[], wanted: readonly string[]): number {
-  return wanted.filter((word) => have.some((piece) => close(piece, word))).length;
+  const shortest = Math.min(name.length, asked.length);
+  return shortest >= 4 && editDistance(name, asked) <= Math.max(1, Math.floor(shortest / 4));
 }
 
 async function findTarget(asked: string, places: readonly string[]): Promise<string | null> {
-  const lower = asked.toLowerCase();
-  const scoped = places.filter((place) => lower.includes(basename(place).toLowerCase()));
-  const roots = scoped.length > 0 ? scoped : places;
-  const wanted = words(lower).filter((word) => !placeWords.has(word) && !fillerWords.has(word));
-  if (wanted.length === 0) {
-    return roots[0] ?? null;
-  }
-  const scored = (await walkEntries(roots))
-    .map((entry) => ({ entry, score: overlap(words(basename(entry.path)), wanted) }))
-    .filter((hit) => hit.score > 0)
-    .toSorted((first, second) => second.score - first.score || Number(second.entry.dir) - Number(first.entry.dir) || second.entry.modified - first.entry.modified);
-  const best = scored[0];
-  if (best === undefined) {
-    return null;
-  }
-  return best.entry.dir ? best.entry.path : dirname(best.entry.path);
+  const wanted = asked.toLowerCase();
+  const named = (await walkEntries(places))
+    .filter((entry) => entry.dir && sameName(basename(entry.path).toLowerCase(), wanted))
+    .toSorted((first, second) => second.modified - first.modified);
+  return named[0]?.path ?? null;
 }
 
 export async function foundInFolder(folder: string, places: readonly string[], home: string = homedir()): Promise<FindResult> {
@@ -193,9 +173,18 @@ export interface FolderChoice {
   readonly path: string;
 }
 
-export async function folderChoices(places: readonly string[]): Promise<FolderChoice[]> {
+export async function folderChoices(places: readonly string[], limit: number = resolveLimits.folders): Promise<FolderChoice[]> {
   const entries = await walkEntries(places);
-  return entries.filter((entry) => entry.dir).map((entry) => ({ name: basename(entry.path), path: entry.path }));
+  return entries
+    .filter((entry) => entry.dir)
+    .slice(0, limit)
+    .map((entry) => ({ name: folderLabel(entry.path, places), path: entry.path }));
+}
+
+function folderLabel(path: string, places: readonly string[]): string {
+  const place = places.find((root) => inside(path, root));
+  const label = place === undefined ? basename(path) : [basename(place), ...relative(place, path).split(sep)].join("\\");
+  return label.slice(-resolveLimits.name);
 }
 
 function partialName(name: string): boolean {

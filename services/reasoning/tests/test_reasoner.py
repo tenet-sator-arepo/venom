@@ -250,6 +250,24 @@ async def test_refuses_structured_output_of_the_wrong_shape() -> None:
     assert [call.model for call in provider.calls] == ["quick", "quick"]
 
 
+async def test_reads_an_answer_that_ends_with_an_extra_closing_brace_without_asking_again() -> None:
+    provider = ScriptedProvider({"primary": [structured(plan_json() + "}", "primary")]})
+    final = (await run(provider, request("Open Notepad", role="plan", output=PLAN_OUTPUT), PLANNERS))[-1]
+
+    assert isinstance(final, ReasoningDone)
+    assert final.model == "primary"
+    assert [call.model for call in provider.calls] == ["primary"]
+
+
+async def test_still_refuses_an_answer_with_words_after_it() -> None:
+    noisy = structured(plan_json() + " and more", "primary")
+    provider = ScriptedProvider({"primary": [noisy, noisy], "fallback": [noisy, noisy]})
+    final = (await run(provider, request("Open Notepad", role="plan", output=PLAN_OUTPUT), PLANNERS))[-1]
+
+    assert isinstance(final, ReasoningFailed)
+    assert final.reason == "invalid_output"
+
+
 async def test_asks_a_model_once_more_when_its_answer_had_the_wrong_shape() -> None:
     provider = ScriptedProvider({"quick": [structured('{"respond": "placeholder"}', "quick"), structured('{"kind": "task"}', "quick")]})
     final = (await run(provider, request("Open my notes", role="understand", output=StructuredOutput(kind="structured", contract="Intent"))))[-1]

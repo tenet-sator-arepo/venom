@@ -58,64 +58,52 @@ describe("finding files in a folder", () => {
     expect(await foundInFolder("   ", places(h), h)).toEqual({ ok: false, reason: expect.stringContaining("which folder") });
   });
 
-  it("finds a folder by name even when the user types a phrase like 'Ovena in downloads'", async () => {
-    const h = await home();
-    const ovena = join(h, "Downloads", "Ovena");
-    await mkdir(ovena, { recursive: true });
-    await writeFile(join(ovena, "report.pdf"), "x".repeat(10));
-    const result = await foundInFolder("Ovena in downloads", places(h), h);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.folder).toBe(ovena);
-      expect(result.files.map((file) => file.name)).toEqual(["report.pdf"]);
-    }
-  });
-
-  it("forgives a small misspelling, finding 'Ovenna' when the user types 'ovena'", async () => {
+  it("finds a folder by its name alone, forgiving a small misspelling", async () => {
     const h = await home();
     const ovenna = join(h, "Desktop", "Ovenna");
     await mkdir(ovenna, { recursive: true });
     await writeFile(join(ovenna, "wallet.pdf"), "x".repeat(10));
-    const result = await foundInFolder("find ovena folder on desktop", places(h), h);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.folder).toBe(ovenna);
-      expect(result.files.map((file) => file.name)).toEqual(["wallet.pdf"]);
+    for (const typed of ["Ovenna", "ovena", " OVENNA "]) {
+      const result = await foundInFolder(typed, places(h), h);
+      expect(result.ok && result.folder).toBe(ovenna);
     }
   });
 
-  it("lands on the right folder from a whole sentence that names a file", async () => {
+  it("never guesses a folder from single words of a sentence, and leaves the sentence to the brain", async () => {
     const h = await home();
     const ovena = join(h, "Downloads", "Ovena");
     await mkdir(ovena, { recursive: true });
-    await writeFile(join(ovena, "Ovenna Digital Wallet Documentation.pdf"), "x".repeat(10));
-    await writeFile(join(ovena, "notes.txt"), "y");
-    const result = await foundInFolder("in downloads in folder Ovena the file Ovenna Digital Wallet Documentation", places(h), h);
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.folder).toBe(ovena);
-      expect(result.files.map((file) => file.name)).toContain("Ovenna Digital Wallet Documentation.pdf");
+    await writeFile(join(ovena, "Ovenna Digital Wallet Documentation.pdf"), "x");
+    await mkdir(join(h, "Desktop", "RSwitch", "Documentation"), { recursive: true });
+    await mkdir(join(h, "Desktop", "RSwitch", "Merchant Liquidation"), { recursive: true });
+    for (const typed of ["read all files in Documentation folder that is in Rswitch", "read all files in Documentation folder that is in Rswitch folder on desktop"]) {
+      expect((await foundInFolder(typed, places(h), h)).ok).toBe(false);
     }
   });
 });
 
 describe("listing the folders for the brain to choose from, and reading the one it picks", () => {
-  it("lists real folders by name and path, then reads the chosen one straight", async () => {
+  it("names each folder by its path from Downloads, Documents or Desktop, so the brain sees which folder sits inside which", async () => {
     const h = await home();
-    await mkdir(join(h, "Desktop", "Ovenna"), { recursive: true });
-    await writeFile(join(h, "Desktop", "Ovenna", "wallet.pdf"), "x");
-    await mkdir(join(h, "Downloads", "Reports"), { recursive: true });
+    await mkdir(join(h, "Desktop", "RSwitch", "Documentation"), { recursive: true });
+    await writeFile(join(h, "Desktop", "RSwitch", "Documentation", "spec.pdf"), "x");
+    await mkdir(join(h, "Downloads", "Documentation"), { recursive: true });
 
     const choices = await folderChoices(places(h));
     const names = choices.map((choice) => choice.name);
-    expect(names).toContain("Ovenna");
-    expect(names).toContain("Reports");
+    expect(names).toEqual(expect.arrayContaining(["Downloads\\Documentation", "Desktop\\RSwitch", "Desktop\\RSwitch\\Documentation"]));
 
-    const ovenna = choices.find((choice) => choice.name === "Ovenna");
-    expect(ovenna).toBeDefined();
-    const read = await readFolderAt(ovenna?.path ?? "", "ovena");
-    expect(read.ok).toBe(true);
-    expect(read.ok && read.files.map((file) => file.name)).toEqual(["wallet.pdf"]);
+    const chosen = choices.find((choice) => choice.name === "Desktop\\RSwitch\\Documentation");
+    const read = await readFolderAt(chosen?.path ?? "", "the Documentation folder in RSwitch");
+    expect(read.ok && read.files.map((file) => file.name)).toEqual(["spec.pdf"]);
+  });
+
+  it("sends at most the folder limit, the shallow ones first", async () => {
+    const h = await home();
+    await mkdir(join(h, "Desktop", "Top", "Deep", "Deeper"), { recursive: true });
+    await mkdir(join(h, "Documents", "Second"), { recursive: true });
+    const choices = await folderChoices(places(h), 2);
+    expect(choices.map((choice) => choice.name)).toEqual(["Documents\\Second", "Desktop\\Top"]);
   });
 });
 
@@ -159,12 +147,12 @@ describe("the folders VENOM looks in", () => {
     await writeFile(join(ovena, "wallet.pdf"), "x".repeat(10));
     const looked = knownPlaces([join(h, "Downloads"), join(h, "Documents"), oneDrive, ""], h);
     expect(looked).toEqual([join(h, "Downloads"), join(h, "Documents"), oneDrive, join(h, "Desktop")]);
-    const result = await foundInFolder("ovena folder on desktop", looked, h);
+    const result = await foundInFolder("ovena", looked, h);
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.folder).toBe(ovena);
     }
-    expect((await foundInFolder("ovena folder on desktop", places(h), h)).ok).toBe(false);
-    expect((await folderChoices(looked)).map((choice) => choice.name)).toContain("Ovena");
+    expect((await foundInFolder("ovena", places(h), h)).ok).toBe(false);
+    expect((await folderChoices(looked)).map((choice) => choice.name)).toContain("Desktop\\Ovena");
   });
 });

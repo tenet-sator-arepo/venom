@@ -277,10 +277,13 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
         return shape.model_validate_json(text)
     except ValidationError as error:
         first = error
+    value = loose_json(text)
+    if value is None:
+        raise first
     try:
-        value: object = json.loads(text)
-    except ValueError:
-        raise first from None
+        return shape.model_validate_json(json.dumps(value))
+    except ValidationError as error:
+        first = error
     if shape is NextMove and settled(value):
         try:
             return shape.model_validate_json(json.dumps(value))
@@ -295,6 +298,19 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
         except ValidationError as error:
             first = error
     raise first
+
+
+def loose_json(text: str) -> object | None:
+    stripped = text.strip()
+    try:
+        return json.loads(stripped)
+    except ValueError:
+        pass
+    try:
+        value, end = json.JSONDecoder().raw_decode(stripped)
+    except ValueError:
+        return None
+    return value if stripped[end:].strip(" \t\r\n}]") == "" else None
 
 
 def settled(value: object) -> bool:
