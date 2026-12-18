@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileKind, folderChoices, foundInFolder, readFolderAt, understand } from "../src/main/files.ts";
+import { fileKind, folderChoices, foundInFolder, knownPlaces, readFolderAt, understand } from "../src/main/files.ts";
 
 const made: string[] = [];
 
@@ -147,5 +147,24 @@ describe("reading a found file into an understanding", () => {
     }
     expect((await understand(join(folder, "data.zip"), places(h))).ok).toBe(false);
     expect((await understand("/etc/hosts", places(h))).ok).toBe(false);
+  });
+});
+
+describe("the folders VENOM looks in", () => {
+  it("puts Windows' own Desktop first, even when it lives in OneDrive, and finds a folder there", async () => {
+    const h = await home();
+    const oneDrive = join(h, "OneDrive - Company", "Desktop");
+    const ovena = join(oneDrive, "Ovena");
+    await mkdir(ovena, { recursive: true });
+    await writeFile(join(ovena, "wallet.pdf"), "x".repeat(10));
+    const looked = knownPlaces([join(h, "Downloads"), join(h, "Documents"), oneDrive, ""], h);
+    expect(looked).toEqual([join(h, "Downloads"), join(h, "Documents"), oneDrive, join(h, "Desktop")]);
+    const result = await foundInFolder("ovena folder on desktop", looked, h);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.folder).toBe(ovena);
+    }
+    expect((await foundInFolder("ovena folder on desktop", places(h), h)).ok).toBe(false);
+    expect((await folderChoices(looked)).map((choice) => choice.name)).toContain("Ovena");
   });
 });

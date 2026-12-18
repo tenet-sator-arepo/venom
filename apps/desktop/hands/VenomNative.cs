@@ -294,6 +294,8 @@ namespace Venom
         private const ushort ReturnKey = 0x0D;
         private const ushort TabKey = 0x09;
         private const ushort AltKey = 0x12;
+        private const ushort EscapeKey = 0x1B;
+        private static readonly string[] ShellOverlays = { "StartMenuExperienceHost", "SearchHost", "SearchApp", "ShellExperienceHost" };
         private const ushort ShiftKey = 0x10;
         private const ushort ControlKey = 0x11;
         private const int CapsLockKey = 0x14;
@@ -385,6 +387,38 @@ namespace Venom
             return Native.IsWindow(new IntPtr(window));
         }
 
+        private static bool ShellOverlayInFront()
+        {
+            IntPtr front = Native.GetForegroundWindow();
+            if (front == IntPtr.Zero)
+            {
+                return false;
+            }
+            StringBuilder name = new StringBuilder(256);
+            Native.GetClassName(front, name, name.Capacity);
+            if (name.ToString() != "Windows.UI.Core.CoreWindow")
+            {
+                return false;
+            }
+            uint process;
+            Native.GetWindowThreadProcessId(front, out process);
+            try
+            {
+                using (System.Diagnostics.Process owner = System.Diagnostics.Process.GetProcessById((int)process))
+                {
+                    return Array.Exists(ShellOverlays, overlay => string.Equals(overlay, owner.ProcessName, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
         public static bool Focus(long window)
         {
             IntPtr target = new IntPtr(window);
@@ -395,6 +429,11 @@ namespace Venom
             if (Native.IsIconic(target))
             {
                 Native.ShowWindow(target, 9);
+            }
+            if (ShellOverlayInFront())
+            {
+                SendKey(EscapeKey);
+                Thread.Sleep(200);
             }
             for (int attempt = 0; attempt < 4; attempt++)
             {

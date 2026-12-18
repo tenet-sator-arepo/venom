@@ -28,6 +28,10 @@ export function homePlaces(home: string = homedir()): string[] {
   return ["Downloads", "Documents", "Desktop"].map((place) => join(home, place));
 }
 
+export function knownPlaces(known: readonly string[], home: string = homedir()): string[] {
+  return [...new Set([...known.filter((place) => place.trim() !== ""), ...homePlaces(home)])];
+}
+
 const imageKinds = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".heic", ".tif", ".tiff", ".avif"]);
 const videoKinds = new Set([".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv"]);
 const documentKinds = new Set([".pdf", ".docx", ".doc", ".txt", ".md", ".csv", ".tsv", ".xlsx", ".xlsm", ".pptx", ".json", ".rtf", ".odt"]);

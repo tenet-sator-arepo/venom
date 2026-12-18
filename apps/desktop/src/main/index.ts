@@ -17,7 +17,7 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { folderChoices, foundInFolder, homePlaces, readFolderAt, readNamed, understand } from "./files.ts";
+import { folderChoices, foundInFolder, knownPlaces, readFolderAt, readNamed, understand } from "./files.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
 import type { NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
@@ -57,6 +57,10 @@ const haltShortcut = "CommandOrControl+Shift+Backspace";
 const voiceShortcut = "CommandOrControl+Shift+Space";
 const sealedLength = 256;
 const unreadable = { ok: false, code: "invalid_request", reason: "VENOM could not read that request." } as const;
+
+function userPlaces(): string[] {
+  return knownPlaces([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop")]);
+}
 
 function broadcast(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -357,7 +361,7 @@ function wire(): void {
     watch: attention,
     downloading: () => downloadsBusy(app.getPath("downloads")),
     readPage: (address, signal) => readPage(address, signal),
-    readFile: (file) => readNamed(file, [...new Set([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop"), ...homePlaces()])]),
+    readFile: (file) => readNamed(file, userPlaces()),
     downloads: () => downloadNames(app.getPath("downloads")),
     askSecret: (request, signal) => sealer.ask({ ...request, device: hostname() }, signal),
     stirred: (taskId) => void gateway.stirred(taskId),
@@ -592,7 +596,7 @@ function wire(): void {
     if (typeof folder !== "string") {
       return { ok: false as const, reason: "Tell VENOM which folder to look in." };
     }
-    const places = homePlaces();
+    const places = userPlaces();
     const found = await foundInFolder(folder, places);
     if (found.ok) {
       return found;
@@ -608,7 +612,7 @@ function wire(): void {
     const chosen = choices[picked.choice - 1];
     return chosen === undefined ? found : readFolderAt(chosen.path, folder);
   });
-  handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, homePlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
+  handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, userPlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
   const jobsFile = join(app.getPath("userData"), "jobs.json");
   handle(channels.listJobs, () => readJobsFile(jobsFile));
   handle(channels.saveJob, (job) => {
