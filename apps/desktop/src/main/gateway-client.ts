@@ -38,6 +38,7 @@ import {
   PowerHistory,
   PowerStatus,
   RemoteSession,
+  ResolveReply,
   SafetySettings,
   SpokenAudio,
   SendMessageAccepted,
@@ -115,6 +116,7 @@ export interface GatewayClientOptions {
 export type Revocation = "removed" | "unauthorized";
 
 export type HaltResult = { readonly ok: true; readonly receipt: StopReceipt } | Exclude<Result<never>, { ok: true }>;
+export type FolderPick = { readonly ok: true; readonly choice: number | null } | Exclude<Result<never>, { ok: true }>;
 
 const closeReasons: ReadonlyMap<number, Revocation> = new Map([
   [4401, "unauthorized"],
@@ -350,6 +352,15 @@ export class GatewayClient {
       return result;
     }
     return { ok: true, power: result.value };
+  }
+
+  async resolveFolder(asked: string, folders: readonly string[]): Promise<FolderPick> {
+    const result = await this.#api.request("POST", "/v1/resolve", { schema: ResolveReply, body: { asked, folders }, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    return { ok: true, choice: result.value.type === "resolved" ? result.value.choice : null };
   }
 
   async chooseEngine(engine: unknown): Promise<PowerResult> {

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileKind, foundInFolder, understand } from "../src/main/files.ts";
+import { fileKind, folderChoices, foundInFolder, readFolderAt, understand } from "../src/main/files.ts";
 
 const made: string[] = [];
 
@@ -83,6 +83,26 @@ describe("finding files in a folder", () => {
       expect(result.folder).toBe(ovena);
       expect(result.files.map((file) => file.name)).toContain("Ovenna Digital Wallet Documentation.pdf");
     }
+  });
+});
+
+describe("listing the folders for the brain to choose from, and reading the one it picks", () => {
+  it("lists real folders by name and path, then reads the chosen one straight", async () => {
+    const h = await home();
+    await mkdir(join(h, "Desktop", "Ovenna"), { recursive: true });
+    await writeFile(join(h, "Desktop", "Ovenna", "wallet.pdf"), "x");
+    await mkdir(join(h, "Downloads", "Reports"), { recursive: true });
+
+    const choices = await folderChoices(places(h));
+    const names = choices.map((choice) => choice.name);
+    expect(names).toContain("Ovenna");
+    expect(names).toContain("Reports");
+
+    const ovenna = choices.find((choice) => choice.name === "Ovenna");
+    expect(ovenna).toBeDefined();
+    const read = await readFolderAt(ovenna?.path ?? "", "ovena");
+    expect(read.ok).toBe(true);
+    expect(read.ok && read.files.map((file) => file.name)).toEqual(["wallet.pdf"]);
   });
 });
 

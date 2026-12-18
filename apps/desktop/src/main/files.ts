@@ -123,6 +123,10 @@ export async function foundInFolder(folder: string, places: readonly string[], h
   if (resolved === null) {
     return { ok: false, reason: `VENOM looked in your Downloads, Documents and Desktop but could not find "${asked}".` };
   }
+  return readFolderAt(resolved, asked);
+}
+
+export async function readFolderAt(resolved: string, asked: string): Promise<FindResult> {
   const entries = await readdir(resolved, { withFileTypes: true }).catch(() => null);
   if (entries === null) {
     return { ok: false, reason: `VENOM could not open "${asked}". Check the folder name.` };
@@ -141,6 +145,16 @@ export async function foundInFolder(folder: string, places: readonly string[], h
   }
   files.sort((left, right) => left.name.localeCompare(right.name));
   return { ok: true, folder: resolved, files: files.slice(0, foundLimit) };
+}
+
+export interface FolderChoice {
+  readonly name: string;
+  readonly path: string;
+}
+
+export async function folderChoices(places: readonly string[]): Promise<FolderChoice[]> {
+  const entries = await walkEntries(places);
+  return entries.filter((entry) => entry.dir).map((entry) => ({ name: basename(entry.path), path: entry.path }));
 }
 
 function partialName(name: string): boolean {
