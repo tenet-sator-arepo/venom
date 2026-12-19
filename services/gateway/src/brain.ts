@@ -1,4 +1,4 @@
-import { AvailableEngines, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, MoveLine, ResolveReply, SpeakReply, TeachReply, TurnEvent, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type MoveReply, type MoveRequest, type NextMove, type ResolveRequest, type SpeakRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
+import { AvailableEngines, ComprehendReply, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, MoveLine, ResolveReply, SpeakReply, TeachReply, TurnEvent, type ComprehendRequest, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type MoveReply, type MoveRequest, type NextMove, type ResolveRequest, type SpeakRequest, type TeachRequest, type TurnRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
 
@@ -12,6 +12,7 @@ export interface Brain {
   judge(request: JudgeRequest, signal: AbortSignal): Promise<JudgeReply>;
   guard(request: GuardRequest, signal: AbortSignal): Promise<GuardReply>;
   resolve(request: ResolveRequest, signal: AbortSignal): Promise<ResolveReply>;
+  comprehend(request: ComprehendRequest, signal: AbortSignal): Promise<ComprehendReply>;
   hear(request: HearRequest, signal: AbortSignal): Promise<HearReply>;
   speak(request: SpeakRequest, signal: AbortSignal): Promise<SpeakReply>;
   doctor(signal: AbortSignal): Promise<DoctorReply>;
@@ -49,15 +50,17 @@ export interface BrainClientOptions {
   readonly judgeMs?: number;
   readonly guardMs?: number;
   readonly resolveMs?: number;
+  readonly comprehendMs?: number;
 }
 
-export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000, judgeMs = 15_000, guardMs = 15_000, resolveMs = 15_000 }: BrainClientOptions): Brain {
+export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000, judgeMs = 15_000, guardMs = 15_000, resolveMs = 15_000, comprehendMs = 90_000 }: BrainClientOptions): Brain {
   const endpoint = new URL("/v1/turns", url);
   const movesEndpoint = new URL("/v1/moves", url);
   const teachEndpoint = new URL("/v1/teach", url);
   const judgeEndpoint = new URL("/v1/judge", url);
   const guardEndpoint = new URL("/v1/guard", url);
   const resolveEndpoint = new URL("/v1/resolve", url);
+  const comprehendEndpoint = new URL("/v1/comprehend", url);
   const hearEndpoint = new URL("/v1/voice/hear", url);
   const speakEndpoint = new URL("/v1/voice/speak", url);
   const doctorEndpoint = new URL("/v1/doctor", url);
@@ -129,6 +132,10 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
 
     async resolve(request, signal) {
       return posted(resolveEndpoint, request, signal, resolveMs, ResolveReply);
+    },
+
+    async comprehend(request, signal) {
+      return posted(comprehendEndpoint, request, signal, comprehendMs, ComprehendReply);
     },
 
     async hear(request, signal) {

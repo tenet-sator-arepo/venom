@@ -82,6 +82,7 @@ const bridge: VenomBridge = {
   saveDocument: (document) => ipcRenderer.invoke(channels.saveDocument, document),
   findFiles: (folder) => ipcRenderer.invoke(channels.findFiles, folder),
   readFile: (path) => ipcRenderer.invoke(channels.readFile, path),
+  comprehendJob: (ask) => ipcRenderer.invoke(channels.comprehendJob, ask),
   listJobs: () => ipcRenderer.invoke(channels.listJobs),
   saveJob: (job) => ipcRenderer.invoke(channels.saveJob, job),
   removeJob: (id) => ipcRenderer.invoke(channels.removeJob, id),

@@ -1,5 +1,5 @@
-import type { Task, TaskStatus } from "@venom/contracts";
-import type { Job, ReadResult } from "../../shared/bridge.ts";
+import type { Comprehension, Task, TaskStatus } from "@venom/contracts";
+import type { Job, JobLine, ReadResult } from "../../shared/bridge.ts";
 
 export interface JobCard {
   readonly id: string;
@@ -100,4 +100,50 @@ export function clockWords(date: Date): string {
 export function latestActivity(list: readonly JobActivity[], next: JobActivity, keep = 4): readonly JobActivity[] {
   const settled = list.map((item) => (item.state === "now" ? { ...item, state: "done" as const } : item));
   return [...settled, next].slice(-keep);
+}
+
+export interface TalkLine extends JobLine {
+  readonly key: string;
+  readonly local: boolean;
+}
+
+export interface InsideBubble {
+  readonly key: string;
+  readonly tone: "neon" | "gold" | "added";
+  readonly icon: "compass" | "file" | "list" | "warning" | "plus";
+  readonly text: string;
+}
+
+const bubbleWords = 46;
+
+export function shortWords(text: string, limit = bubbleWords): string {
+  const clean = text.replace(/\s+/gu, " ").trim();
+  return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
+}
+
+export function insideBubbles(understanding: Comprehension | null, notes: readonly string[]): readonly InsideBubble[] {
+  const added = notes.slice(-2).map((note, index): InsideBubble => ({ key: `note:${index}:${note}`, tone: "added", icon: "plus", text: shortWords(`Added by you: ${note}`) }));
+  if (understanding === null) {
+    return added;
+  }
+  const files = understanding.files.slice(0, 2).map((file): InsideBubble => ({ key: `file:${file.name}`, tone: "neon", icon: "file", text: shortWords(file.name) }));
+  const open = understanding.open.slice(0, 2).map((item): InsideBubble => ({ key: `open:${item.question}`, tone: "gold", icon: "warning", text: shortWords(`Still open: ${item.question}`) }));
+  const plan: InsideBubble = { key: "plan", tone: "neon", icon: "list", text: `My plan · ${understanding.steps.length} ${understanding.steps.length === 1 ? "step" : "steps"}` };
+  const job: InsideBubble = { key: "job", tone: "neon", icon: "compass", text: shortWords(`The job: ${understanding.deliverable}`) };
+  return [job, ...files, plan, ...open, ...added].slice(0, 7);
+}
+
+export function jobStamp(description: string, paths: readonly string[]): string {
+  return [description.trim(), ...paths].join("\n");
+}
+
+export function talkToSend(talk: readonly TalkLine[], keep = 20): readonly JobLine[] {
+  return talk
+    .filter((line) => !line.local)
+    .slice(-keep)
+    .map(({ speaker, text }) => ({ speaker, text }));
+}
+
+export function answerWords(question: string, choice: string): string {
+  return `${question.replace(/\?+$/u, "").trim()}: ${choice}`;
 }

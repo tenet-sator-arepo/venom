@@ -158,6 +158,7 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     saveDocument: async (document) => saveDocument(document),
     findFiles: async () => ({ ok: false, reason: "VENOM finds files on the computer, not from the phone yet." }),
     readFile: async () => ({ ok: false, reason: "VENOM reads files on the computer, not from the phone yet." }),
+    comprehendJob: async () => ({ ok: false, code: "invalid_request", reason: "VENOM thinks about jobs on the computer, not from the phone yet." }),
     listJobs: async () => [],
     saveJob: async () => {
       throw new Error("Jobs are saved on the computer, not from the phone yet.");

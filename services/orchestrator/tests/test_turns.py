@@ -8,6 +8,11 @@ import pytest
 from venom_contracts.engines import get_engine
 from venom_contracts.models import (
     ChecklistStep,
+    ComprehendDone,
+    ComprehendFailed,
+    ComprehendFile,
+    ComprehendLine,
+    ComprehendRequest,
     ConversationEntry,
     DraftStep,
     EngineId,
@@ -605,3 +610,69 @@ async def test_sends_only_the_folders_that_fit_in_one_message_and_keeps_their_nu
     assert sent.endswith("What the user typed: the Documentation folder in RSwitch")
     assert isinstance(reply, ResolveDone)
     assert reply.choice is None
+
+
+def comprehend_request(talk: list[ComprehendLine]) -> ComprehendRequest:
+    return ComprehendRequest(
+        request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e05"),
+        job="Write me a one page summary of the wallet documentation.",
+        files=[
+            ComprehendFile(name="wallet.pdf", kind="doc", parts="7 pages", text="What Ovenna is. A wallet for paying merchants."),
+            ComprehendFile(name="logo.png", kind="image", parts="", text=""),
+        ],
+        notes=["Plain words only."],
+        talk=talk,
+    )
+
+
+UNDERSTOOD = json.dumps(
+    {
+        "goal": "You want one page that sums up the wallet documentation.",
+        "steps": ["Read every page.", "Write one page."],
+        "deliverable": "A one page summary",
+        "sure": 82,
+        "files": [{"name": "wallet.pdf", "about": "How the wallet pays merchants.", "points": ["Pays merchants"], "sections": ["What Ovenna is"]}],
+        "open": [{"question": "Word file or PDF?", "choices": ["Word file", "PDF"]}],
+        "reply": "Yes, one page.",
+    }
+)
+
+
+async def test_understands_the_job_from_her_words_notes_files_and_talk() -> None:
+    provider = ScriptedProvider({"quick": [structured(UNDERSTOOD, "quick")]})
+    talk = [ComprehendLine(speaker="user", text="Will you keep it to one page?")]
+    reply = await resolve_with(provider).comprehend(comprehend_request(talk))
+
+    assert isinstance(reply, ComprehendDone)
+    assert reply.understanding.sure == 82
+    assert reply.understanding.open[0].choices == ["Word file", "PDF"]
+    assert reply.understanding.reply == "Yes, one page."
+    sent = provider.calls[0]
+    assert "understanding stage of VENOM" in sent.system
+    assert sent.max_output_tokens == 3000
+    said = sent.turns[-1].text
+    order = [said.index(part) for part in ("Plain words only.", "File 1: wallet.pdf (7 pages)", "What Ovenna is", "File 2: logo.png", "No text: VENOM read this image by its name only.", "Will you keep it to one page?")]
+    assert order == sorted(order)
+
+
+async def test_says_plainly_when_it_could_not_understand_the_job() -> None:
+    provider = ScriptedProvider({"quick": [structured("not a verdict", "quick"), structured("still not", "quick")]})
+    reply = await resolve_with(provider).comprehend(comprehend_request([]))
+
+    assert isinstance(reply, ComprehendFailed)
+    assert reply.reason == "invalid_output"
+
+
+async def test_keeps_a_long_job_with_many_notes_inside_one_message() -> None:
+    provider = ScriptedProvider({"quick": [structured(UNDERSTOOD, "quick")]})
+    asked = ComprehendRequest(
+        request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e06"),
+        job="j" * 4000,
+        files=[],
+        notes=["n" * 600] * 20,
+        talk=[],
+    )
+    reply = await resolve_with(provider).comprehend(asked)
+
+    assert isinstance(reply, ComprehendDone)
+    assert len(provider.calls[0].turns[0].text) == 16_000

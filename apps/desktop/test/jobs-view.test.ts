@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Task, TaskKind, TaskStatus } from "@venom/contracts";
+import type { Comprehension, Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { bytesWords, canHand, clockWords, jobCard, jobCards, jobStatusWord, jobToCard, latestActivity, talkWaiting, understoodPercent, type JobActivity, type ReadCard } from "../src/renderer/src/jobs-view.ts";
+import { answerWords, bytesWords, canHand, clockWords, insideBubbles, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, shortWords, talkToSend, talkWaiting, understoodPercent, type JobActivity, type ReadCard, type TalkLine } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -78,7 +78,7 @@ describe("jobs as the user sees them", () => {
   });
 
   it("shows a saved job as a ready, idle card", () => {
-    const card = jobToCard({ id: "j1", title: "Sort the wallet", description: "Sort the wallet", folder: null, files: [], created_at: "2026-12-18T00:00:00Z" });
+    const card = jobToCard({ id: "j1", title: "Sort the wallet", description: "Sort the wallet", folder: null, files: [], notes: [], understanding: null, created_at: "2026-12-18T00:00:00Z" });
     expect(card).toEqual({ id: "j1", title: "Sort the wallet", status: "Ready", running: false, percent: 0, moves: 0 });
   });
 
@@ -111,5 +111,60 @@ describe("the job page's live reading", () => {
     expect(list.map((item) => item.key)).toEqual(["2", "3", "4", "5"]);
     expect(list.map((item) => item.state)).toEqual(["done", "done", "done", "now"]);
     expect(latestActivity([{ ...step("1"), state: "trouble" }], step("2"))[0]?.state).toBe("trouble");
+  });
+});
+
+describe("inside VENOM's understanding", () => {
+  const understood: Comprehension = {
+    goal: "You want one page that sums up the wallet documentation.",
+    steps: ["Read every page.", "Pull the main point of each section.", "Write one page."],
+    deliverable: "A one page summary",
+    sure: 82,
+    files: [
+      { name: "wallet.pdf", about: "How the wallet pays merchants.", points: [], sections: [] },
+      { name: "fees.xlsx", about: "The fees.", points: [], sections: [] },
+      { name: "logo.png", about: "The logo.", points: [], sections: [] },
+    ],
+    open: [{ question: "Word file or PDF?", choices: ["Word file", "PDF"] }],
+    reply: null,
+  };
+
+  it("floats the job, two files, the plan, open questions in gold and her additions", () => {
+    const bubbles = insideBubbles(understood, ["First note", "Plain words only", "No jargon"]);
+    expect(bubbles.map((bubble) => [bubble.tone, bubble.text])).toEqual([
+      ["neon", "The job: A one page summary"],
+      ["neon", "wallet.pdf"],
+      ["neon", "fees.xlsx"],
+      ["neon", "My plan · 3 steps"],
+      ["gold", "Still open: Word file or PDF?"],
+      ["added", "Added by you: Plain words only"],
+      ["added", "Added by you: No jargon"],
+    ]);
+    expect(insideBubbles(null, ["Plain words only"]).map((bubble) => bubble.tone)).toEqual(["added"]);
+  });
+
+  it("shortens long words for a bubble and keeps short ones whole", () => {
+    expect(shortWords("one  two\nthree")).toBe("one two three");
+    expect(shortWords("a".repeat(60), 10)).toBe(`${"a".repeat(9)}…`);
+  });
+
+  it("sends only real talk to the brain, newest last, and never VENOM's own error notes", () => {
+    const line = (key: string, speaker: TalkLine["speaker"], local = false): TalkLine => ({ key, speaker, text: key, local });
+    const talk = [line("a", "user"), line("b", "venom", true), line("c", "venom"), line("d", "user")];
+    expect(talkToSend(talk)).toEqual([
+      { speaker: "user", text: "a" },
+      { speaker: "venom", text: "c" },
+      { speaker: "user", text: "d" },
+    ]);
+    expect(talkToSend(talk, 2).map((said) => said.text)).toEqual(["c", "d"]);
+  });
+
+  it("knows when the job or its files changed since VENOM last understood it", () => {
+    expect(jobStamp(" Sum up ", ["a.pdf"])).toBe(jobStamp("Sum up", ["a.pdf"]));
+    expect(jobStamp("Sum up", ["a.pdf"])).not.toBe(jobStamp("Sum up", ["a.pdf", "b.pdf"]));
+  });
+
+  it("turns a picked choice into her answer", () => {
+    expect(answerWords("Word file or PDF?", "PDF")).toBe("Word file or PDF: PDF");
   });
 });

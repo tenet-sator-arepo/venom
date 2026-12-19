@@ -31,15 +31,10 @@ function buildSchema(): object {
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([id, { $schema: _schema, $id: _id, ...definition }]) => [id, definition] as const);
 
-  const objectShapes = definitions
-    .filter(([, definition]) => definition.type === "object")
-    .map(([id]) => ({ $ref: `#/$defs/${id}` }));
-
   return {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     $id: "urn:venom:contracts",
-    title: "Contract",
-    anyOf: objectShapes,
+    title: "Contracts",
     $defs: Object.fromEntries(definitions),
   };
 }

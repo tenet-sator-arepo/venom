@@ -1,762 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:venom:contracts",
-  "title": "Contract",
-  "anyOf": [
-    {
-      "$ref": "#/$defs/Account"
-    },
-    {
-      "$ref": "#/$defs/AccountSettings"
-    },
-    {
-      "$ref": "#/$defs/AddPower"
-    },
-    {
-      "$ref": "#/$defs/Advisor"
-    },
-    {
-      "$ref": "#/$defs/AdvisorAdd"
-    },
-    {
-      "$ref": "#/$defs/AdvisorBrief"
-    },
-    {
-      "$ref": "#/$defs/AdvisorChange"
-    },
-    {
-      "$ref": "#/$defs/AdvisorList"
-    },
-    {
-      "$ref": "#/$defs/AnswerEvent"
-    },
-    {
-      "$ref": "#/$defs/AnswerJudgement"
-    },
-    {
-      "$ref": "#/$defs/ApiError"
-    },
-    {
-      "$ref": "#/$defs/ApiIssue"
-    },
-    {
-      "$ref": "#/$defs/ApplyHowTo"
-    },
-    {
-      "$ref": "#/$defs/Approach"
-    },
-    {
-      "$ref": "#/$defs/AskUser"
-    },
-    {
-      "$ref": "#/$defs/AttachChallenge"
-    },
-    {
-      "$ref": "#/$defs/AttachConfirm"
-    },
-    {
-      "$ref": "#/$defs/AttachProve"
-    },
-    {
-      "$ref": "#/$defs/AttachProven"
-    },
-    {
-      "$ref": "#/$defs/AttachStart"
-    },
-    {
-      "$ref": "#/$defs/AvailableEngines"
-    },
-    {
-      "$ref": "#/$defs/Blocker"
-    },
-    {
-      "$ref": "#/$defs/BlockerCheck"
-    },
-    {
-      "$ref": "#/$defs/BlockerEvent"
-    },
-    {
-      "$ref": "#/$defs/CallConnectorAction"
-    },
-    {
-      "$ref": "#/$defs/Capabilities"
-    },
-    {
-      "$ref": "#/$defs/CapabilityReport"
-    },
-    {
-      "$ref": "#/$defs/ChangeHowTo"
-    },
-    {
-      "$ref": "#/$defs/ChatDocument"
-    },
-    {
-      "$ref": "#/$defs/ChecklistStep"
-    },
-    {
-      "$ref": "#/$defs/ChooseEngine"
-    },
-    {
-      "$ref": "#/$defs/ClickAction"
-    },
-    {
-      "$ref": "#/$defs/CommandFrame"
-    },
-    {
-      "$ref": "#/$defs/CommandOutput"
-    },
-    {
-      "$ref": "#/$defs/CommandPayload"
-    },
-    {
-      "$ref": "#/$defs/CommandReport"
-    },
-    {
-      "$ref": "#/$defs/ConfirmAnswer"
-    },
-    {
-      "$ref": "#/$defs/ConfirmationAnswered"
-    },
-    {
-      "$ref": "#/$defs/ConfirmationEvent"
-    },
-    {
-      "$ref": "#/$defs/ConfirmRequest"
-    },
-    {
-      "$ref": "#/$defs/Connector"
-    },
-    {
-      "$ref": "#/$defs/ConnectorTarget"
-    },
-    {
-      "$ref": "#/$defs/ConversationEntry"
-    },
-    {
-      "$ref": "#/$defs/Device"
-    },
-    {
-      "$ref": "#/$defs/DeviceInfo"
-    },
-    {
-      "$ref": "#/$defs/DeviceKey"
-    },
-    {
-      "$ref": "#/$defs/DeviceKeyEnrolled"
-    },
-    {
-      "$ref": "#/$defs/DeviceList"
-    },
-    {
-      "$ref": "#/$defs/DeviceSession"
-    },
-    {
-      "$ref": "#/$defs/DevicesEvent"
-    },
-    {
-      "$ref": "#/$defs/DeviceTarget"
-    },
-    {
-      "$ref": "#/$defs/DiscardPlan"
-    },
-    {
-      "$ref": "#/$defs/DoctorReply"
-    },
-    {
-      "$ref": "#/$defs/DraftStep"
-    },
-    {
-      "$ref": "#/$defs/EarlierGoal"
-    },
-    {
-      "$ref": "#/$defs/EmbeddingFailure"
-    },
-    {
-      "$ref": "#/$defs/EmbeddingRequest"
-    },
-    {
-      "$ref": "#/$defs/Embeddings"
-    },
-    {
-      "$ref": "#/$defs/Engine"
-    },
-    {
-      "$ref": "#/$defs/EngineList"
-    },
-    {
-      "$ref": "#/$defs/EngineScores"
-    },
-    {
-      "$ref": "#/$defs/EngineSpec"
-    },
-    {
-      "$ref": "#/$defs/FileReading"
-    },
-    {
-      "$ref": "#/$defs/FollowHowTo"
-    },
-    {
-      "$ref": "#/$defs/ForgottenEvent"
-    },
-    {
-      "$ref": "#/$defs/GoalCannot"
-    },
-    {
-      "$ref": "#/$defs/GoalDone"
-    },
-    {
-      "$ref": "#/$defs/GoalQuestion"
-    },
-    {
-      "$ref": "#/$defs/GuardDone"
-    },
-    {
-      "$ref": "#/$defs/GuardFailed"
-    },
-    {
-      "$ref": "#/$defs/GuardRequest"
-    },
-    {
-      "$ref": "#/$defs/GuardVerdict"
-    },
-    {
-      "$ref": "#/$defs/HaltEvent"
-    },
-    {
-      "$ref": "#/$defs/HearAudio"
-    },
-    {
-      "$ref": "#/$defs/HeardWords"
-    },
-    {
-      "$ref": "#/$defs/HearReply"
-    },
-    {
-      "$ref": "#/$defs/HearRequest"
-    },
-    {
-      "$ref": "#/$defs/HowTo"
-    },
-    {
-      "$ref": "#/$defs/HowToApplied"
-    },
-    {
-      "$ref": "#/$defs/HowToChoice"
-    },
-    {
-      "$ref": "#/$defs/HowToEvent"
-    },
-    {
-      "$ref": "#/$defs/HowToList"
-    },
-    {
-      "$ref": "#/$defs/HowToNote"
-    },
-    {
-      "$ref": "#/$defs/HowToPick"
-    },
-    {
-      "$ref": "#/$defs/HowToRemovedEvent"
-    },
-    {
-      "$ref": "#/$defs/HowToStep"
-    },
-    {
-      "$ref": "#/$defs/HowToTaught"
-    },
-    {
-      "$ref": "#/$defs/IgnoreStep"
-    },
-    {
-      "$ref": "#/$defs/Intent"
-    },
-    {
-      "$ref": "#/$defs/JudgeDone"
-    },
-    {
-      "$ref": "#/$defs/JudgeFailed"
-    },
-    {
-      "$ref": "#/$defs/JudgeRequest"
-    },
-    {
-      "$ref": "#/$defs/KeepTaughtHowTo"
-    },
-    {
-      "$ref": "#/$defs/LaterEvent"
-    },
-    {
-      "$ref": "#/$defs/LaterItem"
-    },
-    {
-      "$ref": "#/$defs/LaterList"
-    },
-    {
-      "$ref": "#/$defs/LaterRemovedEvent"
-    },
-    {
-      "$ref": "#/$defs/Lesson"
-    },
-    {
-      "$ref": "#/$defs/LiveChallenge"
-    },
-    {
-      "$ref": "#/$defs/LiveEvent"
-    },
-    {
-      "$ref": "#/$defs/LockReport"
-    },
-    {
-      "$ref": "#/$defs/MakeMove"
-    },
-    {
-      "$ref": "#/$defs/MemoryContext"
-    },
-    {
-      "$ref": "#/$defs/MemoryDraft"
-    },
-    {
-      "$ref": "#/$defs/MemoryEvent"
-    },
-    {
-      "$ref": "#/$defs/MemoryForgotten"
-    },
-    {
-      "$ref": "#/$defs/MemoryItem"
-    },
-    {
-      "$ref": "#/$defs/MemoryList"
-    },
-    {
-      "$ref": "#/$defs/Message"
-    },
-    {
-      "$ref": "#/$defs/MessageEvent"
-    },
-    {
-      "$ref": "#/$defs/MessageHistory"
-    },
-    {
-      "$ref": "#/$defs/ModelScore"
-    },
-    {
-      "$ref": "#/$defs/MoveChosen"
-    },
-    {
-      "$ref": "#/$defs/MoveCommand"
-    },
-    {
-      "$ref": "#/$defs/MoveEvent"
-    },
-    {
-      "$ref": "#/$defs/MoveFailed"
-    },
-    {
-      "$ref": "#/$defs/MoveRequest"
-    },
-    {
-      "$ref": "#/$defs/MoveStarted"
-    },
-    {
-      "$ref": "#/$defs/MoveTarget"
-    },
-    {
-      "$ref": "#/$defs/NextMove"
-    },
-    {
-      "$ref": "#/$defs/Observation"
-    },
-    {
-      "$ref": "#/$defs/ObservationReport"
-    },
-    {
-      "$ref": "#/$defs/ObserveCommand"
-    },
-    {
-      "$ref": "#/$defs/OpenAppAction"
-    },
-    {
-      "$ref": "#/$defs/OpenWindow"
-    },
-    {
-      "$ref": "#/$defs/OwnRule"
-    },
-    {
-      "$ref": "#/$defs/OwnRuleAdd"
-    },
-    {
-      "$ref": "#/$defs/OwnRuleList"
-    },
-    {
-      "$ref": "#/$defs/PastMove"
-    },
-    {
-      "$ref": "#/$defs/PendingAnswer"
-    },
-    {
-      "$ref": "#/$defs/PlanDraft"
-    },
-    {
-      "$ref": "#/$defs/PowerEvent"
-    },
-    {
-      "$ref": "#/$defs/PowerHistory"
-    },
-    {
-      "$ref": "#/$defs/PowerSpend"
-    },
-    {
-      "$ref": "#/$defs/PowerStatus"
-    },
-    {
-      "$ref": "#/$defs/Proficiency"
-    },
-    {
-      "$ref": "#/$defs/Prompt"
-    },
-    {
-      "$ref": "#/$defs/QuestionRef"
-    },
-    {
-      "$ref": "#/$defs/ReasoningDelta"
-    },
-    {
-      "$ref": "#/$defs/ReasoningDone"
-    },
-    {
-      "$ref": "#/$defs/ReasoningFailed"
-    },
-    {
-      "$ref": "#/$defs/ReasoningRequest"
-    },
-    {
-      "$ref": "#/$defs/RecentJob"
-    },
-    {
-      "$ref": "#/$defs/RemoteClick"
-    },
-    {
-      "$ref": "#/$defs/RemoteCommand"
-    },
-    {
-      "$ref": "#/$defs/RemoteDouble"
-    },
-    {
-      "$ref": "#/$defs/RemoteEvent"
-    },
-    {
-      "$ref": "#/$defs/RemoteKey"
-    },
-    {
-      "$ref": "#/$defs/RemoteMove"
-    },
-    {
-      "$ref": "#/$defs/RemoteRight"
-    },
-    {
-      "$ref": "#/$defs/RemoteScroll"
-    },
-    {
-      "$ref": "#/$defs/RemoteSession"
-    },
-    {
-      "$ref": "#/$defs/RemoteSpot"
-    },
-    {
-      "$ref": "#/$defs/RemoteType"
-    },
-    {
-      "$ref": "#/$defs/RequestEvent"
-    },
-    {
-      "$ref": "#/$defs/ResolveDone"
-    },
-    {
-      "$ref": "#/$defs/ResolveFailed"
-    },
-    {
-      "$ref": "#/$defs/ResolveRequest"
-    },
-    {
-      "$ref": "#/$defs/ResolveVerdict"
-    },
-    {
-      "$ref": "#/$defs/RestoreStep"
-    },
-    {
-      "$ref": "#/$defs/ResumableJob"
-    },
-    {
-      "$ref": "#/$defs/ResumeTask"
-    },
-    {
-      "$ref": "#/$defs/RetryAnswer"
-    },
-    {
-      "$ref": "#/$defs/RetryStep"
-    },
-    {
-      "$ref": "#/$defs/RouteDecision"
-    },
-    {
-      "$ref": "#/$defs/RunPlan"
-    },
-    {
-      "$ref": "#/$defs/RunScriptAction"
-    },
-    {
-      "$ref": "#/$defs/RunStepCommand"
-    },
-    {
-      "$ref": "#/$defs/SafetySettings"
-    },
-    {
-      "$ref": "#/$defs/SavedPlace"
-    },
-    {
-      "$ref": "#/$defs/SaveHowTo"
-    },
-    {
-      "$ref": "#/$defs/ScreenAnswer"
-    },
-    {
-      "$ref": "#/$defs/ScreenBox"
-    },
-    {
-      "$ref": "#/$defs/ScreenCandidate"
-    },
-    {
-      "$ref": "#/$defs/ScreenClick"
-    },
-    {
-      "$ref": "#/$defs/ScreenDownloads"
-    },
-    {
-      "$ref": "#/$defs/ScreenKeyPress"
-    },
-    {
-      "$ref": "#/$defs/ScreenLeave"
-    },
-    {
-      "$ref": "#/$defs/ScreenMark"
-    },
-    {
-      "$ref": "#/$defs/ScreenOffer"
-    },
-    {
-      "$ref": "#/$defs/ScreenOpen"
-    },
-    {
-      "$ref": "#/$defs/ScreenPause"
-    },
-    {
-      "$ref": "#/$defs/ScreenPoint"
-    },
-    {
-      "$ref": "#/$defs/ScreenRead"
-    },
-    {
-      "$ref": "#/$defs/ScreenRefused"
-    },
-    {
-      "$ref": "#/$defs/ScreenRun"
-    },
-    {
-      "$ref": "#/$defs/ScreenScroll"
-    },
-    {
-      "$ref": "#/$defs/ScreenSecret"
-    },
-    {
-      "$ref": "#/$defs/ScreenSignalEvent"
-    },
-    {
-      "$ref": "#/$defs/ScreenSpot"
-    },
-    {
-      "$ref": "#/$defs/ScreenType"
-    },
-    {
-      "$ref": "#/$defs/ScreenWatch"
-    },
-    {
-      "$ref": "#/$defs/SecretWordRegistration"
-    },
-    {
-      "$ref": "#/$defs/SecretWordRegistrationResponse"
-    },
-    {
-      "$ref": "#/$defs/SendMessage"
-    },
-    {
-      "$ref": "#/$defs/SendMessageAccepted"
-    },
-    {
-      "$ref": "#/$defs/SendRemote"
-    },
-    {
-      "$ref": "#/$defs/SendScreenSignal"
-    },
-    {
-      "$ref": "#/$defs/Session"
-    },
-    {
-      "$ref": "#/$defs/SignedCommand"
-    },
-    {
-      "$ref": "#/$defs/SignupFinish"
-    },
-    {
-      "$ref": "#/$defs/SignupStart"
-    },
-    {
-      "$ref": "#/$defs/SignupStarted"
-    },
-    {
-      "$ref": "#/$defs/SignupVerify"
-    },
-    {
-      "$ref": "#/$defs/Skill"
-    },
-    {
-      "$ref": "#/$defs/SkipStep"
-    },
-    {
-      "$ref": "#/$defs/SpeakReply"
-    },
-    {
-      "$ref": "#/$defs/SpeakRequest"
-    },
-    {
-      "$ref": "#/$defs/SpeakWords"
-    },
-    {
-      "$ref": "#/$defs/SpokenAudio"
-    },
-    {
-      "$ref": "#/$defs/SpotCommand"
-    },
-    {
-      "$ref": "#/$defs/SpotReport"
-    },
-    {
-      "$ref": "#/$defs/Step"
-    },
-    {
-      "$ref": "#/$defs/StepOutputChunk"
-    },
-    {
-      "$ref": "#/$defs/StepOutputEvent"
-    },
-    {
-      "$ref": "#/$defs/StepTemplate"
-    },
-    {
-      "$ref": "#/$defs/StopAll"
-    },
-    {
-      "$ref": "#/$defs/StopCommand"
-    },
-    {
-      "$ref": "#/$defs/StopDevice"
-    },
-    {
-      "$ref": "#/$defs/StopReceipt"
-    },
-    {
-      "$ref": "#/$defs/StopRequest"
-    },
-    {
-      "$ref": "#/$defs/StopSignal"
-    },
-    {
-      "$ref": "#/$defs/StopTask"
-    },
-    {
-      "$ref": "#/$defs/StructuredOutput"
-    },
-    {
-      "$ref": "#/$defs/StuckBrain"
-    },
-    {
-      "$ref": "#/$defs/StuckEngine"
-    },
-    {
-      "$ref": "#/$defs/SureMove"
-    },
-    {
-      "$ref": "#/$defs/TakeScreenshotAction"
-    },
-    {
-      "$ref": "#/$defs/Task"
-    },
-    {
-      "$ref": "#/$defs/TaskDrill"
-    },
-    {
-      "$ref": "#/$defs/TaskEvent"
-    },
-    {
-      "$ref": "#/$defs/TaskList"
-    },
-    {
-      "$ref": "#/$defs/TaskMove"
-    },
-    {
-      "$ref": "#/$defs/TaskMoves"
-    },
-    {
-      "$ref": "#/$defs/TaskProgress"
-    },
-    {
-      "$ref": "#/$defs/TaughtHowTo"
-    },
-    {
-      "$ref": "#/$defs/TaughtLine"
-    },
-    {
-      "$ref": "#/$defs/TaughtStep"
-    },
-    {
-      "$ref": "#/$defs/TeachDone"
-    },
-    {
-      "$ref": "#/$defs/TeachFailed"
-    },
-    {
-      "$ref": "#/$defs/TeachHowTo"
-    },
-    {
-      "$ref": "#/$defs/TeachRequest"
-    },
-    {
-      "$ref": "#/$defs/TextOutput"
-    },
-    {
-      "$ref": "#/$defs/TokenUsage"
-    },
-    {
-      "$ref": "#/$defs/TurnDelta"
-    },
-    {
-      "$ref": "#/$defs/TurnDone"
-    },
-    {
-      "$ref": "#/$defs/TurnFailed"
-    },
-    {
-      "$ref": "#/$defs/TurnRequest"
-    },
-    {
-      "$ref": "#/$defs/TypeTextAction"
-    },
-    {
-      "$ref": "#/$defs/WaitAction"
-    },
-    {
-      "$ref": "#/$defs/WorkingJob"
-    }
-  ],
+  "title": "Contracts",
   "$defs": {
     "Account": {
       "type": "object",
@@ -1838,6 +1083,229 @@
       ],
       "additionalProperties": false
     },
+    "ComprehendDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "comprehended"
+        },
+        "understanding": {
+          "$ref": "#/$defs/Comprehension"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "understanding",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "ComprehendFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "ComprehendFile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "image",
+            "video",
+            "doc",
+            "other"
+          ]
+        },
+        "parts": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 15000
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "parts",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "ComprehendLine": {
+      "type": "object",
+      "properties": {
+        "speaker": {
+          "$ref": "#/$defs/Speaker"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "speaker",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "ComprehendReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ComprehendDone"
+        },
+        {
+          "$ref": "#/$defs/ComprehendFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "ComprehendRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "files": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComprehendFile"
+          }
+        },
+        "notes": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          }
+        },
+        "talk": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComprehendLine"
+          }
+        }
+      },
+      "required": [
+        "request_id",
+        "job",
+        "files",
+        "notes",
+        "talk"
+      ],
+      "additionalProperties": false
+    },
+    "Comprehension": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "deliverable": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "sure": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "files": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileGist"
+          }
+        },
+        "open": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OpenQuestion"
+          }
+        },
+        "reply": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2400
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "goal",
+        "steps",
+        "deliverable",
+        "sure",
+        "files",
+        "open",
+        "reply"
+      ],
+      "additionalProperties": false
+    },
     "ConfirmAnswer": {
       "type": "object",
       "properties": {
@@ -2746,6 +2214,46 @@
         "retry",
         "reroute"
       ]
+    },
+    "FileGist": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "points": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "sections": {
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      },
+      "required": [
+        "name",
+        "about",
+        "points",
+        "sections"
+      ],
+      "additionalProperties": false
     },
     "FileReading": {
       "type": "object",
@@ -5443,6 +4951,30 @@
       ],
       "additionalProperties": false
     },
+    "OpenQuestion": {
+      "type": "object",
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "choices": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      },
+      "required": [
+        "question",
+        "choices"
+      ],
+      "additionalProperties": false
+    },
     "OpenWindow": {
       "type": "object",
       "properties": {
@@ -5934,7 +5466,8 @@
         "judge",
         "guard",
         "talk",
-        "resolve"
+        "resolve",
+        "comprehend"
       ]
     },
     "PublicKey": {
@@ -8538,7 +8071,8 @@
             "TaughtHowTo",
             "AnswerJudgement",
             "GuardVerdict",
-            "ResolveVerdict"
+            "ResolveVerdict",
+            "Comprehension"
           ]
         }
       },

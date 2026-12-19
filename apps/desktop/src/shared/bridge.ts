@@ -8,6 +8,7 @@ import type {
   BlockerKind,
   ChangeHowTo,
   ChatDocument,
+  Comprehension,
   HowTo,
   HowToList,
   KeepTaughtHowTo,
@@ -137,6 +138,8 @@ export interface Job {
   readonly description: string;
   readonly folder: string | null;
   readonly files: readonly SavedFile[];
+  readonly notes: readonly string[];
+  readonly understanding: Comprehension | null;
   readonly created_at: string;
 }
 
@@ -144,7 +147,23 @@ export interface NewJob {
   readonly description: string;
   readonly folder: string | null;
   readonly files: readonly SavedFile[];
+  readonly notes: readonly string[];
+  readonly understanding: Comprehension | null;
 }
+
+export interface JobLine {
+  readonly speaker: "user" | "venom";
+  readonly text: string;
+}
+
+export interface JobAsk {
+  readonly job: string;
+  readonly paths: readonly string[];
+  readonly notes: readonly string[];
+  readonly talk: readonly JobLine[];
+}
+
+export type JobUnderstanding = { readonly ok: true; readonly understanding: Comprehension } | Failure;
 
 export interface SealedAsk {
   readonly id: string;
@@ -295,6 +314,7 @@ export interface VenomBridge {
   saveDocument(document: ChatDocument): Promise<SaveResult>;
   findFiles(folder: string): Promise<FindResult>;
   readFile(path: string): Promise<ReadResult>;
+  comprehendJob(ask: JobAsk): Promise<JobUnderstanding>;
   listJobs(): Promise<readonly Job[]>;
   saveJob(job: NewJob): Promise<Job>;
   removeJob(id: string): Promise<void>;
@@ -404,6 +424,7 @@ export const channels = {
   saveDocument: "venom:save-document",
   findFiles: "venom:find-files",
   readFile: "venom:read-file",
+  comprehendJob: "venom:comprehend-job",
   listJobs: "venom:list-jobs",
   saveJob: "venom:save-job",
   removeJob: "venom:remove-job",

@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import { resolveLimits, screenLimits, type FileReading } from "@venom/contracts";
+import { comprehendLimits, resolveLimits, screenLimits, type ComprehendFile, type FileReading } from "@venom/contracts";
 import type { FindResult, FoundFile, ReadResult } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
@@ -225,6 +225,36 @@ export async function understand(path: string, places: readonly string[]): Promi
   } catch (error) {
     const reason = error instanceof UnreadableKind ? error.message : `VENOM could not read "${name}"`;
     return { ok: false, reason: clip(`${reason}.`) };
+  }
+}
+
+export async function jobFile(path: string, places: readonly string[]): Promise<ComprehendFile | null> {
+  const asked = path.trim();
+  if (!isAbsolute(asked) || !places.some((place) => inside(asked, place))) {
+    return null;
+  }
+  const found = await stat(asked).catch(() => null);
+  if (found?.isFile() !== true) {
+    return null;
+  }
+  const name = basename(asked).slice(-comprehendLimits.name);
+  const kind = fileKind(name);
+  const bare = (parts: string): ComprehendFile => ({ name, kind, parts, text: "" });
+  if (kind === "image") {
+    return bare("an image");
+  }
+  if (kind === "video") {
+    return bare("a video");
+  }
+  if (found.size > largestBytes) {
+    return bare("too big to read");
+  }
+  try {
+    const { text, parts } = await contents(asked);
+    const cut = text.length > comprehendLimits.text;
+    return { name, kind, parts: clip(cut ? `${parts}, only the start read` : parts, comprehendLimits.parts), text: cut ? text.slice(0, comprehendLimits.text) : text };
+  } catch {
+    return bare("could not be read");
   }
 }
 

@@ -237,7 +237,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             {place === "devices" && <DevicesPlace state={devices} />}
             {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
-            {place === "jobs" && <JobsPlace jobs={placeJobs} onSave={saveJob} onFind={(folder) => bridge.findFiles(folder)} onRead={(path) => bridge.readFile(path)} />}
+            {place === "jobs" && <JobsPlace jobs={placeJobs} onSave={saveJob} onFind={(folder) => bridge.findFiles(folder)} onRead={(path) => bridge.readFile(path)} onComprehend={(ask) => bridge.comprehendJob(ask)} />}
           </main>
         )}
       </div>

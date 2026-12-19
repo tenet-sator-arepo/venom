@@ -1,4 +1,4 @@
-import { ChatDocument, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot } from "@venom/contracts";
+import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type ComprehendFile, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
@@ -17,9 +17,9 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { folderChoices, foundInFolder, knownPlaces, readFolderAt, readNamed, understand } from "./files.ts";
+import { folderChoices, foundInFolder, jobFile, knownPlaces, readFolderAt, readNamed, understand } from "./files.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
-import type { NewJob } from "../shared/bridge.ts";
+import type { JobAsk, NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
@@ -612,12 +612,32 @@ function wire(): void {
     const chosen = choices[picked.choice - 1];
     return chosen === undefined ? found : readFolderAt(chosen.path, folder);
   });
+  handle(channels.comprehendJob, async (ask) => {
+    const input = (ask ?? {}) as Partial<JobAsk>;
+    const job = typeof input.job === "string" ? input.job.trim().slice(0, comprehendLimits.job) : "";
+    if (job === "") {
+      return { ok: false as const, code: "invalid_request" as const, reason: "Tell VENOM what the job is first." };
+    }
+    const places = userPlaces();
+    const paths = Array.isArray(input.paths) ? input.paths.filter((path): path is string => typeof path === "string").slice(0, comprehendLimits.files) : [];
+    const files = (await Promise.all(paths.map((path) => jobFile(path, places)))).filter((file): file is ComprehendFile => file !== null);
+    const notes = (Array.isArray(input.notes) ? input.notes : []).filter((note): note is string => typeof note === "string" && note.trim() !== "").map((note) => note.trim().slice(0, comprehendLimits.note)).slice(-comprehendLimits.notes);
+    const talk = (Array.isArray(input.talk) ? input.talk : []).filter((line) => (line.speaker === "user" || line.speaker === "venom") && typeof line.text === "string" && line.text.trim() !== "").map((line) => ({ speaker: line.speaker, text: line.text.trim().slice(0, comprehendLimits.said) })).slice(-comprehendLimits.talk);
+    return gateway.comprehend({ job, files, notes, talk });
+  });
   handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, userPlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
   const jobsFile = join(app.getPath("userData"), "jobs.json");
   handle(channels.listJobs, () => readJobsFile(jobsFile));
   handle(channels.saveJob, (job) => {
     const input = (job ?? {}) as Partial<NewJob>;
-    return saveJobFile(jobsFile, { description: typeof input.description === "string" ? input.description : "", folder: typeof input.folder === "string" ? input.folder : null, files: Array.isArray(input.files) ? input.files : [] });
+    const understanding = Comprehension.safeParse(input.understanding);
+    return saveJobFile(jobsFile, {
+      description: typeof input.description === "string" ? input.description : "",
+      folder: typeof input.folder === "string" ? input.folder : null,
+      files: Array.isArray(input.files) ? input.files : [],
+      notes: Array.isArray(input.notes) ? input.notes.filter((note): note is string => typeof note === "string") : [],
+      understanding: understanding.success ? understanding.data : null,
+    });
   });
   handle(channels.removeJob, (id) => removeJobFile(jobsFile, typeof id === "string" ? id : ""));
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));

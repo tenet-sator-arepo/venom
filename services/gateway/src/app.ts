@@ -31,6 +31,7 @@ import { memoryRoutes } from "./routes/memory.ts";
 import { messageRoutes } from "./routes/messages.ts";
 import { powerRoutes } from "./routes/power.ts";
 import { resolveRoutes } from "./routes/resolve.ts";
+import { comprehendRoutes } from "./routes/comprehend.ts";
 import { safetyRoutes } from "./routes/safety.ts";
 import { remoteRoutes } from "./routes/remote.ts";
 import { screenRoutes } from "./routes/screen.ts";
@@ -306,6 +307,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
   ruleRoutes(app, context);
   voiceRoutes(app, context);
   resolveRoutes(app, context);
+  comprehendRoutes(app, context);
   howToRoutes(app, context);
   safetyRoutes(app, context);
   taskRoutes(app, context);

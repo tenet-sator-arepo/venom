@@ -1,9 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { FindResult, FoundFile, NewJob, ReadResult } from "../../../shared/bridge.ts";
-import { canHand, clockWords, latestActivity, talkWaiting, type JobActivity, type JobCard, type ReadCard } from "../jobs-view.ts";
+import type { Comprehension } from "@venom/contracts";
+import type { FindResult, FoundFile, JobAsk, JobUnderstanding, NewJob, ReadResult } from "../../../shared/bridge.ts";
+import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, type JobActivity, type JobCard, type ReadCard, type TalkLine } from "../jobs-view.ts";
 import { button, mark } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
+import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
 import { JobWrite } from "./JobWrite.tsx";
 import { Place } from "./Place.tsx";
 
@@ -12,7 +14,10 @@ export interface JobsPlaceProps {
   readonly onSave: (job: NewJob) => void;
   readonly onFind: (folder: string) => Promise<FindResult>;
   readonly onRead: (path: string) => Promise<ReadResult>;
+  readonly onComprehend: (ask: JobAsk) => Promise<JobUnderstanding>;
 }
+
+const notesLimit = 20;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,7 +109,7 @@ function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-export function JobsPlace({ jobs, onSave, onFind, onRead }: JobsPlaceProps) {
+export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPlaceProps) {
   const [view, setView] = useState<"home" | "write">("home");
   const [desc, setDesc] = useState("");
   const [folder, setFolder] = useState("");
@@ -114,6 +119,18 @@ export function JobsPlace({ jobs, onSave, onFind, onRead }: JobsPlaceProps) {
   const [reading, setReading] = useState(false);
   const [activity, setActivity] = useState<readonly JobActivity[]>([]);
   const [talking, setTalking] = useState(false);
+  const [notes, setNotes] = useState<readonly string[]>([]);
+  const [talk, setTalk] = useState<readonly TalkLine[]>([]);
+  const [understanding, setUnderstanding] = useState<Comprehension | null>(null);
+  const [stamp, setStamp] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [inside, setInside] = useState<InsideOrigin | null>(null);
+  const said = useRef(0);
+
+  const paths = found !== null && found.ok ? found.files.map((file) => file.path) : [];
+  const current = jobStamp(desc, paths);
+  const fresh = understanding !== null && stamp === current;
 
   const note = useCallback((text: string, state: JobActivity["state"]) => {
     const now = new Date();
@@ -159,46 +176,130 @@ export function JobsPlace({ jobs, onSave, onFind, onRead }: JobsPlaceProps) {
     }
   }, [found, readOne]);
 
+  const line = useCallback((speaker: TalkLine["speaker"], text: string, local = false): TalkLine => {
+    said.current += 1;
+    return { key: `${said.current}`, speaker, text, local };
+  }, []);
+
+  const think = useCallback(
+    async (nextNotes: readonly string[], nextTalk: readonly TalkLine[]) => {
+      setThinking(true);
+      setTrouble(null);
+      note("Thinking about the job", "now");
+      const stamped = jobStamp(desc, paths);
+      const result = await onComprehend({ job: desc, paths, notes: nextNotes, talk: talkToSend(nextTalk) });
+      setThinking(false);
+      const asked = nextTalk.at(-1)?.speaker === "user";
+      if (result.ok) {
+        setUnderstanding(result.understanding);
+        setStamp(stamped);
+        const reply = result.understanding.reply;
+        if (reply !== null && asked) {
+          setTalk((list) => [...list, line("venom", reply)]);
+        }
+        note(`Understood the job · ${result.understanding.sure}% sure`, "done");
+        return;
+      }
+      setTrouble(result.reason);
+      if (asked) {
+        setTalk((list) => [...list, line("venom", result.reason, true)]);
+      }
+      note("Could not think the job through", "trouble");
+    },
+    [desc, line, note, onComprehend, paths],
+  );
+
+  const enter = useCallback(
+    (origin: InsideOrigin) => {
+      if (!canHand(desc)) {
+        return;
+      }
+      setInside(origin);
+      if (!thinking && !fresh) {
+        void think(notes, talk);
+      }
+    },
+    [desc, fresh, notes, talk, think, thinking],
+  );
+
+  const send = useCallback(
+    (text: string, mode: TalkMode) => {
+      if (thinking) {
+        return;
+      }
+      const nextNotes = mode === "add" ? [...notes, text].slice(-notesLimit) : notes;
+      const nextTalk = [...talk, line("user", mode === "add" ? `Add this: ${text}` : text)];
+      setNotes(nextNotes);
+      setTalk(nextTalk);
+      void think(nextNotes, nextTalk);
+    },
+    [line, notes, talk, think, thinking],
+  );
+
   const save = useCallback(() => {
     if (!canHand(desc)) {
       return;
     }
     const files = found !== null && found.ok ? found.files.map((file) => ({ name: file.name, path: file.path, kind: file.kind })) : [];
-    onSave({ description: desc, folder: folder.trim() === "" ? null : folder.trim(), files });
+    onSave({ description: desc, folder: folder.trim() === "" ? null : folder.trim(), files, notes, understanding: fresh ? understanding : null });
     setDesc("");
     setFolder("");
     setFound(null);
     setCards([]);
     setActivity([]);
+    setNotes([]);
+    setTalk([]);
+    setUnderstanding(null);
+    setStamp("");
+    setTrouble(null);
     setView("home");
-  }, [desc, folder, found, onSave]);
+  }, [desc, folder, found, fresh, notes, onSave, understanding]);
 
   if (view === "write") {
     return (
-      <JobWrite
-        desc={desc}
-        onDesc={setDesc}
-        folder={folder}
-        onFolder={setFolder}
-        finding={finding}
-        found={found}
-        reading={reading}
-        cards={cards}
-        activity={activity}
-        onFind={() => void find()}
-        onRead={(file) => {
-          if (!reading) {
-            void readOne(file);
-          }
-        }}
-        onReadAll={() => {
-          if (!reading) {
-            void readAll();
-          }
-        }}
-        onBack={() => setView("home")}
-        onSave={save}
-      />
+      <>
+        <JobWrite
+          desc={desc}
+          onDesc={setDesc}
+          folder={folder}
+          onFolder={setFolder}
+          finding={finding}
+          found={found}
+          reading={reading}
+          cards={cards}
+          activity={activity}
+          sure={fresh ? understanding.sure : null}
+          thinking={thinking}
+          onInside={enter}
+          onFind={() => void find()}
+          onRead={(file) => {
+            if (!reading) {
+              void readOne(file);
+            }
+          }}
+          onReadAll={() => {
+            if (!reading) {
+              void readAll();
+            }
+          }}
+          onBack={() => setView("home")}
+          onSave={save}
+        />
+        {inside !== null && (
+          <InsideCore
+            origin={inside}
+            understanding={understanding}
+            thinking={thinking}
+            trouble={trouble}
+            notes={notes}
+            talk={talk}
+            onSend={send}
+            onAnswer={(question, choice) => send(answerWords(question, choice), "ask")}
+            onRetry={() => void think(notes, talk)}
+            onClose={() => setInside(null)}
+          />
+        )}
+      </>
     );
   }
 

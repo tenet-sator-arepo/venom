@@ -7,6 +7,11 @@ from time import perf_counter
 from venom_contracts.engines import get_engine, load_engines
 from venom_contracts.models import (
     AnswerJudgement,
+    ComprehendDone,
+    ComprehendFailed,
+    ComprehendReply,
+    ComprehendRequest,
+    Comprehension,
     ConnectorService,
     ConversationEntry,
     GuardDone,
@@ -60,9 +65,21 @@ JUDGE_TOKENS = 256
 
 GUARD_TOKENS = 128
 RESOLVE_TOKENS = 512
+COMPREHEND_TOKENS = 3000
 MESSAGE_ROOM = 16_000
 RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
 RESOLVE_ASKED = "\n\nWhat the user typed: "
+
+
+def comprehend_messages(asked: ComprehendRequest) -> list[ConversationEntry]:
+    notes = "\n".join(f"- {note}" for note in asked.notes) or "None yet."
+    entries = [ConversationEntry(speaker="user", text=f"The job she wrote:\n{asked.job}\n\nHer notes:\n{notes}"[:MESSAGE_ROOM])]
+    for number, file in enumerate(asked.files, 1):
+        heading = f"File {number}: {file.name}" + (f" ({file.parts})" if file.parts else "")
+        body = file.text or f"No text: VENOM read this {file.kind} by its name only."
+        entries.append(ConversationEntry(speaker="user", text=f"{heading}\n\n{body}"))
+    entries.extend(ConversationEntry(speaker=line.speaker, text=line.text) for line in asked.talk)
+    return entries
 
 
 def fitting(names: Sequence[str], room: int) -> list[str]:
@@ -191,6 +208,34 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return ResolveFailed(type="failed", reason="internal", detail="Picking the folder ended without a result.")
+
+    async def comprehend(self, asked: ComprehendRequest) -> ComprehendReply:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="comprehend",
+            prompt_version=get_prompt("comprehend").version,
+            messages=comprehend_messages(asked),
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="Comprehension"),
+            max_output_tokens=COMPREHEND_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        understanding = Comprehension.model_validate_json(text)
+                        log.info("understood the job %d%% sure, with %d open questions", understanding.sure, len(understanding.open), extra=context)
+                        return ComprehendDone(type="comprehended", understanding=understanding, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not understand the job: %s", reason, extra=context)
+                        return ComprehendFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return ComprehendFailed(type="failed", reason="internal", detail="Understanding the job ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

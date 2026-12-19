@@ -4,6 +4,7 @@ import {
   BlockerCheck,
   ChangeHowTo,
   CommandFrame,
+  ComprehendReply,
   ConfirmationAnswered,
   DeviceList,
   EngineId,
@@ -59,6 +60,8 @@ import {
   type ConfirmDecision,
   type ConfirmationStrictness,
   type DrillKind,
+  type Comprehension,
+  type ComprehendRequest,
 } from "@venom/contracts";
 import { liveChallengeText } from "@venom/safety/texts";
 import type {
@@ -117,6 +120,7 @@ export type Revocation = "removed" | "unauthorized";
 
 export type HaltResult = { readonly ok: true; readonly receipt: StopReceipt } | Exclude<Result<never>, { ok: true }>;
 export type FolderPick = { readonly ok: true; readonly choice: number | null } | Exclude<Result<never>, { ok: true }>;
+export type Comprehended = { readonly ok: true; readonly understanding: Comprehension } | Exclude<Result<never>, { ok: true }>;
 
 const closeReasons: ReadonlyMap<number, Revocation> = new Map([
   [4401, "unauthorized"],
@@ -361,6 +365,18 @@ export class GatewayClient {
       return result;
     }
     return { ok: true, choice: result.value.type === "resolved" ? result.value.choice : null };
+  }
+
+  async comprehend(asked: Omit<ComprehendRequest, "request_id">): Promise<Comprehended> {
+    const result = await this.#api.request("POST", "/v1/comprehend", { schema: ComprehendReply, body: asked, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return result;
+    }
+    if (result.value.type === "failed") {
+      return { ok: false, code: "internal", reason: "VENOM could not think this job through right now. Try again in a moment." };
+    }
+    return { ok: true, understanding: result.value.understanding };
   }
 
   async chooseEngine(engine: unknown): Promise<PowerResult> {

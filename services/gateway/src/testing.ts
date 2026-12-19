@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, NextMove, TurnEvent, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type HearRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ResolveReply, type ResolveRequest, type ScreenOpen, type SpeakRequest, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
+import { EngineId, NextMove, TurnEvent, type Comprehension, type ComprehendReply, type ComprehendRequest, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type HearRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ResolveReply, type ResolveRequest, type ScreenOpen, type SpeakRequest, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
 import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
@@ -17,6 +17,7 @@ export type JudgeScript = (request: JudgeRequest) => JudgeReply | Promise<JudgeR
 export type GuardScript = (request: GuardRequest) => GuardReply | Promise<GuardReply>;
 
 export type ResolveScript = (request: ResolveRequest) => ResolveReply | Promise<ResolveReply>;
+export type ComprehendScript = (request: ComprehendRequest) => ComprehendReply | Promise<ComprehendReply>;
 
 export interface ScriptedBrain extends Brain {
   readonly requests: TurnRequest[];
@@ -26,6 +27,7 @@ export interface ScriptedBrain extends Brain {
   readonly judged: JudgeRequest[];
   readonly guarded: GuardRequest[];
   readonly resolved: ResolveRequest[];
+  readonly comprehended: ComprehendRequest[];
   readonly heard: HearRequest[];
   readonly said: SpeakRequest[];
   hears: string | null;
@@ -35,6 +37,7 @@ export interface ScriptedBrain extends Brain {
   hearing: JudgeScript;
   guardian: GuardScript;
   resolver: ResolveScript;
+  comprehender: ComprehendScript;
   doctored: DoctorReply | "unreachable";
   diagnosed: number;
   available: readonly EngineId[];
@@ -110,6 +113,10 @@ export function resolveAs(choice: number | null, usage: TokenUsage = scriptedUsa
   return () => ({ type: "resolved", choice, model: "scripted-finder", usage });
 }
 
+export function comprehendAs(understanding: Comprehension, usage: TokenUsage = scriptedUsage): ComprehendScript {
+  return () => ({ type: "comprehended", understanding, model: "scripted-reader", usage });
+}
+
 export function teachWith(draft: TaughtHowTo, usage: TokenUsage = scriptedUsage): TeachScript {
   return () => ({ type: "taught", draft, model: "scripted-teacher", usage });
 }
@@ -125,6 +132,7 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     judged: [],
     guarded: [],
     resolved: [],
+    comprehended: [],
     heard: [],
     said: [],
     hears: "open chrome",
@@ -134,6 +142,7 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     hearing: () => ({ type: "failed", reason: "not_configured", detail: "No judgement was scripted." }),
     guardian: guardAs(null),
     resolver: resolveAs(null),
+    comprehender: () => ({ type: "failed", reason: "not_configured", detail: "No understanding was scripted." }),
     doctored: { blocker: "models", balance: null },
     diagnosed: 0,
     available: EngineId.options,
@@ -161,6 +170,10 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     async resolve(request) {
       brain.resolved.push(request);
       return brain.resolver(request);
+    },
+    async comprehend(request) {
+      brain.comprehended.push(request);
+      return brain.comprehender(request);
     },
     async hear(request) {
       brain.heard.push(request);

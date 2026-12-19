@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { FindResult, FoundFile } from "../../../shared/bridge.ts";
 import { bytesWords, canHand, understoodPercent, type JobActivity, type ReadCard } from "../jobs-view.ts";
 import { button } from "../ui.ts";
 import { Icon, type IconName } from "./Icon.tsx";
+import type { InsideOrigin } from "./InsideCore.tsx";
 
 export interface JobWriteProps {
   readonly desc: string;
@@ -14,6 +15,9 @@ export interface JobWriteProps {
   readonly reading: boolean;
   readonly cards: readonly ReadCard[];
   readonly activity: readonly JobActivity[];
+  readonly sure: number | null;
+  readonly thinking: boolean;
+  readonly onInside: (origin: InsideOrigin) => void;
   readonly onFind: () => void;
   readonly onRead: (file: FoundFile) => void;
   readonly onReadAll: () => void;
@@ -67,10 +71,14 @@ function Panel({ label, icon, tone = "neon", children, aside }: { readonly label
   );
 }
 
-function Core({ percent, busy }: { readonly percent: number; readonly busy: boolean }) {
+function Core({ percent, busy, ready, onInside }: { readonly percent: number; readonly busy: boolean; readonly ready: boolean; readonly onInside: (origin: InsideOrigin) => void }) {
   const track = 2 * Math.PI * 104;
+  const enter = (event: MouseEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    onInside({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+  };
   return (
-    <div className="relative aspect-square w-[300px] max-w-full" role="img" aria-label={`${percent} percent understood`}>
+    <button type="button" disabled={!ready} onClick={enter} title={ready ? "Step inside VENOM" : "Write the job first"} aria-label={`${percent} percent understood. Step inside VENOM`} className="inside-core relative aspect-square w-[300px] max-w-full">
       <div className="holo-breathe absolute inset-[14%] rounded-full bg-[radial-gradient(circle,var(--holo-core),transparent_70%)]" />
       <div className={`holo-beam absolute inset-[4%] rounded-full ${busy ? "holo-spin-fast" : "holo-spin"}`} />
       <svg viewBox="0 0 360 360" className="holo-spin absolute inset-0 h-full w-full" aria-hidden="true">
@@ -103,7 +111,7 @@ function Core({ percent, busy }: { readonly percent: number; readonly busy: bool
         <span className="text-[54px] leading-none font-extrabold text-ink italic tabular-nums">{percent}%</span>
         <span className="holo-label holo-neon mt-1.5 text-[16px]">Understood</span>
       </div>
-    </div>
+    </button>
   );
 }
 
@@ -220,10 +228,10 @@ function Live({ activity }: { readonly activity: readonly JobActivity[] }) {
 }
 
 export function JobWrite(props: JobWriteProps) {
-  const { desc, onDesc, folder, onFolder, finding, found, reading, cards, activity, onFind, onRead, onReadAll, onBack, onSave } = props;
+  const { desc, onDesc, folder, onFolder, finding, found, reading, cards, activity, sure, thinking, onInside, onFind, onRead, onReadAll, onBack, onSave } = props;
   const files = found !== null && found.ok ? found.files.length : 0;
   const understood = cards.filter((card) => card.result.ok).length;
-  const percent = understoodPercent(files, cards);
+  const percent = sure ?? understoodPercent(files, cards);
 
   return (
     <section aria-label="Place a job" className="holo relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-panel">
@@ -310,7 +318,11 @@ export function JobWrite(props: JobWriteProps) {
           </div>
 
           <div className="flex min-w-0 flex-[1_1_300px] flex-col items-center gap-4">
-            <Core percent={percent} busy={finding || reading} />
+            <Core percent={percent} busy={finding || reading || thinking} ready={canHand(desc)} onInside={onInside} />
+            <span className={`holo-pill ${canHand(desc) ? "inside-bob" : "opacity-60"}`}>
+              <Icon name={canHand(desc) ? "arrow" : "prompt"} className="h-3.5 w-3.5" />
+              {canHand(desc) ? "Click the core to step inside" : "Write the job, then step inside"}
+            </span>
             <div className="grid w-full max-w-[360px] grid-cols-3 gap-3">
               <Stat icon="search" value={String(files)} label={files === 1 ? "File found" : "Files found"} />
               <Stat icon="eye" value={`${understood}/${files}`} label="Read" />

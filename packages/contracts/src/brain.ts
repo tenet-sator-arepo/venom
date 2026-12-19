@@ -97,7 +97,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -443,6 +443,81 @@ export const ResolveFailed = z
 
 export const ResolveReply = z.discriminatedUnion("type", [ResolveDone, ResolveFailed]).register(contracts, { id: "ResolveReply" });
 
+export const comprehendLimits = { job: 4000, files: 8, name: 260, text: 15_000, parts: 120, notes: 20, note: 600, talk: 20, said: 2000, steps: 8, step: 300, about: 600, points: 8, point: 300, sections: 12, section: 120, open: 4, question: 300, choices: 4, choice: 80, reply: 2400 } as const;
+
+export const ComprehendFile = z
+  .strictObject({
+    name: z.string().min(1).max(comprehendLimits.name),
+    kind: z.enum(["image", "video", "doc", "other"]),
+    parts: z.string().max(comprehendLimits.parts),
+    text: z.string().max(comprehendLimits.text),
+  })
+  .register(contracts, { id: "ComprehendFile" });
+
+export const ComprehendLine = z
+  .strictObject({
+    speaker: Speaker,
+    text: z.string().min(1).max(comprehendLimits.said),
+  })
+  .register(contracts, { id: "ComprehendLine" });
+
+export const ComprehendRequest = z
+  .strictObject({
+    request_id: Id,
+    job: z.string().min(1).max(comprehendLimits.job),
+    files: z.array(ComprehendFile).max(comprehendLimits.files),
+    notes: z.array(z.string().min(1).max(comprehendLimits.note)).max(comprehendLimits.notes),
+    talk: z.array(ComprehendLine).max(comprehendLimits.talk),
+  })
+  .register(contracts, { id: "ComprehendRequest" });
+
+export const FileGist = z
+  .strictObject({
+    name: z.string().min(1).max(comprehendLimits.name),
+    about: z.string().min(1).max(comprehendLimits.about),
+    points: z.array(z.string().min(1).max(comprehendLimits.point)).max(comprehendLimits.points),
+    sections: z.array(z.string().min(1).max(comprehendLimits.section)).max(comprehendLimits.sections),
+  })
+  .register(contracts, { id: "FileGist" });
+
+export const OpenQuestion = z
+  .strictObject({
+    question: z.string().min(1).max(comprehendLimits.question),
+    choices: z.array(z.string().min(1).max(comprehendLimits.choice)).max(comprehendLimits.choices),
+  })
+  .register(contracts, { id: "OpenQuestion" });
+
+export const Comprehension = z
+  .strictObject({
+    goal: z.string().min(1).max(comprehendLimits.about),
+    steps: z.array(z.string().min(1).max(comprehendLimits.step)).min(1).max(comprehendLimits.steps),
+    deliverable: z.string().min(1).max(comprehendLimits.step),
+    sure: z.int().min(0).max(100),
+    files: z.array(FileGist).max(comprehendLimits.files),
+    open: z.array(OpenQuestion).max(comprehendLimits.open),
+    reply: z.string().min(1).max(comprehendLimits.reply).nullable(),
+  })
+  .register(contracts, { id: "Comprehension" });
+
+export const ComprehendDone = z
+  .strictObject({
+    type: z.literal("comprehended"),
+    understanding: Comprehension,
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "ComprehendDone" });
+
+export const ComprehendFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "ComprehendFailed" });
+
+export const ComprehendReply = z.discriminatedUnion("type", [ComprehendDone, ComprehendFailed]).register(contracts, { id: "ComprehendReply" });
+
 export const DoctorReply = z
   .strictObject({
     blocker: BlockerKind.exclude(["brain"]).nullable(),
@@ -504,4 +579,13 @@ export type ResolveRequest = z.infer<typeof ResolveRequest>;
 export type ResolveDone = z.infer<typeof ResolveDone>;
 export type ResolveFailed = z.infer<typeof ResolveFailed>;
 export type ResolveReply = z.infer<typeof ResolveReply>;
+export type ComprehendFile = z.infer<typeof ComprehendFile>;
+export type ComprehendLine = z.infer<typeof ComprehendLine>;
+export type ComprehendRequest = z.infer<typeof ComprehendRequest>;
+export type FileGist = z.infer<typeof FileGist>;
+export type OpenQuestion = z.infer<typeof OpenQuestion>;
+export type Comprehension = z.infer<typeof Comprehension>;
+export type ComprehendDone = z.infer<typeof ComprehendDone>;
+export type ComprehendFailed = z.infer<typeof ComprehendFailed>;
+export type ComprehendReply = z.infer<typeof ComprehendReply>;
 export type DoctorReply = z.infer<typeof DoctorReply>;
