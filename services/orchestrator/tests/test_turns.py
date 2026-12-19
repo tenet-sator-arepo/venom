@@ -592,3 +592,16 @@ async def test_ignores_a_choice_that_is_not_in_the_list() -> None:
 
     assert isinstance(reply, ResolveDone)
     assert reply.choice is None
+
+
+async def test_sends_only_the_folders_that_fit_in_one_message_and_keeps_their_numbers() -> None:
+    provider = ScriptedProvider({"quick": [structured('{"choice": 299}', "quick")]})
+    folders = [f"Desktop\\RSwitch\\{number:03d} {'x' * 200}" for number in range(1, 301)]
+    reply = await resolve_with(provider).resolve(asked("the Documentation folder in RSwitch", folders))
+
+    sent = provider.calls[0].turns[0].text
+    assert len(sent) <= 16_000
+    assert sent.startswith("The folders VENOM can see, numbered:\n1. Desktop\\RSwitch\\001 ")
+    assert sent.endswith("What the user typed: the Documentation folder in RSwitch")
+    assert isinstance(reply, ResolveDone)
+    assert reply.choice is None

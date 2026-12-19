@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { bytesWords, canHand, jobCard, jobCards, jobStatusWord, jobToCard, talkWaiting } from "../src/renderer/src/jobs-view.ts";
+import { bytesWords, canHand, clockWords, jobCard, jobCards, jobStatusWord, jobToCard, latestActivity, talkWaiting, understoodPercent, type JobActivity, type ReadCard } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -87,5 +87,29 @@ describe("jobs as the user sees them", () => {
     expect(bytesWords(2048)).toBe("2.0 KB");
     expect(bytesWords(1024 * 700)).toBe("700 KB");
     expect(bytesWords(1024 * 1024 * 3)).toBe("3.0 MB");
+  });
+});
+
+describe("the job page's live reading", () => {
+  const read = (name: string, ok: boolean): ReadCard => ({
+    key: `${name}:${ok}`,
+    name,
+    result: ok ? { ok: true, sense: { name, kind: "doc", parts: "7 pages", snippet: "x" } } : { ok: false, reason: "locked" },
+  });
+
+  it("counts a file as understood once, and never a file it could not read", () => {
+    expect(understoodPercent(0, [])).toBe(0);
+    expect(understoodPercent(3, [read("a.pdf", true)])).toBe(33);
+    expect(understoodPercent(2, [read("a.pdf", true), read("a.pdf", true), read("b.png", false)])).toBe(50);
+    expect(understoodPercent(1, [read("a.pdf", true), read("b.pdf", true)])).toBe(100);
+  });
+
+  it("writes the clock with seconds, and keeps the newest steps with only the last one still going", () => {
+    expect(clockWords(new Date(2026, 11, 18, 9, 4, 2))).toBe("09:04:02");
+    const step = (key: string): JobActivity => ({ key, at: "18:04:02", text: key, state: "now" });
+    const list = ["1", "2", "3", "4", "5"].reduce<readonly JobActivity[]>((sofar, key) => latestActivity(sofar, step(key)), []);
+    expect(list.map((item) => item.key)).toEqual(["2", "3", "4", "5"]);
+    expect(list.map((item) => item.state)).toEqual(["done", "done", "done", "now"]);
+    expect(latestActivity([{ ...step("1"), state: "trouble" }], step("2"))[0]?.state).toBe("trouble");
   });
 });

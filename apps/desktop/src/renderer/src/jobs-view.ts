@@ -1,5 +1,5 @@
 import type { Task, TaskStatus } from "@venom/contracts";
-import type { Job } from "../../shared/bridge.ts";
+import type { Job, ReadResult } from "../../shared/bridge.ts";
 
 export interface JobCard {
   readonly id: string;
@@ -71,3 +71,33 @@ export const talkWaiting = {
   title: "Talk is waiting on your microphone",
   body: "Once the microphone is open, tap the orb and just talk. VENOM watches your screen, takes it in, and saves the job.",
 } as const;
+
+export interface ReadCard {
+  readonly key: string;
+  readonly name: string;
+  readonly result: ReadResult;
+}
+
+export interface JobActivity {
+  readonly key: string;
+  readonly at: string;
+  readonly text: string;
+  readonly state: "done" | "now" | "trouble";
+}
+
+export function understoodPercent(found: number, cards: readonly ReadCard[]): number {
+  if (found === 0) {
+    return 0;
+  }
+  const understood = new Set(cards.filter((card) => card.result.ok).map((card) => card.name)).size;
+  return Math.min(100, Math.round((understood / found) * 100));
+}
+
+export function clockWords(date: Date): string {
+  return [date.getHours(), date.getMinutes(), date.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+export function latestActivity(list: readonly JobActivity[], next: JobActivity, keep = 4): readonly JobActivity[] {
+  const settled = list.map((item) => (item.state === "now" ? { ...item, state: "done" as const } : item));
+  return [...settled, next].slice(-keep);
+}

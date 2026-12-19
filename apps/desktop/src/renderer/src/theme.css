@@ -1107,3 +1107,313 @@ html[data-theme="light"] .jobcard {
     transform: none;
   }
 }
+
+@layer components {
+  .holo {
+    --holo-bg: #010302;
+    --holo-card-top: rgba(16, 28, 20, 0.98);
+    --holo-card-bottom: rgba(3, 7, 5, 0.99);
+    --holo-frame: rgba(255, 255, 255, 0.1);
+    --holo-hi: rgba(255, 255, 255, 0.1);
+    --holo-field: #020805;
+    --holo-line: rgba(255, 255, 255, 0.1);
+    --holo-neon: #2df06a;
+    --holo-neon-soft: #9dffbd;
+    --holo-ink-neon: #5dff95;
+    --holo-bloom: rgba(34, 229, 95, 0.16);
+    --holo-ring: rgba(34, 229, 95, 0.9);
+    --holo-drop: rgba(0, 0, 0, 0.9);
+    --holo-core: rgba(45, 240, 106, 0.28);
+    --holo-grid: rgba(93, 255, 149, 0.04);
+    --holo-gold: #ffc93c;
+    --holo-gold-soft: #ffe39a;
+    --holo-aurora: radial-gradient(42% 48% at 14% 16%, rgba(34, 229, 95, 0.3), transparent 70%), radial-gradient(36% 44% at 88% 10%, rgba(93, 255, 149, 0.18), transparent 70%), radial-gradient(46% 52% at 78% 92%, rgba(20, 184, 74, 0.26), transparent 70%), radial-gradient(40% 50% at 24% 96%, rgba(0, 220, 170, 0.14), transparent 70%), radial-gradient(28% 34% at 52% 40%, rgba(157, 255, 189, 0.08), transparent 70%);
+    background: var(--holo-bg);
+  }
+
+  html[data-theme="light"] .holo {
+    --holo-bg: #f4f8f5;
+    --holo-card-top: #ffffff;
+    --holo-card-bottom: #f6faf7;
+    --holo-frame: #e2ebe5;
+    --holo-hi: #ffffff;
+    --holo-field: #f3f7f4;
+    --holo-line: #e2ebe5;
+    --holo-neon: #14b84a;
+    --holo-neon-soft: #8fe8ac;
+    --holo-ink-neon: #0b8a35;
+    --holo-bloom: rgba(34, 229, 95, 0.12);
+    --holo-ring: rgba(20, 184, 74, 0.35);
+    --holo-drop: rgba(20, 60, 35, 0.35);
+    --holo-core: rgba(20, 184, 74, 0.14);
+    --holo-grid: rgba(11, 138, 53, 0.045);
+    --holo-gold: #9a6700;
+    --holo-gold-soft: #ffd75e;
+    --holo-aurora: radial-gradient(42% 48% at 14% 16%, rgba(34, 229, 95, 0.22), transparent 70%), radial-gradient(36% 44% at 88% 10%, rgba(143, 232, 172, 0.3), transparent 70%), radial-gradient(46% 52% at 78% 92%, rgba(34, 229, 95, 0.16), transparent 70%), radial-gradient(40% 50% at 24% 96%, rgba(0, 200, 160, 0.1), transparent 70%), radial-gradient(28% 34% at 52% 40%, rgba(255, 255, 255, 0.7), transparent 70%);
+  }
+
+  .holo-grid {
+    background-image: linear-gradient(var(--holo-grid) 1px, transparent 1px), linear-gradient(90deg, var(--holo-grid) 1px, transparent 1px);
+    background-size: 44px 44px;
+    -webkit-mask: radial-gradient(80% 70% at 50% 40%, #000, transparent);
+    mask: radial-gradient(80% 70% at 50% 40%, #000, transparent);
+  }
+
+  .holo-aurora {
+    background: var(--holo-aurora);
+    animation: holo-aurora 28s ease-in-out infinite alternate;
+  }
+
+  .holo-edge {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: 26px;
+    padding: 1.6px;
+    background: var(--holo-frame);
+    box-shadow: 0 24px 50px -22px var(--holo-drop), 0 0 50px -20px var(--holo-ring);
+  }
+
+  .holo-edge::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 170%;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    background: conic-gradient(from 0deg, transparent 0deg, var(--holo-neon) 50deg, var(--holo-neon-soft) 95deg, transparent 150deg, transparent 220deg, var(--holo-neon) 300deg, transparent 340deg);
+    animation: holo-spin 6s linear infinite;
+  }
+
+  .holo-edge-gold::before {
+    background: conic-gradient(from 0deg, transparent 0deg, var(--holo-gold) 50deg, var(--holo-gold-soft) 95deg, transparent 150deg, transparent 220deg, var(--holo-gold) 300deg, transparent 340deg);
+  }
+
+  .holo-cut {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 24.5px;
+    background: linear-gradient(180deg, var(--holo-card-top), var(--holo-card-bottom));
+    box-shadow: inset 0 1px 0 var(--holo-hi);
+  }
+
+  .holo-cut::before {
+    content: "";
+    position: absolute;
+    top: -80px;
+    right: -48px;
+    width: 192px;
+    height: 192px;
+    border-radius: 50%;
+    background: var(--holo-bloom);
+    filter: blur(48px);
+    pointer-events: none;
+  }
+
+  .holo-cut > * {
+    position: relative;
+  }
+
+  .holo-field {
+    background: var(--holo-field);
+    border: 1px solid var(--holo-line);
+  }
+
+  .holo-label {
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+
+  .holo-neon {
+    color: var(--holo-ink-neon);
+  }
+
+  .holo-gold {
+    color: var(--holo-gold);
+  }
+
+  .holo-shine {
+    background: linear-gradient(90deg, var(--holo-ink-neon), var(--holo-neon));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    padding-right: 0.08em;
+  }
+
+  .holo-chip,
+  .holo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .holo-chip {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--holo-line);
+    background: var(--holo-field);
+    color: var(--color-ink);
+    font-size: 12px;
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .holo-chip:hover:not(:disabled) {
+    border-color: var(--holo-neon);
+    color: var(--holo-ink-neon);
+  }
+
+  .holo-chip:disabled {
+    opacity: 0.45;
+  }
+
+  .holo-pill {
+    border-radius: 999px;
+    padding: 5px 12px;
+    background: var(--holo-field);
+    border: 1px solid var(--holo-line);
+    color: var(--holo-ink-neon);
+    font-size: 11px;
+  }
+
+  .holo-badge-doc {
+    background: linear-gradient(160deg, #ff8a8a, #e5383b 60%, #b31818);
+  }
+
+  .holo-badge-image {
+    background: linear-gradient(160deg, #c4b5fd, #8b5cf6 60%, #6d28d9);
+  }
+
+  .holo-badge-video {
+    background: linear-gradient(160deg, #93c5fd, #2563eb 60%, #1e40af);
+  }
+
+  .holo-badge-other {
+    background: linear-gradient(160deg, #a1a1aa, #52525b 60%, #27272a);
+  }
+
+  .holo-beam {
+    background: conic-gradient(from 0deg, transparent 0deg, var(--holo-bloom) 40deg, var(--holo-neon) 70deg, transparent 72deg);
+    -webkit-mask: radial-gradient(circle, transparent 62%, #000 63%, #000 66%, transparent 67%);
+    mask: radial-gradient(circle, transparent 62%, #000 63%, #000 66%, transparent 67%);
+  }
+
+  .holo-orbit {
+    background: var(--holo-neon);
+    box-shadow: 0 0 14px var(--holo-neon);
+  }
+
+  .holo-arc {
+    filter: drop-shadow(0 0 8px var(--holo-neon));
+    transition: stroke-dasharray 0.9s var(--ease-ui);
+  }
+
+  .holo-float {
+    background: var(--holo-neon);
+    box-shadow: 0 0 8px var(--holo-neon);
+    animation: holo-float 9s linear infinite;
+  }
+
+  .holo-spin {
+    animation: holo-spin 26s linear infinite;
+  }
+
+  .holo-spin-fast {
+    animation: holo-spin 4s linear infinite;
+  }
+
+  .holo-spin-back {
+    animation: holo-spin 40s linear infinite reverse;
+  }
+
+  .holo-breathe {
+    animation: holo-breathe 4s ease-in-out infinite;
+  }
+
+  .holo-flow {
+    animation: holo-flow 6s linear infinite;
+  }
+
+  .holo-rise {
+    animation: holo-rise 0.6s var(--ease-ui);
+  }
+
+  @keyframes holo-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes holo-breathe {
+    0%,
+    100% {
+      opacity: 0.6;
+      transform: scale(0.95);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.05);
+    }
+  }
+
+  @keyframes holo-flow {
+    to {
+      stroke-dashoffset: -240;
+    }
+  }
+
+  @keyframes holo-aurora {
+    0% {
+      transform: translate(0, 0) rotate(0deg) scale(1);
+    }
+    50% {
+      transform: translate(4%, -3%) rotate(6deg) scale(1.06);
+    }
+    100% {
+      transform: translate(-3%, 3%) rotate(-5deg) scale(1.02);
+    }
+  }
+
+  @keyframes holo-float {
+    0% {
+      transform: translateY(0);
+      opacity: 0;
+    }
+    15%,
+    85% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(-260px);
+      opacity: 0;
+    }
+  }
+
+  @keyframes holo-rise {
+    from {
+      transform: translateY(10px);
+      opacity: 0.4;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .holo-edge::before,
+    .holo-aurora,
+    .holo-spin,
+    .holo-spin-fast,
+    .holo-spin-back,
+    .holo-breathe,
+    .holo-flow,
+    .holo-rise,
+    .holo-float {
+      animation: none;
+    }
+  }
+}

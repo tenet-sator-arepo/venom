@@ -1,9 +1,10 @@
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FindResult, FoundFile, NewJob, ReadResult } from "../../../shared/bridge.ts";
-import { bytesWords, canHand, talkWaiting, type JobCard } from "../jobs-view.ts";
-import { button, field, mark } from "../ui.ts";
-import { Icon, type IconName } from "./Icon.tsx";
+import { canHand, clockWords, latestActivity, talkWaiting, type JobActivity, type JobCard, type ReadCard } from "../jobs-view.ts";
+import { button, mark } from "../ui.ts";
+import { Icon } from "./Icon.tsx";
+import { JobWrite } from "./JobWrite.tsx";
 import { Place } from "./Place.tsx";
 
 export interface JobsPlaceProps {
@@ -12,19 +13,6 @@ export interface JobsPlaceProps {
   readonly onFind: (folder: string) => Promise<FindResult>;
   readonly onRead: (path: string) => Promise<ReadResult>;
 }
-
-interface ReadCard {
-  readonly key: string;
-  readonly name: string;
-  readonly result: ReadResult;
-}
-
-const kindIcon: Record<FoundFile["kind"], IconName> = {
-  image: "screen",
-  video: "play",
-  doc: "file",
-  other: "file",
-};
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -100,184 +88,6 @@ function Home({ jobs, onWrite, onTalk }: { readonly jobs: readonly JobCard[]; re
   );
 }
 
-function CardHead({ icon, title, hint }: { readonly icon: IconName; readonly title: string; readonly hint?: string }) {
-  return (
-    <div className="mb-4 flex items-center gap-3.5">
-      <span className="tile-green grid h-10 w-10 shrink-0 place-items-center rounded-[12px]">
-        <Icon name={icon} className="h-[18px] w-[18px]" />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <h3 className="text-[18px] font-bold text-ink">{title}</h3>
-        {hint !== undefined && <p className={field.hint}>{hint}</p>}
-      </div>
-    </div>
-  );
-}
-
-function Scan({ folder }: { readonly folder: string }) {
-  return (
-    <div className="jobscan">
-      <div className="jobscan-grid" />
-      <div className="jobscan-rays" />
-      <div className="jobscan-blue" />
-      <div className="jobscan-bloom" />
-      <div className="jobscan-cap">
-        <span className="led h-2 w-2" />
-        Looking in {folder || "your folders"}…
-      </div>
-    </div>
-  );
-}
-
-function Found({ result, reading, onRead, onReadAll }: { readonly result: FindResult; readonly reading: boolean; readonly onRead: (file: FoundFile) => void; readonly onReadAll: () => void }) {
-  if (!result.ok) {
-    return (
-      <div className="glass flex items-start gap-3 rounded-panel px-5 py-4 text-[13.5px] text-status-wait">
-        <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
-        <span>{result.reason}</span>
-      </div>
-    );
-  }
-  if (result.files.length === 0) {
-    return <div className="glass rounded-panel px-5 py-8 text-center text-[14px] text-ink-muted">VENOM looked, but found no files there.</div>;
-  }
-  return (
-    <section className="glass rounded-panel p-5">
-      <div className="mb-3 flex items-center gap-3">
-        <span className="tile-green grid h-9 w-9 shrink-0 place-items-center rounded-[11px]">
-          <Icon name="check" className="h-[17px] w-[17px]" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h3 className="text-[16px] font-bold text-ink">
-            VENOM found {result.files.length} {result.files.length === 1 ? "thing" : "things"}
-          </h3>
-          <p className="truncate font-mono text-[11.5px] text-ink-muted">{result.folder}</p>
-        </div>
-        <button type="button" disabled={reading} onClick={onReadAll} className={`${button.primary} h-9 px-4 text-[13px]`}>
-          <Icon name="eye" className="h-4 w-4" />
-          Read all
-        </button>
-      </div>
-      <ul className="flex flex-col gap-2">
-        {result.files.map((file) => (
-          <li key={file.path} className="well flex items-center gap-3 rounded-2xl px-3.5 py-2.5">
-            <span className="glass grid h-9 w-9 shrink-0 place-items-center rounded-[11px] text-ink">
-              <Icon name={kindIcon[file.kind]} className="h-[17px] w-[17px]" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-semibold text-ink">{file.name}</span>
-              <span className="truncate font-mono text-[11px] text-ink-muted">{bytesWords(file.bytes)}</span>
-            </span>
-            <button type="button" disabled={reading} onClick={() => onRead(file)} className={`${button.secondary} h-9 px-4 text-[13px]`}>
-              Read
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function See({ reading, label, eclipseKey, cards }: { readonly reading: boolean; readonly label: string; readonly eclipseKey: number; readonly cards: readonly ReadCard[] }) {
-  return (
-    <section className="glass rounded-panel p-5">
-      <CardHead icon="eye" title="How VENOM sees it" hint="Its understanding rises out of the eclipse as it reads." />
-      <div className="jobsee">
-        <div className="jobsee-stars" />
-        {reading && (
-          <>
-            <div key={eclipseKey} className="jobeclipse">
-              <div className="jobeclipse-rays" />
-              <div className="jobeclipse-sun" />
-              <div className="jobeclipse-moon" />
-              <div className="jobeclipse-corona" />
-            </div>
-            <div className="jobeclipse-label">{label}</div>
-          </>
-        )}
-        {cards.length === 0 && !reading && <div className="jobsee-hint">Hit Read, and watch VENOM take it in.</div>}
-        <div className="jobsee-cards">
-          {cards.map((card) => (
-            <div key={card.key} className="jobcard">
-              <div className="mb-1.5 flex items-center gap-2.5">
-                <Icon name={card.result.ok ? kindIcon[card.result.sense.kind] : "warning"} className={`h-4 w-4 shrink-0 ${card.result.ok ? "text-green-300" : "text-status-wait"}`} />
-                <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{card.name}</span>
-                {card.result.ok ? (
-                  <span className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.12em] text-green-300 uppercase">
-                    <Icon name="check" className="h-3.5 w-3.5" />
-                    Understood
-                  </span>
-                ) : (
-                  <span className="font-mono text-[10px] tracking-[0.12em] text-status-wait uppercase">Couldn't read</span>
-                )}
-              </div>
-              {card.result.ok ? (
-                <p className="text-[13.5px] leading-snug text-ink">
-                  <span className="text-green-300">{card.result.sense.parts}.</span> {card.result.sense.snippet}
-                </p>
-              ) : (
-                <p className="text-[13.5px] leading-snug text-ink-muted">{card.result.reason}</p>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-interface WriteBodyProps {
-  readonly desc: string;
-  readonly onDesc: (text: string) => void;
-  readonly folder: string;
-  readonly onFolder: (text: string) => void;
-  readonly finding: boolean;
-  readonly found: FindResult | null;
-  readonly reading: boolean;
-  readonly label: string;
-  readonly eclipseKey: number;
-  readonly cards: readonly ReadCard[];
-  readonly onFind: () => void;
-  readonly onRead: (file: FoundFile) => void;
-  readonly onReadAll: () => void;
-}
-
-function WriteBody(props: WriteBodyProps) {
-  const { desc, onDesc, folder, onFolder, finding, found, reading, label, eclipseKey, cards, onFind, onRead, onReadAll } = props;
-  return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4">
-      <section className="glass rounded-panel p-6">
-        <CardHead icon="prompt" title="Describe the job" />
-        <textarea className={field.input} rows={5} value={desc} onChange={(event) => onDesc(event.target.value)} />
-      </section>
-
-      <section className="glass rounded-panel p-6">
-        <CardHead icon="search" title="Point VENOM at your files" />
-        <div className="flex items-center gap-2.5">
-          <input
-            className={field.text}
-            value={folder}
-            onChange={(event) => onFolder(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                onFind();
-              }
-            }}
-          />
-          <button type="button" disabled={folder.trim() === "" || finding} onClick={onFind} className={`${button.primary} shrink-0`}>
-            <Icon name="search" className="h-4 w-4" />
-            Find
-          </button>
-        </div>
-      </section>
-
-      {finding && <Scan folder={folder} />}
-      {!finding && found !== null && <Found result={found} reading={reading} onRead={onRead} onReadAll={onReadAll} />}
-      {!finding && found !== null && found.ok && found.files.length > 0 && <See reading={reading} label={label} eclipseKey={eclipseKey} cards={cards} />}
-    </div>
-  );
-}
-
 function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   return createPortal(
     <div className="fixed inset-0 z-40 grid place-items-center bg-black/55 backdrop-blur-[3px]" onClick={onClose}>
@@ -302,9 +112,13 @@ export function JobsPlace({ jobs, onSave, onFind, onRead }: JobsPlaceProps) {
   const [found, setFound] = useState<FindResult | null>(null);
   const [cards, setCards] = useState<readonly ReadCard[]>([]);
   const [reading, setReading] = useState(false);
-  const [label, setLabel] = useState("");
-  const [eclipseKey, setEclipseKey] = useState(0);
+  const [activity, setActivity] = useState<readonly JobActivity[]>([]);
   const [talking, setTalking] = useState(false);
+
+  const note = useCallback((text: string, state: JobActivity["state"]) => {
+    const now = new Date();
+    setActivity((list) => latestActivity(list, { key: `${now.getTime()}:${text}`, at: clockWords(now), text, state }));
+  }, []);
 
   const find = useCallback(async () => {
     if (folder.trim() === "" || finding) {
@@ -313,22 +127,27 @@ export function JobsPlace({ jobs, onSave, onFind, onRead }: JobsPlaceProps) {
     setFinding(true);
     setFound(null);
     setCards([]);
-    const [result] = await Promise.all([onFind(folder), wait(1200)]);
+    note(`Looking for ${folder.trim()}`, "now");
+    const [result] = await Promise.all([onFind(folder), wait(900)]);
     setFound(result);
     setFinding(false);
-  }, [folder, finding, onFind]);
+    if (result.ok) {
+      note(`Found ${result.files.length} ${result.files.length === 1 ? "file" : "files"} in ${result.folder.split(/[\\/]/).pop() ?? result.folder}`, "done");
+    } else {
+      note("Could not find that folder", "trouble");
+    }
+  }, [folder, finding, note, onFind]);
 
   const readOne = useCallback(
     async (file: FoundFile) => {
       setReading(true);
-      setEclipseKey((key) => key + 1);
-      setLabel(`Reading ${file.name}`);
-      const [result] = await Promise.all([onRead(file.path), wait(1600)]);
-      setCards((prev) => [...prev, { key: `${file.path}:${Date.now()}`, name: file.name, result }]);
-      setLabel("");
+      note(`Reading ${file.name}`, "now");
+      const [result] = await Promise.all([onRead(file.path), wait(900)]);
+      setCards((prev) => [...prev.filter((card) => card.name !== file.name), { key: `${file.path}:${Date.now()}`, name: file.name, result }]);
+      note(result.ok ? `Understood ${file.name}` : `Could not read ${file.name}`, result.ok ? "done" : "trouble");
       setReading(false);
     },
-    [onRead],
+    [note, onRead],
   );
 
   const readAll = useCallback(async () => {
@@ -350,53 +169,36 @@ export function JobsPlace({ jobs, onSave, onFind, onRead }: JobsPlaceProps) {
     setFolder("");
     setFound(null);
     setCards([]);
+    setActivity([]);
     setView("home");
   }, [desc, folder, found, onSave]);
 
   if (view === "write") {
     return (
-      <Place
-        title="Place a job"
-        icon="list"
-        eyebrow="VENOM · JOBS"
-        width="wide"
-        actions={
-          <>
-            <button type="button" onClick={() => setView("home")} className={button.ghost}>
-              <Icon name="back" className="h-4 w-4" />
-              Back
-            </button>
-            <button type="button" disabled={!canHand(desc)} onClick={save} className={button.primary}>
-              <Icon name="send" className="h-4 w-4" />
-              Hand it to VENOM
-            </button>
-          </>
-        }
-      >
-        <WriteBody
-          desc={desc}
-          onDesc={setDesc}
-          folder={folder}
-          onFolder={setFolder}
-          finding={finding}
-          found={found}
-          reading={reading}
-          label={label}
-          eclipseKey={eclipseKey}
-          cards={cards}
-          onFind={() => void find()}
-          onRead={(file) => {
-            if (!reading) {
-              void readOne(file);
-            }
-          }}
-          onReadAll={() => {
-            if (!reading) {
-              void readAll();
-            }
-          }}
-        />
-      </Place>
+      <JobWrite
+        desc={desc}
+        onDesc={setDesc}
+        folder={folder}
+        onFolder={setFolder}
+        finding={finding}
+        found={found}
+        reading={reading}
+        cards={cards}
+        activity={activity}
+        onFind={() => void find()}
+        onRead={(file) => {
+          if (!reading) {
+            void readOne(file);
+          }
+        }}
+        onReadAll={() => {
+          if (!reading) {
+            void readAll();
+          }
+        }}
+        onBack={() => setView("home")}
+        onSave={save}
+      />
     );
   }
 

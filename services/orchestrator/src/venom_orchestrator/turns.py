@@ -60,6 +60,21 @@ JUDGE_TOKENS = 256
 
 GUARD_TOKENS = 128
 RESOLVE_TOKENS = 512
+MESSAGE_ROOM = 16_000
+RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
+RESOLVE_ASKED = "\n\nWhat the user typed: "
+
+
+def fitting(names: Sequence[str], room: int) -> list[str]:
+    lines: list[str] = []
+    used = 0
+    for number, name in enumerate(names, 1):
+        line = f"{number}. {name}"
+        used += len(line) + (1 if lines else 0)
+        if used > room:
+            break
+        lines.append(line)
+    return lines
 PLAN_TOKENS = 4000
 ANSWER_CHARACTERS = 16_000
 CUT_NOTICE = "\n\n*The answer was cut here because it reached the length limit.*"
@@ -147,8 +162,9 @@ class Orchestrator:
 
     async def resolve(self, asked: ResolveRequest) -> ResolveReply:
         context = {"request_id": str(asked.request_id)}
-        folders = "\n".join(f"{number}. {name}" for number, name in enumerate(asked.folders, 1))
-        text = f"The folders VENOM can see, numbered:\n{folders}\n\nWhat the user typed: {asked.asked}"
+        shown = fitting(asked.folders, MESSAGE_ROOM - len(RESOLVE_HEAD) - len(asked.asked) - len(RESOLVE_ASKED))
+        folders = "\n".join(shown)
+        text = f"{RESOLVE_HEAD}{folders}{RESOLVE_ASKED}{asked.asked}"
         request = ReasoningRequest(
             request_id=asked.request_id,
             role="resolve",
@@ -166,7 +182,7 @@ class Orchestrator:
                 match event:
                     case ReasoningDone(text=text, model=model, usage=usage):
                         verdict = ResolveVerdict.model_validate_json(text)
-                        choice = verdict.choice if verdict.choice is not None and 1 <= verdict.choice <= len(asked.folders) else None
+                        choice = verdict.choice if verdict.choice is not None and 1 <= verdict.choice <= len(shown) else None
                         log.info("picked the folder the user meant: %s", "none fit" if choice is None else f"folder {choice}", extra=context)
                         return ResolveDone(type="resolved", choice=choice, model=model, usage=usage)
                     case ReasoningFailed(reason=reason, detail=detail):
