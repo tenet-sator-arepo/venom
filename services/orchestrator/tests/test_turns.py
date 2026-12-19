@@ -13,6 +13,9 @@ from venom_contracts.models import (
     ComprehendFile,
     ComprehendLine,
     ComprehendRequest,
+    DigestDone,
+    DigestRequest,
+    OpenedPart,
     ConversationEntry,
     DraftStep,
     EngineId,
@@ -676,3 +679,49 @@ async def test_keeps_a_long_job_with_many_notes_inside_one_message() -> None:
 
     assert isinstance(reply, ComprehendDone)
     assert len(provider.calls[0].turns[0].text) == 16_000
+
+
+async def test_looks_at_pictures_and_reads_opened_parts_word_for_word() -> None:
+    provider = ScriptedProvider({"quick": [structured(UNDERSTOOD, "quick")]})
+    asked = comprehend_request([ComprehendLine(speaker="user", text="What does part 3 say about fees?")]).model_copy(
+        update={
+            "files": [
+                ComprehendFile(name="wallet.pdf", kind="doc", parts="12 parts, read in full", text="Part 1 of 12: what Ovenna is."),
+                ComprehendFile(name="logo.png", kind="image", parts="an image", text="", picture="cGljdHVyZQ=="),
+            ],
+            "opened": [OpenedPart(name="wallet.pdf", part=3, text="Fees are 1 percent per payment.")],
+        }
+    )
+    reply = await resolve_with(provider).comprehend(asked)
+
+    assert isinstance(reply, ComprehendDone)
+    sent = provider.calls[0].turns[-1]
+    assert sent.pictures == ("cGljdHVyZQ==",)
+    order = [sent.text.index(part) for part in ("File 1: wallet.pdf (12 parts, read in full)", "File 2: logo.png", "Picture 1 attached below is this file.", "Exact text of wallet.pdf, part 3:", "Fees are 1 percent per payment.", "What does part 3 say about fees?")]
+    assert order == sorted(order)
+
+
+async def test_says_it_cannot_look_when_no_understanding_model_can_see() -> None:
+    provider = ScriptedProvider({"quick": [structured(UNDERSTOOD, "quick")]})
+    catalogue = EngineCatalogue(("quick",))
+    catalogue.update({"quick": ListedModel(tools=True, sees=False)})
+    orchestrator = Orchestrator(Reasoner(provider, Limits(first_output=0.5, idle=0.5, total=2.0)), catalogue)
+    asked = comprehend_request([]).model_copy(update={"files": [ComprehendFile(name="logo.png", kind="image", parts="an image", text="", picture="cGljdHVyZQ==")]})
+    reply = await orchestrator.comprehend(asked)
+
+    assert isinstance(reply, ComprehendDone)
+    sent = provider.calls[0].turns[-1]
+    assert sent.pictures == ()
+    assert "VENOM cannot look at pictures right now" in sent.text
+
+
+async def test_sums_up_one_part_of_a_long_file() -> None:
+    provider = ScriptedProvider({"quick": [structured(json.dumps({"gist": "Fees are 1 percent.", "sections": ["Fees"]}), "quick")]})
+    asked = DigestRequest(request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e07"), name="wallet.pdf", part=2, of=5, text="Fees. Every payment costs 1 percent.")
+    reply = await resolve_with(provider).digest(asked)
+
+    assert isinstance(reply, DigestDone)
+    assert reply.digest.sections == ["Fees"]
+    sent = provider.calls[0]
+    assert "reading stage of VENOM" in sent.system
+    assert sent.turns[-1].text.startswith("File: wallet.pdf\nPart 2 of 5")

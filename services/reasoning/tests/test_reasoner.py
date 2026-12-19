@@ -27,7 +27,7 @@ from venom_contracts.models import (
 from venom_contracts.prompts import get_prompt
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.provider import Thinking, Turn
-from venom_reasoning.reasoner import Limits, Reasoner, to_turns, with_picture
+from venom_reasoning.reasoner import Limits, Reasoner, to_turns, with_pictures
 from venom_reasoning.testing import Pause, ScriptedProvider, Step, answer, structured
 
 pytestmark = pytest.mark.anyio
@@ -392,9 +392,10 @@ async def test_sends_only_the_rules_when_nothing_is_remembered() -> None:
 
 def test_a_picture_goes_with_the_last_words_of_the_user() -> None:
     turns = [Turn("user", "Goal"), Turn("assistant", "Okay"), Turn("user", "The screen now")]
-    assert with_picture(turns, "QUJD")[-1] == Turn("user", "The screen now", ("QUJD",))
-    assert with_picture(turns, None) == turns
-    assert with_picture([Turn("assistant", "Hi")], "QUJD") == [Turn("assistant", "Hi")]
+    assert with_pictures(turns, ["QUJD"])[-1] == Turn("user", "The screen now", ("QUJD",))
+    assert with_pictures(turns, ["QUJD", "REVG"])[-1] == Turn("user", "The screen now", ("QUJD", "REVG"))
+    assert with_pictures(turns, []) == turns
+    assert with_pictures([Turn("assistant", "Hi")], ["QUJD"]) == [Turn("assistant", "Hi")]
 
 
 async def test_passes_the_picture_of_the_request_to_the_model() -> None:

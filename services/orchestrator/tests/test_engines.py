@@ -80,3 +80,11 @@ def test_test_drive_moves_use_free_models_that_can_see() -> None:
 
     assert catalogue.seeing_models("dove") == ("free/a:free", "free/c:free")
     assert catalogue.models("dove") == ("free/a:free", "free/b:free", "free/c:free")
+
+
+def test_understands_pictures_only_with_models_that_can_see() -> None:
+    catalogue = EngineCatalogue(("quick", "spare"))
+    catalogue.update({"quick": TOOLS, "spare": SEES})
+
+    assert catalogue.understand_models() == ("quick", "spare")
+    assert catalogue.understand_models(seeing=True) == ("spare",)

@@ -54,12 +54,12 @@ class EngineCatalogue:
             return tuple(wanted)
         return tuple(model for model in wanted if (traits := self._listed.get(model)) is not None and traits.tools and traits.sees)
 
-    def understand_models(self) -> tuple[str, ...]:
+    def understand_models(self, *, seeing: bool = False) -> tuple[str, ...]:
         if self._test_drive:
-            return self.free_models()
+            return self.free_models(seeing=seeing)
         if self._listed is None:
             return self._understand
-        return tuple(model for model in self._understand if (traits := self._listed.get(model)) is not None and traits.tools)
+        return tuple(model for model in self._understand if (traits := self._listed.get(model)) is not None and traits.tools and (traits.sees or not seeing))
 
     def available(self) -> list[EngineId]:
         return [engine for engine in load_engines() if self.models(engine)]

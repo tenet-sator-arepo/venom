@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fileKind, folderChoices, foundInFolder, jobFile, knownPlaces, readFolderAt, understand } from "../src/main/files.ts";
+import { fileKind, folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, understand } from "../src/main/files.ts";
 
 const made: string[] = [];
 
@@ -139,29 +139,26 @@ describe("reading a found file into an understanding", () => {
 });
 
 describe("reading a job's files whole for the brain to understand", () => {
-  it("hands over the full text, not a snippet, and cuts only what is too long", async () => {
+  it("hands over the full text of even a long file, with nothing cut", async () => {
     const h = await home();
     const folder = join(h, "Documents");
     await mkdir(folder, { recursive: true });
-    const lines = Array.from({ length: 40 }, (_, line) => `Line ${line + 1} of the wallet guide`);
+    const lines = Array.from({ length: 4000 }, (_, line) => `Line ${line + 1} of the wallet guide`);
     await writeFile(join(folder, "guide.md"), lines.join("\n"));
-    await writeFile(join(folder, "huge.txt"), "word ".repeat(5000));
-    const guide = await jobFile(join(folder, "guide.md"), places(h));
-    expect(guide).toMatchObject({ name: "guide.md", kind: "doc" });
-    expect(guide?.text).toContain("Line 40 of the wallet guide");
-    const huge = await jobFile(join(folder, "huge.txt"), places(h));
-    expect(huge?.text).toHaveLength(15_000);
-    expect(huge?.parts).toContain("only the start read");
+    const guide = await jobSource(join(folder, "guide.md"), places(h));
+    expect(guide).toMatchObject({ name: "guide.md", kind: "doc", path: join(folder, "guide.md") });
+    expect(guide?.text.length).toBeGreaterThan(100_000);
+    expect(guide?.text).toContain("Line 4000 of the wallet guide");
   });
 
-  it("names a picture without its bytes and skips files outside her folders or missing", async () => {
+  it("knows a picture by its place without reading it, and skips files outside her folders or missing", async () => {
     const h = await home();
     const folder = join(h, "Desktop");
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, "logo.png"), "x");
-    expect(await jobFile(join(folder, "logo.png"), places(h))).toEqual({ name: "logo.png", kind: "image", parts: "an image", text: "" });
-    expect(await jobFile("/etc/hosts", places(h))).toBeNull();
-    expect(await jobFile(join(folder, "gone.pdf"), places(h))).toBeNull();
+    expect(await jobSource(join(folder, "logo.png"), places(h))).toEqual({ path: join(folder, "logo.png"), name: "logo.png", kind: "image", parts: "an image", text: "" });
+    expect(await jobSource("/etc/hosts", places(h))).toBeNull();
+    expect(await jobSource(join(folder, "gone.pdf"), places(h))).toBeNull();
   });
 });
 

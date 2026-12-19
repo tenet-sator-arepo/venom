@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import { comprehendLimits, resolveLimits, screenLimits, type ComprehendFile, type FileReading } from "@venom/contracts";
+import { comprehendLimits, resolveLimits, screenLimits, type FileReading } from "@venom/contracts";
 import type { FindResult, FoundFile, ReadResult } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
@@ -228,7 +228,15 @@ export async function understand(path: string, places: readonly string[]): Promi
   }
 }
 
-export async function jobFile(path: string, places: readonly string[]): Promise<ComprehendFile | null> {
+export interface JobSource {
+  readonly path: string;
+  readonly name: string;
+  readonly kind: FoundFile["kind"];
+  readonly parts: string;
+  readonly text: string;
+}
+
+export async function jobSource(path: string, places: readonly string[]): Promise<JobSource | null> {
   const asked = path.trim();
   if (!isAbsolute(asked) || !places.some((place) => inside(asked, place))) {
     return null;
@@ -239,7 +247,7 @@ export async function jobFile(path: string, places: readonly string[]): Promise<
   }
   const name = basename(asked).slice(-comprehendLimits.name);
   const kind = fileKind(name);
-  const bare = (parts: string): ComprehendFile => ({ name, kind, parts, text: "" });
+  const bare = (parts: string): JobSource => ({ path: asked, name, kind, parts, text: "" });
   if (kind === "image") {
     return bare("an image");
   }
@@ -251,8 +259,7 @@ export async function jobFile(path: string, places: readonly string[]): Promise<
   }
   try {
     const { text, parts } = await contents(asked);
-    const cut = text.length > comprehendLimits.text;
-    return { name, kind, parts: clip(cut ? `${parts}, only the start read` : parts, comprehendLimits.parts), text: cut ? text.slice(0, comprehendLimits.text) : text };
+    return { path: asked, name, kind, parts: clip(parts, comprehendLimits.parts), text };
   } catch {
     return bare("could not be read");
   }

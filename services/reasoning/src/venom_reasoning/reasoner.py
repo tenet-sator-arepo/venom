@@ -15,6 +15,7 @@ from venom_contracts.models import (
     Comprehension,
     ConnectorService,
     ConversationEntry,
+    Digest,
     GoalDone,
     GuardVerdict,
     Intent,
@@ -41,7 +42,7 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest}
 
 SHAPE_TRIES = 2
 
@@ -93,7 +94,7 @@ class Reasoner:
             return
 
         shape = structured_shape(request.output)
-        turns = with_picture(to_turns(request.messages), request.picture)
+        turns = with_pictures(to_turns(request.messages), [*([] if request.picture is None else [request.picture]), *request.pictures])
         last = ReasoningError("internal", "The model could not answer.")
 
         awake = self._awake(models, request.role)
@@ -455,11 +456,11 @@ def listed(memory: MemoryContext) -> str:
     return f"- ({memory.type}, saved {memory.saved_at.date().isoformat()}) {memory.content}"
 
 
-def with_picture(turns: list[Turn], picture: str | None) -> list[Turn]:
-    if picture is None or not turns or turns[-1].role != "user":
+def with_pictures(turns: list[Turn], pictures: Sequence[str]) -> list[Turn]:
+    if not pictures or not turns or turns[-1].role != "user":
         return turns
     last = turns[-1]
-    return [*turns[:-1], Turn(last.role, last.text, (*last.pictures, picture))]
+    return [*turns[:-1], Turn(last.role, last.text, (*last.pictures, *pictures))]
 
 
 def to_turns(entries: Sequence[ConversationEntry]) -> list[Turn]:

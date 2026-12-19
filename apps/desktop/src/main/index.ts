@@ -1,6 +1,6 @@
-import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type ComprehendFile, type RemoteSpot } from "@venom/contracts";
+import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { writeFile } from "node:fs/promises";
@@ -17,7 +17,9 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { folderChoices, foundInFolder, jobFile, knownPlaces, readFolderAt, readNamed, understand } from "./files.ts";
+import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, understand, type JobSource } from "./files.ts";
+import { openDigestMemory, type SavedDigests } from "./digest-memory.ts";
+import { comprehendLooking, readForJob } from "./job-reading.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
 import type { JobAsk, NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
@@ -57,6 +59,25 @@ const haltShortcut = "CommandOrControl+Shift+Backspace";
 const voiceShortcut = "CommandOrControl+Shift+Space";
 const sealedLength = 256;
 const unreadable = { ok: false, code: "invalid_request", reason: "VENOM could not read that request." } as const;
+
+const pictureSide = 1280;
+
+async function shrinkPicture(path: string): Promise<string | null> {
+  const image = nativeImage.createFromPath(path);
+  if (image.isEmpty()) {
+    return null;
+  }
+  const { width, height } = image.getSize();
+  const scale = Math.min(1, pictureSide / Math.max(width, height));
+  const small = scale < 1 ? image.resize({ width: Math.round(width * scale), height: Math.round(height * scale), quality: "good" }) : image;
+  for (const quality of [82, 64, 46]) {
+    const picture = small.toJPEG(quality).toString("base64");
+    if (picture.length <= comprehendLimits.picture) {
+      return picture;
+    }
+  }
+  return null;
+}
 
 function userPlaces(): string[] {
   return knownPlaces([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop")]);
@@ -620,13 +641,18 @@ function wire(): void {
     }
     const places = userPlaces();
     const paths = Array.isArray(input.paths) ? input.paths.filter((path): path is string => typeof path === "string").slice(0, comprehendLimits.files) : [];
-    const files = (await Promise.all(paths.map((path) => jobFile(path, places)))).filter((file): file is ComprehendFile => file !== null);
+    const sources = (await Promise.all(paths.map((path) => jobSource(path, places)))).filter((source): source is JobSource => source !== null);
     const notes = (Array.isArray(input.notes) ? input.notes : []).filter((note): note is string => typeof note === "string" && note.trim() !== "").map((note) => note.trim().slice(0, comprehendLimits.note)).slice(-comprehendLimits.notes);
     const talk = (Array.isArray(input.talk) ? input.talk : []).filter((line) => (line.speaker === "user" || line.speaker === "venom") && typeof line.text === "string" && line.text.trim() !== "").map((line) => ({ speaker: line.speaker, text: line.text.trim().slice(0, comprehendLimits.said) })).slice(-comprehendLimits.talk);
-    return gateway.comprehend({ job, files, notes, talk });
+    const memory = await digests();
+    const read = await readForJob(sources, { shrink: shrinkPicture, readPart: (part) => gateway.readPart(part), memory });
+    await memory.save().catch(() => undefined);
+    return comprehendLooking({ job, files: read.files, notes, talk }, read.parts, (asked) => gateway.comprehend(asked));
   });
   handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, userPlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
   const jobsFile = join(app.getPath("userData"), "jobs.json");
+  let digestMemory: Promise<SavedDigests> | null = null;
+  const digests = (): Promise<SavedDigests> => (digestMemory ??= openDigestMemory(join(app.getPath("userData"), "digests.json")));
   handle(channels.listJobs, () => readJobsFile(jobsFile));
   handle(channels.saveJob, (job) => {
     const input = (job ?? {}) as Partial<NewJob>;

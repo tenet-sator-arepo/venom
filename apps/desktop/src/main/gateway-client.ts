@@ -5,6 +5,7 @@ import {
   ChangeHowTo,
   CommandFrame,
   ComprehendReply,
+  DigestReply,
   ConfirmationAnswered,
   DeviceList,
   EngineId,
@@ -62,6 +63,8 @@ import {
   type DrillKind,
   type Comprehension,
   type ComprehendRequest,
+  type Digest,
+  type DigestRequest,
 } from "@venom/contracts";
 import { liveChallengeText } from "@venom/safety/texts";
 import type {
@@ -120,6 +123,9 @@ export type Revocation = "removed" | "unauthorized";
 
 export type HaltResult = { readonly ok: true; readonly receipt: StopReceipt } | Exclude<Result<never>, { ok: true }>;
 export type FolderPick = { readonly ok: true; readonly choice: number | null } | Exclude<Result<never>, { ok: true }>;
+export const thinkingMs = 100_000;
+export const partMs = 70_000;
+
 export type Comprehended = { readonly ok: true; readonly understanding: Comprehension } | Exclude<Result<never>, { ok: true }>;
 
 const closeReasons: ReadonlyMap<number, Revocation> = new Map([
@@ -368,7 +374,7 @@ export class GatewayClient {
   }
 
   async comprehend(asked: Omit<ComprehendRequest, "request_id">): Promise<Comprehended> {
-    const result = await this.#api.request("POST", "/v1/comprehend", { schema: ComprehendReply, body: asked, token: this.#token });
+    const result = await this.#api.request("POST", "/v1/comprehend", { schema: ComprehendReply, body: asked, token: this.#token, timeoutMs: thinkingMs });
     if (!result.ok) {
       this.#watch(result.code);
       return result;
@@ -377,6 +383,15 @@ export class GatewayClient {
       return { ok: false, code: "internal", reason: "VENOM could not think this job through right now. Try again in a moment." };
     }
     return { ok: true, understanding: result.value.understanding };
+  }
+
+  async readPart(asked: Omit<DigestRequest, "request_id">): Promise<Digest | null> {
+    const result = await this.#api.request("POST", "/v1/digest", { schema: DigestReply, body: asked, token: this.#token, timeoutMs: partMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return null;
+    }
+    return result.value.type === "digested" ? result.value.digest : null;
   }
 
   async chooseEngine(engine: unknown): Promise<PowerResult> {

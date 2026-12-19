@@ -174,6 +174,9 @@ type Detail = Annotated[str, Field(max_length=300, min_length=1)]
 type Output = Annotated[str, Field(max_length=16000, min_length=1)]
 
 
+type Picture = Annotated[str, Field(max_length=700000, min_length=1)]
+
+
 class ComprehendFile(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -182,6 +185,7 @@ class ComprehendFile(BaseModel):
     kind: Literal["image", "video", "doc", "other"]
     parts: Annotated[str, Field(max_length=120)]
     text: Annotated[str, Field(max_length=15000)]
+    picture: Picture | None = None
 
 
 type Note = Annotated[str, Field(max_length=600, min_length=1)]
@@ -239,6 +243,28 @@ type DeviceToken = Annotated[str, Field(pattern="^vnm_[A-Za-z0-9_-]{43}$")]
 type DeviceType = Literal["computer", "phone", "tv", "watch"]
 
 
+type Section = Annotated[str, Field(max_length=120, min_length=1)]
+
+
+class Digest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    gist: Annotated[str, Field(max_length=1500, min_length=1)]
+    sections: Annotated[list[Section], Field(max_length=12)]
+
+
+class DigestRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    name: Annotated[str, Field(max_length=260, min_length=1)]
+    part: Annotated[int, Field(ge=1, le=40)]
+    of: Annotated[int, Field(ge=1, le=40)]
+    text: Annotated[str, Field(max_length=14000, min_length=1)]
+
+
 class DiscardPlan(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -282,9 +308,6 @@ type FailurePolicy = Literal["abort", "retry", "reroute"]
 
 
 type Point = Annotated[str, Field(max_length=300, min_length=1)]
-
-
-type Section = Annotated[str, Field(max_length=120, min_length=1)]
 
 
 class FileGist(BaseModel):
@@ -620,6 +643,15 @@ class OpenAppAction(BaseModel):
     open: Open | None
 
 
+class OpenedPart(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=260, min_length=1)]
+    part: Annotated[int, Field(ge=1, le=40)]
+    text: Annotated[str, Field(max_length=15000, min_length=1)]
+
+
 type Choice2 = Annotated[str, Field(max_length=80, min_length=1)]
 
 
@@ -667,6 +699,14 @@ class OwnRuleList(BaseModel):
     rules: Annotated[list[OwnRule], Field(max_length=30)]
 
 
+class PartLook(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=260, min_length=1)]
+    part: Annotated[int, Field(ge=1, le=40)]
+
+
 type Seen = Annotated[str, Field(max_length=1500, min_length=1, pattern="\\S")]
 
 
@@ -709,7 +749,7 @@ class PowerStatus(BaseModel):
 type ProficiencyLevel = Annotated[int, Field(ge=1, le=5)]
 
 
-type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend"]
+type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest"]
 
 
 type PublicKey = Annotated[str, Field(pattern="^[A-Za-z0-9_-]{43}$")]
@@ -737,7 +777,7 @@ type ReasoningFailure = Literal["not_configured", "refused", "rate_limited", "un
 type Connectors = Annotated[list[ConnectorService], Field(max_length=2)]
 
 
-type Picture = Annotated[str, Field(max_length=2000000, min_length=1)]
+type Picture1 = Annotated[str, Field(max_length=2000000, min_length=1)]
 
 
 type DidItem = Annotated[str, Field(max_length=200, min_length=1)]
@@ -1283,7 +1323,7 @@ class StructuredOutput(BaseModel):
         extra="forbid",
     )
     kind: Literal["structured"]
-    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension"]
+    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest"]
 
 
 class StuckEngine(BaseModel):
@@ -1668,6 +1708,7 @@ class ComprehendRequest(BaseModel):
     files: Annotated[list[ComprehendFile], Field(max_length=8)]
     notes: Annotated[list[Note], Field(max_length=20)]
     talk: Annotated[list[ComprehendLine], Field(max_length=20)]
+    opened: Annotated[list[OpenedPart], Field(max_length=2, validate_default=True)] = []
 
 
 class Comprehension(BaseModel):
@@ -1681,6 +1722,7 @@ class Comprehension(BaseModel):
     files: Annotated[list[FileGist], Field(max_length=8)]
     open: Annotated[list[OpenQuestion], Field(max_length=4)]
     reply: Reply | None
+    look: Annotated[list[PartLook], Field(max_length=2, validate_default=True)] = []
 
 
 class ConfirmAnswer(BaseModel):
@@ -1791,6 +1833,28 @@ class DevicesEvent(BaseModel):
     sequence: Annotated[int, Field(ge=0, le=9007199254740991)]
     emitted_at: AwareDatetime
     devices: list[Device]
+
+
+class DigestDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["digested"]
+    digest: Digest
+    model: ModelName
+    usage: TokenUsage
+
+
+class DigestFailed(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["failed"]
+    reason: ReasoningFailure
+    detail: Annotated[str, Field(min_length=1)]
+
+
+type DigestReply = Annotated[DigestDone | DigestFailed, Field(discriminator="type")]
 
 
 class EarlierGoal(BaseModel):
@@ -2179,7 +2243,8 @@ class ReasoningRequest(BaseModel):
     memories: Annotated[list[MemoryContext], Field(max_length=40)]
     remembered: MemoryContext | None
     connectors: Connectors | None
-    picture: Picture | None
+    picture: Picture1 | None
+    pictures: Annotated[list[Picture1], Field(max_length=8)] = []
     output: ReasoningOutput
     max_output_tokens: Annotated[int, Field(ge=1, le=8192)]
 

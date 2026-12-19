@@ -14,6 +14,11 @@ from venom_contracts.models import (
     Comprehension,
     ConnectorService,
     ConversationEntry,
+    Digest,
+    DigestDone,
+    DigestFailed,
+    DigestReply,
+    DigestRequest,
     GuardDone,
     GuardFailed,
     GuardReply,
@@ -66,20 +71,33 @@ JUDGE_TOKENS = 256
 GUARD_TOKENS = 128
 RESOLVE_TOKENS = 512
 COMPREHEND_TOKENS = 3000
+DIGEST_TOKENS = 900
 MESSAGE_ROOM = 16_000
 RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
 RESOLVE_ASKED = "\n\nWhat the user typed: "
 
 
-def comprehend_messages(asked: ComprehendRequest) -> list[ConversationEntry]:
+def comprehend_messages(asked: ComprehendRequest, *, seeing: bool) -> tuple[list[ConversationEntry], list[str]]:
     notes = "\n".join(f"- {note}" for note in asked.notes) or "None yet."
     entries = [ConversationEntry(speaker="user", text=f"The job she wrote:\n{asked.job}\n\nHer notes:\n{notes}"[:MESSAGE_ROOM])]
+    pictures: list[str] = []
     for number, file in enumerate(asked.files, 1):
         heading = f"File {number}: {file.name}" + (f" ({file.parts})" if file.parts else "")
-        body = file.text or f"No text: VENOM read this {file.kind} by its name only."
-        entries.append(ConversationEntry(speaker="user", text=f"{heading}\n\n{body}"))
+        if file.picture is not None and seeing:
+            pictures.append(file.picture)
+            body = f"Picture {len(pictures)} attached below is this file."
+        elif file.picture is not None:
+            body = f"VENOM cannot look at pictures right now, so it knows this {file.kind} by its name only."
+        else:
+            body = file.text or f"No text: VENOM read this {file.kind} by its name only."
+        entries.append(ConversationEntry(speaker="user", text=f"{heading}\n\n{body}"[:MESSAGE_ROOM]))
+    entries.extend(ConversationEntry(speaker="user", text=f"Exact text of {part.name}, part {part.part}:\n\n{part.text}"[:MESSAGE_ROOM]) for part in asked.opened)
     entries.extend(ConversationEntry(speaker=line.speaker, text=line.text) for line in asked.talk)
-    return entries
+    return entries, pictures
+
+
+def dollars(usage: TokenUsage) -> str:
+    return f"{usage.cost_micro_usd / 1_000_000:.4f} USD"
 
 
 def fitting(names: Sequence[str], room: int) -> list[str]:
@@ -211,24 +229,28 @@ class Orchestrator:
 
     async def comprehend(self, asked: ComprehendRequest) -> ComprehendReply:
         context = {"request_id": str(asked.request_id)}
+        seers = self._catalogue.understand_models(seeing=True)
+        seeing = bool(seers) and any(file.picture is not None for file in asked.files)
+        messages, pictures = comprehend_messages(asked, seeing=seeing)
         request = ReasoningRequest(
             request_id=asked.request_id,
             role="comprehend",
             prompt_version=get_prompt("comprehend").version,
-            messages=comprehend_messages(asked),
+            messages=messages,
             memories=[],
             remembered=None,
             connectors=None,
             picture=None,
+            pictures=pictures,
             output=StructuredOutput(kind="structured", contract="Comprehension"),
             max_output_tokens=COMPREHEND_TOKENS,
         )
-        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+        async with aclosing(self._reasoner.reason(request, seers if seeing else self._catalogue.understand_models())) as events:
             async for event in events:
                 match event:
                     case ReasoningDone(text=text, model=model, usage=usage):
                         understanding = Comprehension.model_validate_json(text)
-                        log.info("understood the job %d%% sure, with %d open questions", understanding.sure, len(understanding.open), extra=context)
+                        log.info("understood the job %d%% sure, %d open questions, %d pictures seen, %d parts opened, cost %s", understanding.sure, len(understanding.open), len(pictures), len(asked.opened), dollars(usage), extra=context)
                         return ComprehendDone(type="comprehended", understanding=understanding, model=model, usage=usage)
                     case ReasoningFailed(reason=reason, detail=detail):
                         log.warning("could not understand the job: %s", reason, extra=context)
@@ -236,6 +258,34 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return ComprehendFailed(type="failed", reason="internal", detail="Understanding the job ended without a result.")
+
+    async def digest(self, asked: DigestRequest) -> DigestReply:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="digest",
+            prompt_version=get_prompt("digest").version,
+            messages=[ConversationEntry(speaker="user", text=f"File: {asked.name}\nPart {asked.part} of {asked.of}\n\n{asked.text}"[:MESSAGE_ROOM])],
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="Digest"),
+            max_output_tokens=DIGEST_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        digest = Digest.model_validate_json(text)
+                        log.info("read part %d of %d, cost %s", asked.part, asked.of, dollars(usage), extra=context)
+                        return DigestDone(type="digested", digest=digest, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not read part %d of %d: %s", asked.part, asked.of, reason, extra=context)
+                        return DigestFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return DigestFailed(type="failed", reason="internal", detail="Reading the part ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

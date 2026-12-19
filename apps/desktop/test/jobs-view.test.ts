@@ -127,6 +127,7 @@ describe("inside VENOM's understanding", () => {
     ],
     open: [{ question: "Word file or PDF?", choices: ["Word file", "PDF"] }],
     reply: null,
+    look: [],
   };
 
   it("floats the job, two files, the plan, open questions in gold and her additions", () => {

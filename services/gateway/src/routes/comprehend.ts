@@ -1,4 +1,4 @@
-import { ComprehendReply, ComprehendRequest, engines, type TokenUsage } from "@venom/contracts";
+import { ComprehendReply, ComprehendRequest, comprehendLimits, engines, type TokenUsage } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import type { FastifyInstance } from "fastify";
 import { v7 as uuidv7 } from "uuid";
@@ -8,6 +8,7 @@ import type { GatewayContext } from "../context.ts";
 import { GatewayError } from "../errors.ts";
 
 const AskBody = ComprehendRequest.omit({ request_id: true });
+const askBodyLimit = comprehendLimits.files * (comprehendLimits.picture + comprehendLimits.text * 6) + 1024 * 1024;
 
 export function comprehendRoutes(app: FastifyInstance, { brain, power, stopping, broadcastPower }: GatewayContext): void {
   async function charge(device: DeviceRef, requestId: string, model: string, usage: TokenUsage): Promise<void> {
@@ -22,7 +23,7 @@ export function comprehendRoutes(app: FastifyInstance, { brain, power, stopping,
     }
   }
 
-  app.post("/v1/comprehend", async (request) => {
+  app.post("/v1/comprehend", { bodyLimit: askBodyLimit }, async (request) => {
     const device = requireSignedIn(request);
     const asked = AskBody.parse(request.body);
     const reply = await brain.comprehend({ request_id: request.id, ...asked }, stopping).catch((error: unknown) => {

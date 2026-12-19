@@ -23,6 +23,7 @@ const understood: Comprehension = {
   files: [{ name: "wallet.pdf", about: "How the wallet pays merchants.", points: ["Pays merchants"], sections: ["What Ovenna is"] }],
   open: [{ question: "Word file or PDF?", choices: ["Word file", "PDF"] }],
   reply: null,
+  look: [],
 };
 
 const body = {
@@ -50,6 +51,21 @@ describe("understanding a job before it starts", () => {
     const paid = await call(gateway.base, "POST", "/v1/comprehend", { token, body });
     expect(ComprehendReply.parse(await paid.json())).toMatchObject({ type: "comprehended" });
     expect((await powerOf(gateway, token)).balance).toBeLessThan(1000);
+    await gateway.stop();
+  });
+
+  it("takes a job with several long files and a picture, far past the usual 64 KB", async () => {
+    const gateway = await startGateway(environment);
+    gateway.brain.comprehender = comprehendAs(understood);
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, "comprehend-3@venom.test", "comprehend secret word");
+    const long = { name: "book.pdf", kind: "doc", parts: "12 parts, read in full", text: "é".repeat(15_000), picture: null };
+    const picture = { name: "logo.png", kind: "image", parts: "an image", text: "", picture: "A".repeat(600_000) };
+    const big = { ...body, files: [long, long, long, picture], opened: [{ name: "book.pdf", part: 3, text: "Fees are 1 percent." }] };
+
+    const reply = await call(gateway.base, "POST", "/v1/comprehend", { token, body: big });
+    expect(reply.status).toBe(200);
+    expect(gateway.brain.comprehended.at(-1)?.files).toHaveLength(4);
+    expect(gateway.brain.comprehended.at(-1)?.opened).toEqual([{ name: "book.pdf", part: 3, text: "Fees are 1 percent." }]);
     await gateway.stop();
   });
 

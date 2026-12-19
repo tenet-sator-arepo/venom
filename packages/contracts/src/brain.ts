@@ -97,7 +97,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -114,6 +114,7 @@ export const ReasoningRequest = z
     remembered: MemoryContext.nullable(),
     connectors: z.array(ConnectorService).max(2).nullable(),
     picture: z.string().min(1).max(2_000_000).nullable(),
+    pictures: z.array(z.string().min(1).max(2_000_000)).max(8).default([]),
     output: ReasoningOutput,
     max_output_tokens: z.int().min(1).max(8192),
   })
@@ -443,7 +444,7 @@ export const ResolveFailed = z
 
 export const ResolveReply = z.discriminatedUnion("type", [ResolveDone, ResolveFailed]).register(contracts, { id: "ResolveReply" });
 
-export const comprehendLimits = { job: 4000, files: 8, name: 260, text: 15_000, parts: 120, notes: 20, note: 600, talk: 20, said: 2000, steps: 8, step: 300, about: 600, points: 8, point: 300, sections: 12, section: 120, open: 4, question: 300, choices: 4, choice: 80, reply: 2400 } as const;
+export const comprehendLimits = { job: 4000, files: 8, name: 260, text: 15_000, picture: 700_000, opened: 2, part: 40, parts: 120, notes: 20, note: 600, talk: 20, said: 2000, steps: 8, step: 300, about: 600, points: 8, point: 300, sections: 12, section: 120, open: 4, question: 300, choices: 4, choice: 80, reply: 2400 } as const;
 
 export const ComprehendFile = z
   .strictObject({
@@ -451,8 +452,24 @@ export const ComprehendFile = z
     kind: z.enum(["image", "video", "doc", "other"]),
     parts: z.string().max(comprehendLimits.parts),
     text: z.string().max(comprehendLimits.text),
+    picture: z.string().min(1).max(comprehendLimits.picture).nullable().default(null),
   })
   .register(contracts, { id: "ComprehendFile" });
+
+export const PartLook = z
+  .strictObject({
+    name: z.string().min(1).max(comprehendLimits.name),
+    part: z.int().min(1).max(comprehendLimits.part),
+  })
+  .register(contracts, { id: "PartLook" });
+
+export const OpenedPart = z
+  .strictObject({
+    name: z.string().min(1).max(comprehendLimits.name),
+    part: z.int().min(1).max(comprehendLimits.part),
+    text: z.string().min(1).max(comprehendLimits.text),
+  })
+  .register(contracts, { id: "OpenedPart" });
 
 export const ComprehendLine = z
   .strictObject({
@@ -468,6 +485,7 @@ export const ComprehendRequest = z
     files: z.array(ComprehendFile).max(comprehendLimits.files),
     notes: z.array(z.string().min(1).max(comprehendLimits.note)).max(comprehendLimits.notes),
     talk: z.array(ComprehendLine).max(comprehendLimits.talk),
+    opened: z.array(OpenedPart).max(comprehendLimits.opened).default([]),
   })
   .register(contracts, { id: "ComprehendRequest" });
 
@@ -496,6 +514,7 @@ export const Comprehension = z
     files: z.array(FileGist).max(comprehendLimits.files),
     open: z.array(OpenQuestion).max(comprehendLimits.open),
     reply: z.string().min(1).max(comprehendLimits.reply).nullable(),
+    look: z.array(PartLook).max(comprehendLimits.opened).default([]),
   })
   .register(contracts, { id: "Comprehension" });
 
@@ -517,6 +536,44 @@ export const ComprehendFailed = z
   .register(contracts, { id: "ComprehendFailed" });
 
 export const ComprehendReply = z.discriminatedUnion("type", [ComprehendDone, ComprehendFailed]).register(contracts, { id: "ComprehendReply" });
+
+export const digestLimits = { name: 260, part: 14_000, parts: 40, gist: 1500, sections: 12, section: 120 } as const;
+
+export const DigestRequest = z
+  .strictObject({
+    request_id: Id,
+    name: z.string().min(1).max(digestLimits.name),
+    part: z.int().min(1).max(digestLimits.parts),
+    of: z.int().min(1).max(digestLimits.parts),
+    text: z.string().min(1).max(digestLimits.part),
+  })
+  .register(contracts, { id: "DigestRequest" });
+
+export const Digest = z
+  .strictObject({
+    gist: z.string().min(1).max(digestLimits.gist),
+    sections: z.array(z.string().min(1).max(digestLimits.section)).max(digestLimits.sections),
+  })
+  .register(contracts, { id: "Digest" });
+
+export const DigestDone = z
+  .strictObject({
+    type: z.literal("digested"),
+    digest: Digest,
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "DigestDone" });
+
+export const DigestFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "DigestFailed" });
+
+export const DigestReply = z.discriminatedUnion("type", [DigestDone, DigestFailed]).register(contracts, { id: "DigestReply" });
 
 export const DoctorReply = z
   .strictObject({
@@ -588,4 +645,11 @@ export type Comprehension = z.infer<typeof Comprehension>;
 export type ComprehendDone = z.infer<typeof ComprehendDone>;
 export type ComprehendFailed = z.infer<typeof ComprehendFailed>;
 export type ComprehendReply = z.infer<typeof ComprehendReply>;
+export type PartLook = z.infer<typeof PartLook>;
+export type OpenedPart = z.infer<typeof OpenedPart>;
+export type DigestRequest = z.infer<typeof DigestRequest>;
+export type Digest = z.infer<typeof Digest>;
+export type DigestDone = z.infer<typeof DigestDone>;
+export type DigestFailed = z.infer<typeof DigestFailed>;
+export type DigestReply = z.infer<typeof DigestReply>;
 export type DoctorReply = z.infer<typeof DoctorReply>;

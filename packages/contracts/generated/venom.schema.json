@@ -1154,6 +1154,19 @@
         "text": {
           "type": "string",
           "maxLength": 15000
+        },
+        "picture": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 700000
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1229,6 +1242,14 @@
           "items": {
             "$ref": "#/$defs/ComprehendLine"
           }
+        },
+        "opened": {
+          "default": [],
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OpenedPart"
+          }
         }
       },
       "required": [
@@ -1293,6 +1314,14 @@
               "type": "null"
             }
           ]
+        },
+        "look": {
+          "default": [],
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PartLook"
+          }
         }
       },
       "required": [
@@ -1820,6 +1849,127 @@
         "tv",
         "watch"
       ]
+    },
+    "Digest": {
+      "type": "object",
+      "properties": {
+        "gist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "sections": {
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        }
+      },
+      "required": [
+        "gist",
+        "sections"
+      ],
+      "additionalProperties": false
+    },
+    "DigestDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "digested"
+        },
+        "digest": {
+          "$ref": "#/$defs/Digest"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "digest",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "DigestFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "DigestReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DigestDone"
+        },
+        {
+          "$ref": "#/$defs/DigestFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "DigestRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 14000
+        }
+      },
+      "required": [
+        "request_id",
+        "name",
+        "part",
+        "of",
+        "text"
+      ],
+      "additionalProperties": false
     },
     "DiscardPlan": {
       "type": "object",
@@ -4951,6 +5101,32 @@
       ],
       "additionalProperties": false
     },
+    "OpenedPart": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15000
+        }
+      },
+      "required": [
+        "name",
+        "part",
+        "text"
+      ],
+      "additionalProperties": false
+    },
     "OpenQuestion": {
       "type": "object",
       "properties": {
@@ -5062,6 +5238,26 @@
       },
       "required": [
         "rules"
+      ],
+      "additionalProperties": false
+    },
+    "PartLook": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        }
+      },
+      "required": [
+        "name",
+        "part"
       ],
       "additionalProperties": false
     },
@@ -5467,7 +5663,8 @@
         "guard",
         "talk",
         "resolve",
-        "comprehend"
+        "comprehend",
+        "digest"
       ]
     },
     "PublicKey": {
@@ -5670,6 +5867,16 @@
               "type": "null"
             }
           ]
+        },
+        "pictures": {
+          "default": [],
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000000
+          }
         },
         "output": {
           "$ref": "#/$defs/ReasoningOutput"
@@ -8072,7 +8279,8 @@
             "AnswerJudgement",
             "GuardVerdict",
             "ResolveVerdict",
-            "Comprehension"
+            "Comprehension",
+            "Digest"
           ]
         }
       },
