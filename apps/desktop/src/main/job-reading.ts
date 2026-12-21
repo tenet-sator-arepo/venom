@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { comprehendLimits, digestLimits, YouTubeLink, type ComprehendFile, type ComprehendRequest, type Digest, type OpenedPart, type Watched } from "@venom/contracts";
+import { comprehendLimits, digestLimits, YouTubeLink, type ComprehendFile, type ComprehendRequest, type Digest, type OpenedPart, type SkillSource, type Watched } from "@venom/contracts";
 import type { JobSource, WholeVideo } from "./files.ts";
 import type { Comprehended } from "./gateway-client.ts";
 
@@ -39,6 +39,7 @@ export interface ReadingTools {
   readonly videoData: (path: string) => Promise<WholeVideo | null>;
   readonly watch: (name: string, video: string) => Promise<Watched | null>;
   readonly watched: Kept<Watched>;
+  readonly learn: (taught: string, source: SkillSource) => void;
   readonly readPart: (ask: PartAsk) => Promise<Digest | null>;
   readonly memory: DigestMemory;
 }
@@ -134,6 +135,7 @@ async function watchWhole(source: JobSource, tools: ReadingTools): Promise<Compr
   }
   if (known === undefined) {
     tools.watched.keep(whole.key, watched);
+    tools.learn(watchedText(watched), { kind: "video", ref: source.path, title: link ? clip(watched.about, comprehendLimits.name) : name });
   }
   const parts = clip(`${link ? "a YouTube video" : "a video"}, ${watched.length === "" ? "length unknown" : watched.length}, watched whole${watched.heard ? " with its sound" : ""}`, comprehendLimits.parts);
   return { name, kind, parts, text: watchedText(watched), pictures: [] };

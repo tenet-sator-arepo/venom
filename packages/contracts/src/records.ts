@@ -376,24 +376,6 @@ export const Task = z
   })
   .register(contracts, { id: "Task" });
 
-export const SkillStatus = z
-  .enum(["taught", "saved", "active", "updated", "retired"])
-  .register(contracts, { id: "SkillStatus" });
-
-export const Skill = z
-  .strictObject({
-    id: Id,
-    account_id: Id,
-    name: z.string().min(1).max(80),
-    trigger: z.string().min(1),
-    steps: z.array(StepTemplate).min(1),
-    run_count: z.int().nonnegative(),
-    success_count: z.int().nonnegative(),
-    last_run_at: Timestamp.nullable(),
-    status: SkillStatus,
-  })
-  .register(contracts, { id: "Skill" });
-
 export const MemoryType = z
   .enum(["fact", "preference", "event"])
   .register(contracts, { id: "MemoryType" });
@@ -481,8 +463,6 @@ export type StuckReason = z.infer<typeof StuckReason>;
 export type StuckBrain = z.infer<typeof StuckBrain>;
 export type PauseStage = z.infer<typeof PauseStage>;
 export type GoalQuestion = z.infer<typeof GoalQuestion>;
-export type SkillStatus = z.infer<typeof SkillStatus>;
-export type Skill = z.infer<typeof Skill>;
 export type MemoryType = z.infer<typeof MemoryType>;
 export type MemoryStatus = z.infer<typeof MemoryStatus>;
 export type MemorySource = z.infer<typeof MemorySource>;

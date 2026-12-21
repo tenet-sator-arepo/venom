@@ -1640,6 +1640,18 @@ describe("Definition of done 4: guidance while it works reaches every move after
     expect(gateway.brain.moves.at(-1)?.lessons).toEqual([{ goal: "Which payee has the most failures?", worked: true, way: "Count with a script", failed: ["Scroll the sheet in Excel"] }]);
   });
 
+  it("hands the brain the skills VENOM learned that fit the job, and none that do not", async () => {
+    const { here, near } = await account();
+    const pivot = { name: "Make a pivot table in Excel", purpose: "Sum sales by region in an Excel sheet.", steps: ["Select the data", "Insert, PivotTable"], tricks: ["Another source says: press Ctrl+T first"] };
+    const cake = { name: "Bake a chocolate cake", purpose: "Bake a cake for a birthday.", steps: ["Mix flour and cocoa"], tricks: [] };
+    await gateway.skills.keep(here.account.id, crypto.randomUUID(), pivot, { kind: "video", ref: "https://youtu.be/pivot1", title: "Pivot tables" }, null);
+    await gateway.skills.keep(here.account.id, crypto.randomUUID(), cake, { kind: "text", ref: "her notes", title: "Cake" }, null);
+    gateway.brain.mover = movesWith([finished]);
+    await say(here, "Make a pivot table of the sales by region in Excel");
+    await near.until(goal("completed"));
+    expect(gateway.brain.moves.at(-1)?.skills).toEqual([pivot]);
+  });
+
   it("hands the brain her saved places from the first look on every later look of the job", async () => {
     const saved = [{ browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "shortcut", title: "ASW", url: "https://console.aws.amazon.com/" }] as const;
     const glancing: Screen = { look: (count) => Observation.parse({ picture: screenPicture, width: 1280, height: 800, window: "New Tab - Google Chrome", app: "chrome", marks, focused: 1, places: count === 1 ? saved : null }) };

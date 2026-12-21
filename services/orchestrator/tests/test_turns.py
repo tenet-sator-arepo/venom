@@ -25,12 +25,16 @@ from venom_contracts.models import (
     JudgeDone,
     JudgeFailed,
     JudgeRequest,
+    LearnDone,
+    LearnRequest,
     MemoryContext,
     OpenAppAction,
     PlanDraft,
     ResolveDone,
     ResolveRequest,
     ResumableJob,
+    SkillDraft,
+    SkillSource,
     TaskMode,
     TurnDelta,
     TurnDone,
@@ -790,3 +794,23 @@ def test_refuses_a_link_that_is_not_youtube_and_data_that_is_not_a_video() -> No
     for video in ("https://example.com/watch?v=1", "http://youtube.com/watch?v=1", "data:image/png;base64,AAAA"):
         with pytest.raises(ValidationError):
             watch_request(video)
+
+
+async def test_learns_by_merging_into_the_closest_skill_it_already_has() -> None:
+    merged = '{"action": "add", "to": 1, "skill": {"name": "Make a pivot table in Excel", "purpose": "Sum sales by region.", "steps": ["Select the data", "Insert, PivotTable", "Drag Region to Rows"], "tricks": []}}'
+    provider = ScriptedProvider({"quick": [structured(merged, "quick")]})
+    known = SkillDraft(name="Make a pivot table in Excel", purpose="Sum sales by region.", steps=["Select the data", "Insert, PivotTable"], tricks=[])
+    asked = LearnRequest(
+        request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e0a"),
+        taught="2:10 | seen: Drag Region to Rows",
+        source=SkillSource(kind="video", ref="https://youtu.be/pivot2", title="Excel pivot by region"),
+        known=[known],
+    )
+    reply = await resolve_with(provider).learn(asked)
+
+    assert isinstance(reply, LearnDone)
+    assert reply.verdict.action == "add"
+    assert reply.verdict.to == 1
+    text = provider.calls[0].turns[-1].text
+    assert text.index("Skills VENOM already has, closest first:") < text.index('1. "Make a pivot table in Excel": Sum sales by region.') < text.index("   Step 2: Insert, PivotTable")
+    assert "What VENOM just learned, from a video: Excel pivot by region (https://youtu.be/pivot2)\n\n2:10 | seen: Drag Region to Rows" in text

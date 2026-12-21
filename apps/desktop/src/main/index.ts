@@ -1,4 +1,4 @@
-import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot } from "@venom/contracts";
+import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot, type SkillSource } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent, type NativeImage } from "electron";
 import { randomUUID } from "node:crypto";
@@ -666,6 +666,7 @@ function wire(): void {
       videoData: (path) => wholeVideo(path),
       watch: (name, video) => gateway.watch({ job, name, video }),
       watched,
+      learn: (taught, source) => void learnSkill(taught, source),
       readPart: (part) => gateway.readPart(part),
       memory,
     });
@@ -676,6 +677,10 @@ function wire(): void {
   const jobsFile = join(app.getPath("userData"), "jobs.json");
   let digestMemory: Promise<SavedDigests> | null = null;
   const digests = (): Promise<SavedDigests> => (digestMemory ??= openDigestMemory(join(app.getPath("userData"), "digests.json")));
+  const learnSkill = async (taught: string, source: SkillSource): Promise<void> => {
+    const learned = await gateway.learnSkill({ taught, source }).catch(() => null);
+    console.warn(`[venom skills] ${learned === null ? `could not learn from ${source.title}` : learned.skill === null ? `nothing to learn in ${source.title}` : `${learned.action === "new" ? "learned a new skill" : "added to its skill"}: ${learned.skill.name} (version ${learned.skill.version}, ${learned.skill.sources.length} sources)`}`);
+  };
   let watchMemory: Promise<SavedWatches> | null = null;
   const watches = (): Promise<SavedWatches> => (watchMemory ??= openWatchMemory(join(app.getPath("userData"), "watched.json")));
   handle(channels.listJobs, () => readJobsFile(jobsFile));

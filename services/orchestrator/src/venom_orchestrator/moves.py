@@ -42,6 +42,7 @@ from venom_contracts.models import (
     ScreenScroll,
     ScreenSecret,
     ScreenType,
+    SkillDraft,
     StructuredOutput,
     TokenUsage,
 )
@@ -177,6 +178,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(advised(asked.advisors)))
     if asked.lessons and (starting(asked) or thinking(asked)):
         entries.append(said(learned(asked.lessons)))
+    if asked.skills and (starting(asked) or thinking(asked)):
+        entries.append(said(skilled(asked.skills)))
     if asked.rules:
         entries.append(said(ruled(asked.rules)))
     if asked.places:
@@ -230,6 +233,16 @@ def learned(lessons: list[Lesson]) -> str:
         else:
             lines.append(f'- "{lesson.goal}" did not finish.{failed}')
     return "What you learned from the user's recent jobs, newest first:\n" + "\n".join(lines)
+
+
+def skilled(skills: list[SkillDraft]) -> str:
+    lines: list[str] = []
+    for number, skill in enumerate(skills, 1):
+        lines.append(f'{number}. "{skill.name}": {skill.purpose}')
+        lines.append("   The way: " + " ".join(f"{step_number}) {step}" for step_number, step in enumerate(skill.steps, 1)))
+        if skill.tricks:
+            lines.append("   Tricks: " + "; ".join(skill.tricks))
+    return "Skills VENOM learned that may fit this job. Follow a skill's way when it fits the goal and the screen; when it does not fit, ignore it:\n" + "\n".join(lines)
 
 
 def ruled(rules: list[str]) -> str:

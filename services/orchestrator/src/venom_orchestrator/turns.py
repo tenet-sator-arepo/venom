@@ -31,6 +31,11 @@ from venom_contracts.models import (
     JudgeFailed,
     JudgeReply,
     JudgeRequest,
+    LearnDone,
+    LearnFailed,
+    LearnReply,
+    LearnRequest,
+    LearnVerdict,
     MemoryContext,
     PlanDraft,
     PromptRole,
@@ -78,6 +83,7 @@ RESOLVE_TOKENS = 512
 COMPREHEND_TOKENS = 3000
 DIGEST_TOKENS = 900
 WATCH_TOKENS = 8000
+LEARN_TOKENS = 3000
 MESSAGE_ROOM = 16_000
 PICTURE_ROOM = 8
 RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
@@ -106,6 +112,17 @@ def comprehend_messages(asked: ComprehendRequest, *, seeing: bool) -> tuple[list
     entries.extend(ConversationEntry(speaker="user", text=f"Exact text of {part.name}, part {part.part}:\n\n{part.text}"[:MESSAGE_ROOM]) for part in asked.opened)
     entries.extend(ConversationEntry(speaker=line.speaker, text=line.text) for line in asked.talk)
     return entries, pictures
+
+
+def learn_message(asked: LearnRequest) -> str:
+    known: list[str] = []
+    for number, skill in enumerate(asked.known, 1):
+        known.append(f'{number}. "{skill.name}": {skill.purpose}')
+        known.extend(f"   Step {step_number}: {step}" for step_number, step in enumerate(skill.steps, 1))
+        known.extend(f"   Trick: {trick}" for trick in skill.tricks)
+    have = "\n".join(["Skills VENOM already has, closest first:", *known]) if known else "VENOM has no skill close to this yet."
+    learned = f"What VENOM just learned, from a {asked.source.kind}: {asked.source.title} ({asked.source.ref})\n\n{asked.taught}"
+    return f"{have}\n\n{learned}"[:MESSAGE_ROOM]
 
 
 def dollars(usage: TokenUsage) -> str:
@@ -341,6 +358,34 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return WatchFailed(type="failed", reason="internal", detail="Watching the video ended without a result.")
+
+    async def learn(self, asked: LearnRequest) -> LearnReply:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="learn",
+            prompt_version=get_prompt("learn").version,
+            messages=[ConversationEntry(speaker="user", text=learn_message(asked))],
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="LearnVerdict"),
+            max_output_tokens=LEARN_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        verdict = LearnVerdict.model_validate_json(text)
+                        log.info("learned from %s: %s%s, cost %s", asked.source.title, verdict.action, f" to skill {verdict.to}" if verdict.to is not None else "", dollars(usage), extra=context)
+                        return LearnDone(type="learned", verdict=verdict, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not learn from %s: %s", asked.source.title, reason, extra=context)
+                        return LearnFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return LearnFailed(type="failed", reason="internal", detail="Learning ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

@@ -1,7 +1,7 @@
 import type { ConfirmationAnswered, ConfirmRequest, HowTo, LaterItem, MemoryForgotten, MemoryItem, PowerStatus, StopReceipt, Task } from "@venom/contracts";
 import type { Kept, Store } from "@venom/db";
 import type { Identity } from "@venom/identity";
-import type { Memory } from "@venom/memory";
+import type { Memory, Skills } from "@venom/memory";
 import type { Availability, Power } from "@venom/power";
 import type { CommandSigner, Trust } from "@venom/safety";
 import type { Goals, Tasks } from "@venom/tasks";
@@ -20,6 +20,7 @@ export interface GatewayContext {
   readonly brain: Brain;
   readonly power: Power;
   readonly memory: Memory;
+  readonly skills: Skills;
   readonly tasks: Tasks;
   readonly goals: Goals;
   readonly loop: GoalLoop;

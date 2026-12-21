@@ -1,4 +1,4 @@
-import type { ComprehendRequest, Comprehension, Digest, Watched } from "@venom/contracts";
+import type { ComprehendRequest, Comprehension, Digest, SkillSource, Watched } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import type { JobSource } from "../src/main/files.ts";
 import type { Comprehended } from "../src/main/gateway-client.ts";
@@ -16,7 +16,7 @@ function kept<T>(): Kept<T> & { readonly saved: Map<string, T> } {
   return { saved, recall: (key) => saved.get(key), keep: (key, value) => void saved.set(key, value) };
 }
 
-const blind = { shrink: async () => null, scans: async () => [], frames: async () => null, videoData: async () => null, watch: async () => null, watched: kept<Watched>() } satisfies Partial<ReadingTools>;
+const blind = { shrink: async () => null, scans: async () => [], frames: async () => null, videoData: async () => null, watch: async () => null, watched: kept<Watched>(), learn: () => undefined } satisfies Partial<ReadingTools>;
 
 const understood: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A one page summary", sure: 80, files: [], open: [], reply: null, look: [] };
 
@@ -154,11 +154,13 @@ describe("watching a whole video", () => {
     );
   });
 
-  it("watches a YouTube link once, remembers it, and leaves the pictures to the other files", async () => {
+  it("watches a YouTube link once, remembers it, learns from it once, and leaves the pictures to the other files", async () => {
     const watching: string[] = [];
+    const learning: [string, SkillSource][] = [];
     const watched = kept<Watched>();
     const tools: ReadingTools = {
       ...blind,
+      learn: (taught, source) => void learning.push([taught, source]),
       shrink: async () => "bG9nbw==",
       watch: async (_name, video) => {
         watching.push(video);
@@ -179,6 +181,7 @@ describe("watching a whole video", () => {
     expect(first.files[1]?.pictures).toEqual(["bG9nbw=="]);
     expect(again.files[0]).toEqual(first.files[0]);
     expect([...watched.saved.keys()]).toEqual(["link:https://youtu.be/XyZ123abc"]);
+    expect(learning).toEqual([[watchedText(pivot), { kind: "video", ref: "https://youtu.be/XyZ123abc", title: "How to make a pivot table in Excel." }]]);
   });
 
   it("watches a short video from her computer whole, and takes its moments when it is too big or cannot be watched", async () => {

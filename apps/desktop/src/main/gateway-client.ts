@@ -53,6 +53,7 @@ import {
   TaskMove,
   TaskMoves,
   TeachHowTo,
+  SkillLearned,
   WatchReply,
   type Capabilities,
   type CommandReport,
@@ -60,6 +61,7 @@ import {
   type SpotReport,
   type StepOutputChunk,
   type ConfirmDecision,
+  type LearnSkill,
   type Watched,
   type WatchRequest,
   type ConfirmationStrictness,
@@ -129,6 +131,7 @@ export type FolderPick = { readonly ok: true; readonly choice: number | null } |
 export const thinkingMs = 100_000;
 export const partMs = 70_000;
 export const watchMs = 1_320_000;
+export const learnMs = 70_000;
 
 export type Comprehended = { readonly ok: true; readonly understanding: Comprehension } | Exclude<Result<never>, { ok: true }>;
 
@@ -396,6 +399,15 @@ export class GatewayClient {
       return null;
     }
     return result.value.type === "watched" ? result.value.watched : null;
+  }
+
+  async learnSkill(asked: LearnSkill): Promise<SkillLearned | null> {
+    const result = await this.#api.request("POST", "/v1/skills/learn", { schema: SkillLearned, body: asked, token: this.#token, timeoutMs: learnMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return null;
+    }
+    return result.value;
   }
 
   async readPart(asked: Omit<DigestRequest, "request_id">): Promise<Digest | null> {

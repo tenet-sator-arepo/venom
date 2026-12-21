@@ -41,6 +41,7 @@ import {
   type SureMove,
   type ScreenPoint,
   type ScreenSpot,
+  type SkillDraft,
   type SpotReport,
   type StuckEngine,
   type StuckReason,
@@ -157,6 +158,7 @@ export interface LoopOptions {
   advisorAsked(accountId: string, name: string): Promise<boolean>;
   advisorsHelped(accountId: string, names: readonly string[]): Promise<void>;
   rules(accountId: string): Promise<readonly string[]>;
+  skills(accountId: string, text: string, requestId: string): Promise<{ readonly skills: readonly SkillDraft[]; readonly usage: TokenUsage }>;
   tell(task: Task, kind: SaidKind, text: string, moveId: string | null): Promise<void>;
   finished(task: Task): Promise<void>;
 }
@@ -263,6 +265,7 @@ interface Turn {
   advisors: readonly AdvisorBrief[];
   asked: Set<string>;
   lessons: readonly Lesson[];
+  skills: readonly SkillDraft[];
   failedWays: string[];
   rules: readonly string[];
   allowed: Set<number>;
@@ -738,7 +741,7 @@ export class GoalLoop {
     const { memory, goals } = this.#options;
     const carried = driving.resumes === null ? null : await goals.carried(started.account_id, driving.resumes).catch(() => null);
     const task = carried === null ? started : await this.#carryOver(driving, started, carried);
-    const [recalled, earlier, unfinished, recent, howto, replay, advisors, lessons, rules] = await Promise.all([
+    const [recalled, earlier, unfinished, recent, howto, replay, advisors, lessons, rules, known] = await Promise.all([
       memory.recall(task.account_id, task.request_text, requestId).catch(() => ({ memories: [], usage: nothingUsed })),
       this.#options.goals.earlier(task.account_id, task.id).catch(() => null),
       this.#options.goals.unfinished(task.account_id, task.id).catch(() => []),
@@ -748,7 +751,11 @@ export class GoalLoop {
       this.#options.advisors(task.account_id).catch(() => []),
       this.#options.goals.lessons(task.account_id, task.id).catch(() => []),
       this.#options.rules(task.account_id).catch(() => []),
+      this.#options.skills(task.account_id, task.request_text, requestId).catch(() => ({ skills: [], usage: nothingUsed })),
     ]);
+    if (known.skills.length > 0) {
+      this.#options.log.info({ skills: known.skills.map((skill) => skill.name) }, "using skills for this job");
+    }
     const turn: Turn = {
       doubted: null,
       guess: null,
@@ -773,7 +780,7 @@ export class GoalLoop {
       sureOf: 0,
       finish: null,
       deadline: Date.now() + this.#limits.totalMs,
-      spent: recalled.usage,
+      spent: addUsage(recalled.usage, known.usage),
       budget: this.#limits.moves,
       failures: 0,
       held: null,
@@ -784,6 +791,7 @@ export class GoalLoop {
       advisors,
       asked: new Set(),
       lessons,
+      skills: known.skills,
       failedWays: [],
       rules,
       allowed: new Set(),
@@ -1024,6 +1032,7 @@ export class GoalLoop {
       approach: turn.approach,
       advisors: [...turn.advisors],
       lessons: [...turn.lessons],
+      skills: [...turn.skills],
       rules: [...turn.rules],
       places: [...turn.places],
       observation,

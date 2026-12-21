@@ -1,6 +1,6 @@
 import { connect, createStore } from "@venom/db";
 import { createIdentity, createSmtpMailer, loadServerSetup } from "@venom/identity";
-import { createMemory } from "@venom/memory";
+import { createMemory, createSkills } from "@venom/memory";
 import { createPower } from "@venom/power";
 import { createCommandSigner, createTrust, loadCommandKey } from "@venom/safety";
 import { createGoals, createTasks } from "@venom/tasks";
@@ -28,6 +28,11 @@ const memory = createMemory({
   embedder: brainEmbedder(brain),
   onEmbeddingProblem: (error) => app.log.warn({ err: error }, "could not embed memory; it is found by its words until the brain can embed again"),
 });
+const skills = createSkills({
+  sql: serviceSql,
+  embedder: brainEmbedder(brain),
+  onEmbeddingProblem: (error) => app.log.warn({ err: error }, "could not embed a skill; it is found by its words until the brain can embed again"),
+});
 const backfillEveryMs = 10 * 60_000;
 const phone = loadPhoneApp(config.phoneDir);
 
@@ -37,6 +42,7 @@ const app = await buildGateway({
   brain,
   power,
   memory,
+  skills,
   tasks,
   goals,
   trust,

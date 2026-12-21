@@ -5,7 +5,7 @@ import { brainEmbedder, buildGateway } from "@venom/gateway";
 import { scriptedBrain, type ScriptedBrain } from "@venom/gateway/testing";
 import { createEphemeralServerSetup, createIdentity } from "@venom/identity";
 import { deviceInfo, recordingMailer, type RecordingMailer } from "@venom/identity/testing";
-import { createMemory } from "@venom/memory";
+import { createMemory, createSkills } from "@venom/memory";
 import { createPower } from "@venom/power";
 import { createCommandSigner, createTrust, newKeyPair } from "@venom/safety";
 import { createGoals, createTasks, type Goals } from "@venom/tasks";
@@ -63,11 +63,12 @@ export async function createBackend(): Promise<Backend> {
       const identity = createIdentity({ sql, mailer, serverSetup });
       const power = createPower({ sql });
       const memory = createMemory({ sql, embedder: brainEmbedder(brain) });
+      const skills = createSkills({ sql, embedder: brainEmbedder(brain) });
       const signer = createCommandSigner(commandKey);
       const tasks = createTasks({ sql });
       const goals = createGoals({ sql });
       const trust = createTrust({ sql, serverKey: signer.publicKey });
-      const app = await buildGateway({ store, identity, brain, power, memory, tasks, goals, trust, signer, logger: false });
+      const app = await buildGateway({ store, identity, brain, power, memory, skills, tasks, goals, trust, signer, logger: false });
       await app.listen({ host: "127.0.0.1", port });
       const address = app.server.address();
       if (address === null || typeof address === "string") {

@@ -4,7 +4,7 @@ import { createTestDatabase, type TestDatabase } from "@venom/db/testing";
 import { createEphemeralServerSetup, createIdentity, type Identity } from "@venom/identity";
 import { beginSecretWordLogin, beginSecretWordRegistration } from "@venom/identity/client";
 import { deviceInfo, recordingMailer, type RecordingMailer } from "@venom/identity/testing";
-import { createMemory, type Memory } from "@venom/memory";
+import { createMemory, createSkills, type Memory, type Skills } from "@venom/memory";
 import { createPower, type Power } from "@venom/power";
 import { createCommandSigner, createTrust, newKeyPair, type CommandSigner } from "@venom/safety";
 import { createGoals, createTasks, type Goals, type Tasks } from "@venom/tasks";
@@ -29,6 +29,7 @@ export interface RunningGateway {
   readonly brain: ScriptedBrain;
   readonly power: Power;
   readonly memory: Memory;
+  readonly skills: Skills;
   readonly tasks: Tasks;
   readonly goals: Goals;
   readonly signer: CommandSigner;
@@ -70,6 +71,7 @@ export async function startGateway(
   const identity = createIdentity({ sql, mailer: environment.mailer, serverSetup: environment.serverSetup });
   const power = createPower({ sql, freeDailyAnswers });
   const memory = createMemory({ sql, embedder: brainEmbedder(brain) });
+  const skills = createSkills({ sql, embedder: brainEmbedder(brain) });
   const signer = createCommandSigner(newKeyPair());
   const tasks = createTasks({ sql });
   const goals = createGoals({ sql });
@@ -80,6 +82,7 @@ export async function startGateway(
     brain,
     power,
     memory,
+    skills,
     tasks,
     goals,
     trust,
@@ -99,6 +102,7 @@ export async function startGateway(
     brain,
     power,
     memory,
+    skills,
     tasks,
     goals,
     signer,

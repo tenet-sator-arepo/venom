@@ -13,3 +13,4 @@ export {
   type Saved,
 } from "./memory.ts";
 export { classify, detect } from "./rules.ts";
+export { createSkills, withSource, type Kept, type Near, type Skills, type SkillsOptions } from "./skills.ts";

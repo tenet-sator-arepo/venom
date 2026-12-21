@@ -1,8 +1,8 @@
 import websocket from "@fastify/websocket";
-import { EngineId, howToApp, howToLimits, howToName, howToSteps, liveProtocols, type Task } from "@venom/contracts";
+import { EngineId, howToApp, howToLimits, howToName, howToSteps, liveProtocols, skillLimits, type Task } from "@venom/contracts";
 import type { Kept, Store } from "@venom/db";
 import type { Identity } from "@venom/identity";
-import type { Memory } from "@venom/memory";
+import type { Memory, Skills } from "@venom/memory";
 import type { Availability, Power } from "@venom/power";
 import type { CommandSigner, Trust } from "@venom/safety";
 import type { Goals, Tasks } from "@venom/tasks";
@@ -34,6 +34,7 @@ import { resolveRoutes } from "./routes/resolve.ts";
 import { comprehendRoutes } from "./routes/comprehend.ts";
 import { digestRoutes } from "./routes/digest.ts";
 import { watchRoutes } from "./routes/watch.ts";
+import { skillRoutes } from "./routes/skills.ts";
 import { safetyRoutes } from "./routes/safety.ts";
 import { remoteRoutes } from "./routes/remote.ts";
 import { screenRoutes } from "./routes/screen.ts";
@@ -48,6 +49,7 @@ export interface GatewayOptions {
   readonly brain: Brain;
   readonly power: Power;
   readonly memory: Memory;
+  readonly skills: Skills;
   readonly tasks: Tasks;
   readonly goals: Goals;
   readonly trust: Trust;
@@ -62,7 +64,7 @@ export interface GatewayOptions {
 const availabilityMs = 30_000;
 const everyEngine: Availability = new Set(EngineId.options);
 
-export async function buildGateway({ store, identity, brain, power, memory, tasks, goals, trust, signer, commandGraceMs, loopLimits, logger, heartbeatMs = 30_000, phone = null }: GatewayOptions): Promise<FastifyInstance> {
+export async function buildGateway({ store, identity, brain, power, memory, skills, tasks, goals, trust, signer, commandGraceMs, loopLimits, logger, heartbeatMs = 30_000, phone = null }: GatewayOptions): Promise<FastifyInstance> {
   const app = Fastify({
     logger,
     bodyLimit: 64 * 1024,
@@ -212,6 +214,10 @@ export async function buildGateway({ store, identity, brain, power, memory, task
     advisorAsked: (accountId, name) => store.advisorAsked(accountId, name),
     advisorsHelped: (accountId, names) => store.advisorsHelped(accountId, names),
     rules: async (accountId) => (await store.ownRules(accountId)).map((rule) => rule.words),
+    skills: async (accountId, text, requestId) => {
+      const near = await skills.near(accountId, text, requestId, skillLimits.briefs);
+      return { skills: near.skills.map(({ name, purpose, steps, tricks }) => ({ name, purpose, steps, tricks })), usage: near.usage };
+    },
     tell: (task, kind, text, moveId) => tell(task, kind, text, moveId === null ? {} : { moveId }),
     finished,
   });
@@ -224,6 +230,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
     brain,
     power,
     memory,
+    skills,
     tasks,
     goals,
     loop,
@@ -312,6 +319,7 @@ export async function buildGateway({ store, identity, brain, power, memory, task
   comprehendRoutes(app, context);
   digestRoutes(app, context);
   watchRoutes(app, context);
+  skillRoutes(app, context);
   howToRoutes(app, context);
   safetyRoutes(app, context);
   taskRoutes(app, context);

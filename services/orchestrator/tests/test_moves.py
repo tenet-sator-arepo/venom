@@ -32,6 +32,7 @@ from venom_contracts.models import (
     ScreenOpen,
     ScreenSecret,
     ScreenType,
+    SkillDraft,
 )
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, MoveChooser, briefing, preferred
@@ -554,6 +555,20 @@ def test_shows_the_thinker_what_worked_and_what_failed_in_recent_jobs() -> None:
 
     assert "What you learned from the user's recent jobs, newest first:\n- \"count the P2P failures\" worked by: Count with a script. Ways that failed: Scroll in Excel.\n- \"push Engram\" did not finish. Ways that failed: Push with git." in thought
     assert all("What you learned" not in text for text in acting)
+
+
+def test_hands_the_thinker_the_skills_that_fit_while_it_starts_or_is_stuck() -> None:
+    skills = [SkillDraft(name="Make a pivot table in Excel", purpose="Sum sales by region.", steps=["Select the data", "Insert, PivotTable"], tricks=["Another source says: press Ctrl+T first"])]
+    thought = [entry.text for entry in briefing(asked(approach=None).model_copy(update={"skills": skills}))]
+    acting = [entry.text for entry in briefing(asked().model_copy(update={"skills": skills}))]
+
+    assert (
+        "Skills VENOM learned that may fit this job. Follow a skill's way when it fits the goal and the screen; when it does not fit, ignore it:\n"
+        '1. "Make a pivot table in Excel": Sum sales by region.\n'
+        "   The way: 1) Select the data 2) Insert, PivotTable\n"
+        "   Tricks: Another source says: press Ctrl+T first"
+    ) in thought
+    assert all("Skills VENOM learned" not in text for text in acting)
 
 
 def test_hands_her_own_rules_to_every_look_numbered_in_her_order() -> None:

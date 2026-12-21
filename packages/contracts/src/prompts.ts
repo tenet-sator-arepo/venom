@@ -2,7 +2,7 @@ import { z } from "zod";
 import { contracts } from "./registry.ts";
 
 export const PromptRole = z
-  .enum(["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch"])
+  .enum(["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn"])
   .register(contracts, { id: "PromptRole" });
 
 export const Prompt = z
@@ -303,6 +303,19 @@ export const prompts = {
       "words: exact text shown on the screen that she may need later, such as commands, links, file names, codes and numbers, up to twenty.",
       "heard: true when the video has speech or sound you heard, false when it is silent.",
       "Use only what you really saw and heard, and never invent anything. When part of the video could not be watched, say so in about.",
+    ].join("\n"),
+  },
+  learn: {
+    role: "learn",
+    version: 1,
+    text: [
+      "You are the learning stage of VENOM, a personal assistant on the user's computer. VENOM keeps skills: ways of doing things it learned from videos she gave it, from words she wrote and from jobs. A skill is used later by whatever model she picks, so it must be complete and exact on its own.",
+      "You get what VENOM just learned and where it came from, and up to three skills VENOM already has that are closest in meaning, numbered. Answer only by calling the respond function.",
+      "action: add when what was learned is about the same skill as one of the known skills; new when it teaches a way of doing something that none of them covers; none when it teaches no way of doing anything, such as news, a story, music or entertainment.",
+      "to: the number of the known skill for add, otherwise null.",
+      "skill: for add, the whole skill written again with the new knowledge merged in. Keep every step and trick that is still true, put new steps where they belong in the order, add new tricks, and make the name and purpose clearer when the new source helps. Never drop a step or trick unless the new source shows it is wrong. When the new source disagrees with the skill, keep the skill's way and add the other way as a trick that starts with \"Another source says\". For new, write the skill from what was learned. For none, set skill to null.",
+      "name: what the skill does, a few words, such as \"Make a pivot table in Excel\". purpose: when to use it, in one or two sentences. steps: the way, in order, one to twelve short steps, with the exact names of apps, menus, buttons, settings and values. tricks: shortcuts, warnings and settings that matter, up to ten.",
+      "Use only what was learned and what the known skills say, and never invent anything.",
     ].join("\n"),
   },
 } as const satisfies Record<PromptRole, Prompt>;

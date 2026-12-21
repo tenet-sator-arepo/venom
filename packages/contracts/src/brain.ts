@@ -6,6 +6,7 @@ import { MemoryContext } from "./memory.ts";
 import { EngineId, EngineLevel, ModelName, scoreLimits } from "./power.ts";
 import { Id } from "./primitives.ts";
 import { PromptRole } from "./prompts.ts";
+import { SkillDraft, SkillSource, skillLimits } from "./skills.ts";
 import { PlanDraft } from "./plan.ts";
 import { ChatDocument, ChecklistStep, ConnectorService, goalLimits, Speaker } from "./records.ts";
 import { contracts } from "./registry.ts";
@@ -97,7 +98,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -292,6 +293,7 @@ export const MoveRequest = z
     lessons: z.array(Lesson).max(lessonLimits.lessons).default([]),
     rules: z.array(RuleWords).max(ruleLimits.rules).default([]),
     places: z.array(SavedPlace).max(screenLimits.places).default([]),
+    skills: z.array(SkillDraft).max(skillLimits.briefs).default([]),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });
@@ -638,6 +640,42 @@ export const WatchFailed = z
 
 export const WatchReply = z.discriminatedUnion("type", [WatchDone, WatchFailed]).register(contracts, { id: "WatchReply" });
 
+export const LearnRequest = z
+  .strictObject({
+    request_id: Id,
+    taught: z.string().min(1).max(skillLimits.taught),
+    source: SkillSource,
+    known: z.array(SkillDraft).max(skillLimits.known),
+  })
+  .register(contracts, { id: "LearnRequest" });
+
+export const LearnVerdict = z
+  .strictObject({
+    action: z.enum(["new", "add", "none"]),
+    to: z.int().min(1).max(skillLimits.known).nullable(),
+    skill: SkillDraft.nullable(),
+  })
+  .register(contracts, { id: "LearnVerdict" });
+
+export const LearnDone = z
+  .strictObject({
+    type: z.literal("learned"),
+    verdict: LearnVerdict,
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "LearnDone" });
+
+export const LearnFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "LearnFailed" });
+
+export const LearnReply = z.discriminatedUnion("type", [LearnDone, LearnFailed]).register(contracts, { id: "LearnReply" });
+
 export const DoctorReply = z
   .strictObject({
     blocker: BlockerKind.exclude(["brain"]).nullable(),
@@ -661,6 +699,9 @@ export type WatchRequest = z.infer<typeof WatchRequest>;
 export type WatchMoment = z.infer<typeof WatchMoment>;
 export type Watched = z.infer<typeof Watched>;
 export type WatchReply = z.infer<typeof WatchReply>;
+export type LearnRequest = z.infer<typeof LearnRequest>;
+export type LearnVerdict = z.infer<typeof LearnVerdict>;
+export type LearnReply = z.infer<typeof LearnReply>;
 export type ReasoningFailure = z.infer<typeof ReasoningFailure>;
 export type TokenUsage = z.infer<typeof TokenUsage>;
 export type EmbeddingText = z.infer<typeof EmbeddingText>;

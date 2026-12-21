@@ -16,6 +16,7 @@ export * from "./remote.ts";
 export * from "./rules.ts";
 export * from "./safety.ts";
 export * from "./screen.ts";
+export * from "./skills.ts";
 export * from "./tasks.ts";
 export * from "./voice.ts";
 export { contracts } from "./registry.ts";

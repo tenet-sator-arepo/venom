@@ -512,6 +512,9 @@ class LaterRemovedEvent(BaseModel):
     item_id: UUID
 
 
+type To = Annotated[int, Field(ge=1, le=3)]
+
+
 type Way = Annotated[str, Field(max_length=300, min_length=1)]
 
 
@@ -749,7 +752,7 @@ class PowerStatus(BaseModel):
 type ProficiencyLevel = Annotated[int, Field(ge=1, le=5)]
 
 
-type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest"]
+type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn"]
 
 
 type PublicKey = Annotated[str, Field(pattern="^[A-Za-z0-9_-]{43}$")]
@@ -1195,7 +1198,23 @@ class SignupStarted(BaseModel):
     expires_at: AwareDatetime
 
 
-type SkillStatus = Literal["taught", "saved", "active", "updated", "retired"]
+type Step2 = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+
+
+type Trick = Annotated[str, Field(max_length=240, min_length=1, pattern="\\S")]
+
+
+class SkillDraft(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=80, min_length=1, pattern="\\S")]
+    purpose: Annotated[str, Field(max_length=400, min_length=1, pattern="\\S")]
+    steps: Annotated[list[Step2], Field(max_length=12, min_length=1)]
+    tricks: Annotated[list[Trick], Field(max_length=10)]
+
+
+type SkillSourceKind = Literal["video", "text", "job"]
 
 
 type SkippableEffect = Literal["deletes", "posts", "reaches_outside"]
@@ -1323,7 +1342,7 @@ class StructuredOutput(BaseModel):
         extra="forbid",
     )
     kind: Literal["structured"]
-    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest"]
+    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict"]
 
 
 class StuckEngine(BaseModel):
@@ -1480,12 +1499,38 @@ class TypeTextAction(BaseModel):
 type VerificationCode = Annotated[str, Field(pattern="^\\d{6}$")]
 
 
+type VideoData = Annotated[
+    str, Field(max_length=28000000, pattern="^data:video\\/[a-z0-9.+-]+;base64,")
+]
+
+
 class WaitAction(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
     name: Literal["wait"]
     seconds: Annotated[int, Field(ge=1, le=600)]
+
+
+type Word = Annotated[str, Field(max_length=200, min_length=1)]
+
+
+class WatchFailed(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["failed"]
+    reason: ReasoningFailure
+    detail: Annotated[str, Field(min_length=1)]
+
+
+class WatchMoment(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    at: Annotated[str, Field(max_length=12, min_length=1)]
+    seen: Annotated[str, Field(max_length=400, min_length=1)]
+    said: Annotated[str, Field(max_length=600)]
 
 
 type Title4 = Annotated[str, Field(max_length=60, min_length=1)]
@@ -1512,6 +1557,15 @@ class WorkingJob(BaseModel):
     doing: Doing | None = None
     moves: Annotated[int, Field(ge=0, le=9007199254740991)]
     minutes: Annotated[int, Field(ge=0, le=1440)]
+
+
+type YouTubeLink = Annotated[
+    str,
+    Field(
+        max_length=2048,
+        pattern="^https:\\/\\/(?:www\\.|m\\.)?(?:youtube\\.com|youtu\\.be)\\/\\S+$",
+    ),
+]
 
 
 class AccountSettings(BaseModel):
@@ -2033,6 +2087,24 @@ class LaterEvent(BaseModel):
     item: LaterItem
 
 
+class LearnFailed(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["failed"]
+    reason: ReasoningFailure
+    detail: Annotated[str, Field(min_length=1)]
+
+
+class LearnVerdict(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    action: Literal["new", "add", "none"]
+    to: To | None
+    skill: SkillDraft | None
+
+
 class Lesson(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2232,23 +2304,6 @@ type ReasoningOutput = Annotated[
 ]
 
 
-class ReasoningRequest(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    request_id: UUID
-    role: PromptRole
-    prompt_version: Annotated[int, Field(gt=0, le=9007199254740991)]
-    messages: Annotated[list[ConversationEntry], Field(max_length=41, min_length=1)]
-    memories: Annotated[list[MemoryContext], Field(max_length=40)]
-    remembered: MemoryContext | None
-    connectors: Connectors | None
-    picture: Picture1 | None
-    pictures: Annotated[list[Picture1], Field(max_length=8)] = []
-    output: ReasoningOutput
-    max_output_tokens: Annotated[int, Field(ge=1, le=8192)]
-
-
 class RemoteClick(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2423,6 +2478,15 @@ class SignupVerify(BaseModel):
     code: VerificationCode
 
 
+class SkillSource(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: SkillSourceKind
+    ref: Annotated[str, Field(max_length=2048, min_length=1, pattern="\\S")]
+    title: Annotated[str, Field(max_length=260, min_length=1, pattern="\\S")]
+
+
 class SpeakReply(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2526,6 +2590,20 @@ class TurnRequest(BaseModel):
     chat: bool = False
     spoken: bool = False
     text: MessageText
+
+
+class Watched(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    about: Annotated[str, Field(max_length=1200, min_length=1)]
+    length: Annotated[str, Field(max_length=12)]
+    moments: Annotated[list[WatchMoment], Field(max_length=40, min_length=1)]
+    words: Annotated[list[Word], Field(max_length=20)]
+    heard: bool
+
+
+type WatchVideo = YouTubeLink | VideoData
 
 
 class Account(BaseModel):
@@ -2705,6 +2783,37 @@ class HowToTaught(BaseModel):
     draft: TaughtHowTo
 
 
+class LearnDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["learned"]
+    verdict: LearnVerdict
+    model: ModelName
+    usage: TokenUsage
+
+
+type LearnReply = Annotated[LearnDone | LearnFailed, Field(discriminator="type")]
+
+
+class LearnRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    taught: Annotated[str, Field(max_length=15000, min_length=1)]
+    source: SkillSource
+    known: Annotated[list[SkillDraft], Field(max_length=3)]
+
+
+class LearnSkill(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    taught: Annotated[str, Field(max_length=15000, min_length=1, pattern="\\S")]
+    source: SkillSource
+
+
 class MemoryEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2777,6 +2886,24 @@ type ReasoningEvent = Annotated[
 ]
 
 
+class ReasoningRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    role: PromptRole
+    prompt_version: Annotated[int, Field(gt=0, le=9007199254740991)]
+    messages: Annotated[list[ConversationEntry], Field(max_length=41, min_length=1)]
+    memories: Annotated[list[MemoryContext], Field(max_length=40)]
+    remembered: MemoryContext | None
+    connectors: Connectors | None
+    picture: Picture1 | None
+    pictures: Annotated[list[Picture1], Field(max_length=8)] = []
+    video: WatchVideo | None = None
+    output: ReasoningOutput
+    max_output_tokens: Annotated[int, Field(ge=1, le=8192)]
+
+
 type RemoteAction = Annotated[
     RemoteMove | RemoteClick | RemoteDouble | RemoteRight | RemoteScroll | RemoteKey | RemoteType,
     Field(discriminator="kind"),
@@ -2825,7 +2952,37 @@ class Session(BaseModel):
     device: Device
 
 
-class Step2(BaseModel):
+class Skill(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: UUID
+    name: Annotated[str, Field(max_length=80, min_length=1, pattern="\\S")]
+    purpose: Annotated[str, Field(max_length=400, min_length=1, pattern="\\S")]
+    steps: Annotated[list[Step2], Field(max_length=12, min_length=1)]
+    tricks: Annotated[list[Trick], Field(max_length=10)]
+    sources: Annotated[list[SkillSource], Field(max_length=12)]
+    version: Annotated[int, Field(ge=1, le=9007199254740991)]
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+
+
+class SkillLearned(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    action: Literal["new", "added", "none"]
+    skill: Skill | None
+
+
+class SkillList(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    skills: Annotated[list[Skill], Field(max_length=300)]
+
+
+class Step4(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
@@ -2877,7 +3034,7 @@ class Task(BaseModel):
     target_device_id: UUID | None
     request_text: Annotated[str, Field(min_length=1)]
     kind: TaskKind
-    plan: list[Step2]
+    plan: list[Step4]
     status: TaskStatus
     progress: TaskProgress
     moves: Annotated[int, Field(ge=0, le=9007199254740991)]
@@ -2961,6 +3118,29 @@ class TurnDone(BaseModel):
 type TurnEvent = Annotated[
     TurnDelta | TurnDone | TurnFailed, Field(discriminator="type")
 ]
+
+
+class WatchDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["watched"]
+    watched: Watched
+    model: ModelName
+    usage: TokenUsage
+
+
+type WatchReply = Annotated[WatchDone | WatchFailed, Field(discriminator="type")]
+
+
+class WatchRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    job: Annotated[str, Field(max_length=4000, min_length=1)]
+    name: Annotated[str, Field(max_length=260, min_length=1)]
+    video: WatchVideo
 
 
 class CommandReport(BaseModel):
@@ -3060,21 +3240,6 @@ class PastMove(BaseModel):
     seen: Seen | None = None
 
 
-class Skill(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    id: UUID
-    account_id: UUID
-    name: Annotated[str, Field(max_length=80, min_length=1)]
-    trigger: Annotated[str, Field(min_length=1)]
-    steps: Annotated[list[StepTemplate], Field(min_length=1)]
-    run_count: Annotated[int, Field(ge=0, le=9007199254740991)]
-    success_count: Annotated[int, Field(ge=0, le=9007199254740991)]
-    last_run_at: AwareDatetime | None
-    status: SkillStatus
-
-
 class StopReceipt(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -3156,6 +3321,7 @@ class MoveRequest(BaseModel):
     places: Annotated[
         list[SavedPlace], Field(max_length=80, validate_default=True)
     ] = []
+    skills: Annotated[list[SkillDraft], Field(max_length=3, validate_default=True)] = []
     observation: Observation
 
 
