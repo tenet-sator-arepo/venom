@@ -2,14 +2,16 @@ import type { ComprehendRequest, Comprehension, Digest } from "@venom/contracts"
 import { describe, expect, it } from "vitest";
 import type { JobSource } from "../src/main/files.ts";
 import type { Comprehended } from "../src/main/gateway-client.ts";
-import { comprehendLooking, digestKey, gistText, readForJob, splitParts, type DigestMemory, type PartAsk } from "../src/main/job-reading.ts";
+import { allot, comprehendLooking, digestKey, frameTimes, gistText, momentWords, readForJob, splitParts, type DigestMemory, type PartAsk, type ReadingTools } from "../src/main/job-reading.ts";
 
 function memory(): DigestMemory & { readonly kept: Map<string, Digest> } {
   const kept = new Map<string, Digest>();
   return { kept, recall: (key) => kept.get(key), keep: (key, digest) => void kept.set(key, digest) };
 }
 
-const doc = (name: string, text: string): JobSource => ({ path: `/home/me/Documents/${name}`, name, kind: "doc", parts: "a document", text });
+const doc = (name: string, text: string): JobSource => ({ path: `/home/me/Documents/${name}`, name, kind: "doc", parts: "a document", text, scans: [] });
+
+const blind = { shrink: async () => null, scans: async () => [], frames: async () => null } satisfies Partial<ReadingTools>;
 
 const understood: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A one page summary", sure: 80, files: [], open: [], reply: null, look: [] };
 
@@ -42,11 +44,11 @@ describe("reading a job's files", () => {
       return { gist: `Gist of part ${ask.part}`, sections: [] };
     };
     const kept = memory();
-    const tools = { shrink: async () => null, readPart, memory: kept };
+    const tools = { ...blind, readPart, memory: kept };
     const long = doc("book.pdf", "Fees are 1 percent.\n".repeat(2000));
 
     const first = await readForJob([doc("note.txt", "Short note."), long], tools);
-    expect(first.files[0]).toEqual({ name: "note.txt", kind: "doc", parts: "a document", text: "Short note.", picture: null });
+    expect(first.files[0]).toEqual({ name: "note.txt", kind: "doc", parts: "a document", text: "Short note.", pictures: [] });
     expect(first.files[1]?.parts).toBe("a document, 3 parts, read in full");
     expect(first.files[1]?.text).toBe("Part 1 of 3: Gist of part 1\nPart 2 of 3: Gist of part 2\nPart 3 of 3: Gist of part 3");
     expect(asked.map((ask) => [ask.part, ask.of])).toEqual([
@@ -62,16 +64,72 @@ describe("reading a job's files", () => {
   });
 
   it("falls back to the start of a long file when a part cannot be read, and shows pictures it can open", async () => {
-    const tools = { shrink: async (path: string) => (path.endsWith("logo.png") ? "cGljdHVyZQ==" : null), readPart: async () => null, memory: memory() };
-    const picture: JobSource = { path: "/home/me/Desktop/logo.png", name: "logo.png", kind: "image", parts: "an image", text: "" };
+    const tools = { ...blind, shrink: async (path: string) => (path.endsWith("logo.png") ? "cGljdHVyZQ==" : null), readPart: async () => null, memory: memory() };
+    const picture: JobSource = { path: "/home/me/Desktop/logo.png", name: "logo.png", kind: "image", parts: "an image", text: "", scans: [] };
     const broken: JobSource = { ...picture, path: "/home/me/Desktop/odd.png", name: "odd.png" };
     const read = await readForJob([doc("book.pdf", "word ".repeat(5000)), picture, broken], tools);
 
     expect(read.files[0]?.parts).toBe("a document, only the start read");
     expect(read.files[0]?.text).toHaveLength(15_000);
-    expect(read.files[1]).toEqual({ name: "logo.png", kind: "image", parts: "an image", text: "", picture: "cGljdHVyZQ==" });
-    expect(read.files[2]).toMatchObject({ parts: "an image VENOM could not open", picture: null });
+    expect(read.files[1]).toEqual({ name: "logo.png", kind: "image", parts: "an image", text: "", pictures: ["cGljdHVyZQ=="] });
+    expect(read.files[2]).toMatchObject({ parts: "an image VENOM could not open", pictures: [] });
     expect(read.parts.size).toBe(0);
+  });
+});
+
+describe("seeing videos and scanned pages", () => {
+  it("shares the eight pictures fairly, so every picture file gets at least one", () => {
+    expect(allot([1, 8, 3, 1])).toEqual([1, 3, 3, 1]);
+    expect(allot([8])).toEqual([8]);
+    expect(allot([0, 1, 0])).toEqual([0, 1, 0]);
+    expect(allot([8, 8, 8, 8, 8, 8, 8, 8, 1])).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 0]);
+  });
+
+  it("spreads the moments of a video from its start to its end and tells them as clock times", () => {
+    expect(frameTimes(40, 8)).toEqual([2.5, 7.5, 12.5, 17.5, 22.5, 27.5, 32.5, 37.5]);
+    expect(frameTimes(Number.NaN, 8)).toEqual([0]);
+    expect(frameTimes(-1, 3)).toEqual([0]);
+    expect([momentWords(8), momentWords(130), momentWords(3725)]).toEqual(["0:08", "2:10", "1:02:05"]);
+  });
+
+  it("looks at the moments of a video and the scanned pages of a document within the room it has", async () => {
+    const counts: number[] = [];
+    const pages: (readonly number[])[] = [];
+    const tools: ReadingTools = {
+      shrink: async () => "bG9nbw==",
+      scans: async (_path, asked) => {
+        pages.push(asked);
+        return asked.map((page) => ({ page, picture: `cGFnZQ${page}` }));
+      },
+      frames: async (_path, count) => {
+        counts.push(count);
+        return { seconds: 130, moments: frameTimes(130, count).map((at) => ({ at, picture: "ZnJhbWU=" })) };
+      },
+      readPart: async () => null,
+      memory: memory(),
+    };
+    const video: JobSource = { path: "/home/me/Desktop/demo.mp4", name: "demo.mp4", kind: "video", parts: "a video", text: "", scans: [] };
+    const scanned: JobSource = { ...doc("invoice.pdf", "Page one.\n[Page 2 has no text, it is a scan]"), parts: "9 pages, 8 scanned", scans: [2, 3, 4, 5, 6, 7, 8, 9] };
+    const logo: JobSource = { path: "/home/me/Desktop/logo.png", name: "logo.png", kind: "image", parts: "an image", text: "", scans: [] };
+    const read = await readForJob([video, scanned, logo], tools);
+
+    expect(counts).toEqual([4]);
+    expect(pages).toEqual([[2, 3, 4]]);
+    expect(read.files[0]).toMatchObject({ kind: "video", parts: "a video, 2:10 long, moments at 0:16, 0:49, 1:21, 1:54", text: "" });
+    expect(read.files[0]?.pictures).toHaveLength(4);
+    expect(read.files[1]).toMatchObject({ parts: "9 pages, 8 scanned, scanned pages seen: 2, 3, 4", pictures: ["cGFnZQ2", "cGFnZQ3", "cGFnZQ4"] });
+    expect(read.files[2]?.pictures).toEqual(["bG9nbw=="]);
+    expect(read.files.reduce((count, file) => count + file.pictures.length, 0)).toBe(8);
+  });
+
+  it("says so plainly when a video or a scan cannot be opened", async () => {
+    const tools: ReadingTools = { ...blind, scans: async () => { throw new Error("broken"); }, readPart: async () => null, memory: memory() };
+    const video: JobSource = { path: "/home/me/Desktop/odd.mkv", name: "odd.mkv", kind: "video", parts: "a video", text: "", scans: [] };
+    const scanned: JobSource = { ...doc("scan.pdf", "[Page 1 has no text, it is a scan]"), parts: "1 page, 1 scanned", scans: [1] };
+    const read = await readForJob([video, scanned], tools);
+
+    expect(read.files[0]).toEqual({ name: "odd.mkv", kind: "video", parts: "a video VENOM could not open", text: "", pictures: [] });
+    expect(read.files[1]).toMatchObject({ parts: "1 page, 1 scanned, scanned pages not seen", pictures: [] });
   });
 });
 

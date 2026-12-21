@@ -1,6 +1,6 @@
 import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent, type NativeImage } from "electron";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { writeFile } from "node:fs/promises";
@@ -17,9 +17,10 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, understand, type JobSource } from "./files.ts";
+import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, scanPixels, understand, type JobSource } from "./files.ts";
 import { openDigestMemory, type SavedDigests } from "./digest-memory.ts";
-import { comprehendLooking, readForJob } from "./job-reading.ts";
+import { comprehendLooking, readForJob, type SeenPage } from "./job-reading.ts";
+import { videoFrames } from "./video-frames.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
 import type { JobAsk, NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
@@ -63,7 +64,18 @@ const unreadable = { ok: false, code: "invalid_request", reason: "VENOM could no
 const pictureSide = 1280;
 
 async function shrinkPicture(path: string): Promise<string | null> {
-  const image = nativeImage.createFromPath(path);
+  return smaller(nativeImage.createFromPath(path));
+}
+
+async function scanPictures(path: string, pages: readonly number[]): Promise<SeenPage[]> {
+  const found = await scanPixels(path, pages);
+  return found.flatMap(({ page, width, height, bgra }) => {
+    const picture = smaller(nativeImage.createFromBitmap(bgra, { width, height }));
+    return picture === null ? [] : [{ page, picture }];
+  });
+}
+
+function smaller(image: NativeImage): string | null {
   if (image.isEmpty()) {
     return null;
   }
@@ -645,7 +657,7 @@ function wire(): void {
     const notes = (Array.isArray(input.notes) ? input.notes : []).filter((note): note is string => typeof note === "string" && note.trim() !== "").map((note) => note.trim().slice(0, comprehendLimits.note)).slice(-comprehendLimits.notes);
     const talk = (Array.isArray(input.talk) ? input.talk : []).filter((line) => (line.speaker === "user" || line.speaker === "venom") && typeof line.text === "string" && line.text.trim() !== "").map((line) => ({ speaker: line.speaker, text: line.text.trim().slice(0, comprehendLimits.said) })).slice(-comprehendLimits.talk);
     const memory = await digests();
-    const read = await readForJob(sources, { shrink: shrinkPicture, readPart: (part) => gateway.readPart(part), memory });
+    const read = await readForJob(sources, { shrink: shrinkPicture, scans: scanPictures, frames: videoFrames, readPart: (part) => gateway.readPart(part), memory });
     await memory.save().catch(() => undefined);
     return comprehendLooking({ job, files: read.files, notes, talk }, read.parts, (asked) => gateway.comprehend(asked));
   });

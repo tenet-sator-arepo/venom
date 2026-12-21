@@ -8,7 +8,7 @@ import type { GatewayContext } from "../context.ts";
 import { GatewayError } from "../errors.ts";
 
 const AskBody = ComprehendRequest.omit({ request_id: true });
-const askBodyLimit = comprehendLimits.files * (comprehendLimits.picture + comprehendLimits.text * 6) + 1024 * 1024;
+const askBodyLimit = comprehendLimits.pictures * comprehendLimits.picture + comprehendLimits.files * comprehendLimits.text * 6 + 1024 * 1024;
 
 export function comprehendRoutes(app: FastifyInstance, { brain, power, stopping, broadcastPower }: GatewayContext): void {
   async function charge(device: DeviceRef, requestId: string, model: string, usage: TokenUsage): Promise<void> {

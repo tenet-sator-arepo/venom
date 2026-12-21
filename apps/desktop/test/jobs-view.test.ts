@@ -82,6 +82,12 @@ describe("jobs as the user sees them", () => {
     expect(card).toEqual({ id: "j1", title: "Sort the wallet", status: "Ready", running: false, percent: 0, moves: 0 });
   });
 
+  it("shows how sure VENOM is on a saved job it already understood", () => {
+    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A page", sure: 72, files: [], open: [], reply: null, look: [] };
+    const card = jobToCard({ id: "j2", title: "Sum up the wallet", description: "Sum up the wallet", folder: null, files: [], notes: [], understanding, created_at: "2026-12-19T00:00:00Z" });
+    expect(card.percent).toBe(72);
+  });
+
   it("says file sizes in short human words", () => {
     expect(bytesWords(512)).toBe("512 B");
     expect(bytesWords(2048)).toBe("2.0 KB");

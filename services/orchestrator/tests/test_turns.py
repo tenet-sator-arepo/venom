@@ -687,7 +687,7 @@ async def test_looks_at_pictures_and_reads_opened_parts_word_for_word() -> None:
         update={
             "files": [
                 ComprehendFile(name="wallet.pdf", kind="doc", parts="12 parts, read in full", text="Part 1 of 12: what Ovenna is."),
-                ComprehendFile(name="logo.png", kind="image", parts="an image", text="", picture="cGljdHVyZQ=="),
+                ComprehendFile(name="logo.png", kind="image", parts="an image", text="", pictures=["cGljdHVyZQ=="]),
             ],
             "opened": [OpenedPart(name="wallet.pdf", part=3, text="Fees are 1 percent per payment.")],
         }
@@ -701,12 +701,34 @@ async def test_looks_at_pictures_and_reads_opened_parts_word_for_word() -> None:
     assert order == sorted(order)
 
 
+async def test_sees_video_moments_and_scanned_pages_up_to_eight_pictures() -> None:
+    provider = ScriptedProvider({"quick": [structured(UNDERSTOOD, "quick")]})
+    frames = [f"ZnJhbWU{index}" for index in range(6)]
+    pages = ["cGFnZTI=", "cGFnZTM=", "cGFnZTQ="]
+    asked = comprehend_request([]).model_copy(
+        update={
+            "files": [
+                ComprehendFile(name="demo.mp4", kind="video", parts="a video, 2:10 long, moments at 0:08, 0:24", text="", pictures=frames),
+                ComprehendFile(name="invoice.pdf", kind="doc", parts="3 pages, scanned pages seen: 2, 3", text="Page one text.\n[Page 2 has no text, it is a scan]", pictures=pages),
+                ComprehendFile(name="logo.png", kind="image", parts="an image", text="", pictures=["bG9nbw=="]),
+            ]
+        }
+    )
+    reply = await resolve_with(provider).comprehend(asked)
+
+    assert isinstance(reply, ComprehendDone)
+    sent = provider.calls[0].turns[-1]
+    assert sent.pictures == (*frames, *pages[:2])
+    order = [sent.text.index(part) for part in ("Pictures 1 to 6 attached below are this file, in order.", "Pictures 7 to 8 attached below are this file, in order.", "Page one text.", "File 3: logo.png", "there was no room for more pictures")]
+    assert order == sorted(order)
+
+
 async def test_says_it_cannot_look_when_no_understanding_model_can_see() -> None:
     provider = ScriptedProvider({"quick": [structured(UNDERSTOOD, "quick")]})
     catalogue = EngineCatalogue(("quick",))
     catalogue.update({"quick": ListedModel(tools=True, sees=False)})
     orchestrator = Orchestrator(Reasoner(provider, Limits(first_output=0.5, idle=0.5, total=2.0)), catalogue)
-    asked = comprehend_request([]).model_copy(update={"files": [ComprehendFile(name="logo.png", kind="image", parts="an image", text="", picture="cGljdHVyZQ==")]})
+    asked = comprehend_request([]).model_copy(update={"files": [ComprehendFile(name="logo.png", kind="image", parts="an image", text="", pictures=["cGljdHVyZQ=="])]})
     reply = await orchestrator.comprehend(asked)
 
     assert isinstance(reply, ComprehendDone)

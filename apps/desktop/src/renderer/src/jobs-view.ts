@@ -52,7 +52,7 @@ export function canHand(text: string): boolean {
 }
 
 export function jobToCard(job: Job): JobCard {
-  return { id: job.id, title: job.title, status: "Ready", running: false, percent: 0, moves: 0 };
+  return { id: job.id, title: job.title, status: "Ready", running: false, percent: job.understanding?.sure ?? 0, moves: 0 };
 }
 
 export function bytesWords(bytes: number): string {

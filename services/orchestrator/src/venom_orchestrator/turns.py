@@ -73,6 +73,7 @@ RESOLVE_TOKENS = 512
 COMPREHEND_TOKENS = 3000
 DIGEST_TOKENS = 900
 MESSAGE_ROOM = 16_000
+PICTURE_ROOM = 8
 RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
 RESOLVE_ASKED = "\n\nWhat the user typed: "
 
@@ -83,11 +84,16 @@ def comprehend_messages(asked: ComprehendRequest, *, seeing: bool) -> tuple[list
     pictures: list[str] = []
     for number, file in enumerate(asked.files, 1):
         heading = f"File {number}: {file.name}" + (f" ({file.parts})" if file.parts else "")
-        if file.picture is not None and seeing:
-            pictures.append(file.picture)
-            body = f"Picture {len(pictures)} attached below is this file."
-        elif file.picture is not None:
-            body = f"VENOM cannot look at pictures right now, so it knows this {file.kind} by its name only."
+        shown = file.pictures[: PICTURE_ROOM - len(pictures)] if seeing else []
+        if shown:
+            first = len(pictures) + 1
+            pictures.extend(shown)
+            seen = f"Picture {first} attached below is this file." if len(shown) == 1 else f"Pictures {first} to {len(pictures)} attached below are this file, in order."
+            body = "\n\n".join(part for part in (seen, file.text) if part)
+        elif file.pictures:
+            why = "there was no room for more pictures" if seeing else "VENOM cannot look at pictures right now"
+            unseen = f"Its pictures are not attached because {why}, so VENOM knows this {file.kind} by its name only."
+            body = "\n\n".join(part for part in (file.text, unseen) if part)
         else:
             body = file.text or f"No text: VENOM read this {file.kind} by its name only."
         entries.append(ConversationEntry(speaker="user", text=f"{heading}\n\n{body}"[:MESSAGE_ROOM]))
@@ -230,7 +236,7 @@ class Orchestrator:
     async def comprehend(self, asked: ComprehendRequest) -> ComprehendReply:
         context = {"request_id": str(asked.request_id)}
         seers = self._catalogue.understand_models(seeing=True)
-        seeing = bool(seers) and any(file.picture is not None for file in asked.files)
+        seeing = bool(seers) and any(file.pictures for file in asked.files)
         messages, pictures = comprehend_messages(asked, seeing=seeing)
         request = ReasoningRequest(
             request_id=asked.request_id,

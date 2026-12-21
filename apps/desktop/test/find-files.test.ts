@@ -156,7 +156,7 @@ describe("reading a job's files whole for the brain to understand", () => {
     const folder = join(h, "Desktop");
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, "logo.png"), "x");
-    expect(await jobSource(join(folder, "logo.png"), places(h))).toEqual({ path: join(folder, "logo.png"), name: "logo.png", kind: "image", parts: "an image", text: "" });
+    expect(await jobSource(join(folder, "logo.png"), places(h))).toEqual({ path: join(folder, "logo.png"), name: "logo.png", kind: "image", parts: "an image", text: "", scans: [] });
     expect(await jobSource("/etc/hosts", places(h))).toBeNull();
     expect(await jobSource(join(folder, "gone.pdf"), places(h))).toBeNull();
   });

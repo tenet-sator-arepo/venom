@@ -6,7 +6,7 @@ import { comprehendLimits, resolveLimits, screenLimits, type FileReading } from 
 import type { FindResult, FoundFile, ReadResult } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
-import { extractText, getDocumentProxy } from "unpdf";
+import { extractImages, extractText, getDocumentProxy, inspectPages } from "unpdf";
 
 export type FileRead =
   | { readonly kind: "read"; readonly reading: FileReading; readonly summary: string }
@@ -23,6 +23,9 @@ const largestBytes = 40 * 1024 * 1024;
 const skipped = new Set(["node_modules", "appdata", "$recycle.bin", "venv", ".venv"]);
 const plainText = new Set([".txt", ".csv", ".tsv", ".md", ".json", ".log", ".xml", ".html", ".htm", ".yaml", ".yml", ".ini", ".sql"]);
 const sheets = new Set([".xlsx", ".xlsm"]);
+const scanText = 20;
+const scanCover = 0.5;
+const scanPixelsMost = 36_000_000;
 
 export function homePlaces(home: string = homedir()): string[] {
   return ["Downloads", "Documents", "Desktop"].map((place) => join(home, place));
@@ -234,6 +237,14 @@ export interface JobSource {
   readonly kind: FoundFile["kind"];
   readonly parts: string;
   readonly text: string;
+  readonly scans: readonly number[];
+}
+
+export interface PagePixels {
+  readonly page: number;
+  readonly width: number;
+  readonly height: number;
+  readonly bgra: Buffer;
 }
 
 export async function jobSource(path: string, places: readonly string[]): Promise<JobSource | null> {
@@ -247,7 +258,7 @@ export async function jobSource(path: string, places: readonly string[]): Promis
   }
   const name = basename(asked).slice(-comprehendLimits.name);
   const kind = fileKind(name);
-  const bare = (parts: string): JobSource => ({ path: asked, name, kind, parts, text: "" });
+  const bare = (parts: string): JobSource => ({ path: asked, name, kind, parts, text: "", scans: [] });
   if (kind === "image") {
     return bare("an image");
   }
@@ -258,8 +269,8 @@ export async function jobSource(path: string, places: readonly string[]): Promis
     return bare("too big to read");
   }
   try {
-    const { text, parts } = await contents(asked);
-    return { path: asked, name, kind, parts: clip(parts, comprehendLimits.parts), text };
+    const { text, parts, scans } = await contents(asked);
+    return { path: asked, name, kind, parts: clip(parts, comprehendLimits.parts), text, scans };
   } catch {
     return bare("could not be read");
   }
@@ -290,6 +301,47 @@ export async function readNamed(asked: string, places: readonly string[]): Promi
 }
 
 class UnreadableKind extends Error {}
+
+export async function scanPixels(path: string, pages: readonly number[]): Promise<PagePixels[]> {
+  const document = await getDocumentProxy(new Uint8Array(await readFile(path)));
+  try {
+    const found: PagePixels[] = [];
+    for (const page of pages) {
+      const images = await extractImages(document, page).catch(() => []);
+      const largest = images.filter((image) => image.width * image.height <= scanPixelsMost).sort((left, right) => right.width * right.height - left.width * left.height)[0];
+      if (largest !== undefined) {
+        found.push({ page, width: largest.width, height: largest.height, bgra: onWhite(largest.data) });
+      }
+    }
+    return found;
+  } finally {
+    await document.cleanup();
+  }
+}
+
+export function onWhite(rgba: Uint8Array): Buffer {
+  const bgra = Buffer.allocUnsafe(rgba.length);
+  for (let at = 0; at + 3 < rgba.length; at += 4) {
+    const alpha = rgba[at + 3] ?? 255;
+    const paper = 255 * (255 - alpha) + 127;
+    bgra[at] = ((rgba[at + 2] ?? 0) * alpha + paper) / 255;
+    bgra[at + 1] = ((rgba[at + 1] ?? 0) * alpha + paper) / 255;
+    bgra[at + 2] = ((rgba[at] ?? 0) * alpha + paper) / 255;
+    bgra[at + 3] = 255;
+  }
+  return bgra;
+}
+
+export function scannedPages(texts: readonly string[], covers: readonly number[]): number[] {
+  return texts.flatMap((text, index) => (text.replace(/\s+/g, "").length < scanText && (covers[index] ?? 0) >= scanCover ? [index + 1] : []));
+}
+
+export function withScanMarks(texts: readonly string[], scans: readonly number[]): string {
+  return texts
+    .map((text, index) => (scans.includes(index + 1) ? `[Page ${index + 1} has no text, it is a scan]` : text.trim()))
+    .filter((text) => text !== "")
+    .join("\n");
+}
 
 async function located(asked: string, places: readonly string[]): Promise<Found | null> {
   if (isAbsolute(asked) && places.some((place) => inside(asked, place))) {
@@ -347,24 +399,32 @@ async function fileAt(path: string): Promise<Found | null> {
   return found?.isFile() === true ? { path, modified: found.mtimeMs } : null;
 }
 
-async function contents(path: string): Promise<{ readonly text: string; readonly parts: string }> {
+interface Contents {
+  readonly text: string;
+  readonly parts: string;
+  readonly scans: readonly number[];
+}
+
+async function contents(path: string): Promise<Contents> {
   const kind = extname(path).toLowerCase();
   if (sheets.has(kind)) {
-    return workbook(path);
+    return { ...(await workbook(path)), scans: [] };
   }
   const bytes = await readFile(path);
   if (plainText.has(kind)) {
     const text = bytes.toString("utf8").replace(/^﻿/, "");
-    return { text, parts: counted(text.split(/\r?\n/).length, "line") };
+    return { text, parts: counted(text.split(/\r?\n/).length, "line"), scans: [] };
   }
   if (kind === ".docx") {
     const { value } = await mammoth.extractRawText({ buffer: bytes });
-    return { text: value.trim(), parts: counted(value.length, "character") };
+    return { text: value.trim(), parts: counted(value.length, "character"), scans: [] };
   }
   if (kind === ".pdf") {
     const document = await getDocumentProxy(new Uint8Array(bytes));
-    const { text, totalPages } = await extractText(document, { mergePages: true });
-    return { text: text.trim(), parts: counted(totalPages, "page") };
+    const { text, totalPages } = await extractText(document, { mergePages: false });
+    const { pages } = await inspectPages(document);
+    const scans = scannedPages(text, pages.map((page) => page.imageCoverage));
+    return { text: withScanMarks(text, scans), parts: scans.length === 0 ? counted(totalPages, "page") : `${counted(totalPages, "page")}, ${scans.length} scanned`, scans };
   }
   throw new UnreadableKind(`I cannot read ${kind === "" ? "this kind of" : kind} files straight from the disk yet`);
 }

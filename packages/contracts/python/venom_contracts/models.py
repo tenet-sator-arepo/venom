@@ -185,7 +185,7 @@ class ComprehendFile(BaseModel):
     kind: Literal["image", "video", "doc", "other"]
     parts: Annotated[str, Field(max_length=120)]
     text: Annotated[str, Field(max_length=15000)]
-    picture: Picture | None = None
+    pictures: Annotated[list[Picture], Field(max_length=8)] = []
 
 
 type Note = Annotated[str, Field(max_length=600, min_length=1)]
@@ -316,7 +316,7 @@ class FileGist(BaseModel):
     )
     name: Annotated[str, Field(max_length=260, min_length=1)]
     about: Annotated[str, Field(max_length=600, min_length=1)]
-    points: Annotated[list[Point], Field(max_length=8)]
+    points: Annotated[list[Point], Field(max_length=12)]
     sections: Annotated[list[Section], Field(max_length=12)]
 
 
