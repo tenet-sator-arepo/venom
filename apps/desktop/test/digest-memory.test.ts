@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openDigestMemory } from "../src/main/digest-memory.ts";
+import { openDigestMemory, openWatchMemory } from "../src/main/digest-memory.ts";
 
 describe("remembering what each part of a file says", () => {
   let dir: string;
@@ -15,6 +15,18 @@ describe("remembering what each part of a file says", () => {
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
+  });
+
+  it("keeps what VENOM watched across restarts, so a video is never paid for twice, and skips a broken entry", async () => {
+    const watches = join(dir, "watched.json");
+    const first = await openWatchMemory(watches);
+    first.keep("link:https://youtu.be/XyZ123abc", { about: "A pivot table lesson.", length: "12:40", moments: [{ at: "1:05", seen: "Insert, PivotTable", said: "" }], words: [], heard: true });
+    await first.save();
+    await writeFile(watches, JSON.stringify({ ...JSON.parse(await readFile(watches, "utf8")), broken: { about: "" } }), "utf8");
+
+    const again = await openWatchMemory(watches);
+    expect(again.recall("link:https://youtu.be/XyZ123abc")?.length).toBe("12:40");
+    expect(again.recall("broken")).toBeUndefined();
   });
 
   it("keeps summaries across restarts and forgets the oldest past the limit", async () => {

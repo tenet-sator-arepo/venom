@@ -17,9 +17,9 @@ import { VenomTray } from "./tray.ts";
 import { loadConfig } from "./config.ts";
 import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
-import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, scanPixels, understand, type JobSource } from "./files.ts";
-import { openDigestMemory, type SavedDigests } from "./digest-memory.ts";
-import { comprehendLooking, readForJob, type SeenPage } from "./job-reading.ts";
+import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, scanPixels, understand, wholeVideo, type JobSource } from "./files.ts";
+import { openDigestMemory, openWatchMemory, type SavedDigests, type SavedWatches } from "./digest-memory.ts";
+import { comprehendLooking, linkSource, readForJob, youtubeLinks, type SeenPage } from "./job-reading.ts";
 import { videoFrames } from "./video-frames.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
 import type { JobAsk, NewJob } from "../shared/bridge.ts";
@@ -656,15 +656,28 @@ function wire(): void {
     const sources = (await Promise.all(paths.map((path) => jobSource(path, places)))).filter((source): source is JobSource => source !== null);
     const notes = (Array.isArray(input.notes) ? input.notes : []).filter((note): note is string => typeof note === "string" && note.trim() !== "").map((note) => note.trim().slice(0, comprehendLimits.note)).slice(-comprehendLimits.notes);
     const talk = (Array.isArray(input.talk) ? input.talk : []).filter((line) => (line.speaker === "user" || line.speaker === "venom") && typeof line.text === "string" && line.text.trim() !== "").map((line) => ({ speaker: line.speaker, text: line.text.trim().slice(0, comprehendLimits.said) })).slice(-comprehendLimits.talk);
+    const links = youtubeLinks([job, ...notes].join("\n")).slice(0, Math.max(0, comprehendLimits.files - sources.length)).map(linkSource);
     const memory = await digests();
-    const read = await readForJob(sources, { shrink: shrinkPicture, scans: scanPictures, frames: videoFrames, readPart: (part) => gateway.readPart(part), memory });
-    await memory.save().catch(() => undefined);
+    const watched = await watches();
+    const read = await readForJob([...sources, ...links], {
+      shrink: shrinkPicture,
+      scans: scanPictures,
+      frames: videoFrames,
+      videoData: (path) => wholeVideo(path),
+      watch: (name, video) => gateway.watch({ job, name, video }),
+      watched,
+      readPart: (part) => gateway.readPart(part),
+      memory,
+    });
+    await Promise.all([memory.save(), watched.save()]).catch(() => undefined);
     return comprehendLooking({ job, files: read.files, notes, talk }, read.parts, (asked) => gateway.comprehend(asked));
   });
   handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, userPlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
   const jobsFile = join(app.getPath("userData"), "jobs.json");
   let digestMemory: Promise<SavedDigests> | null = null;
   const digests = (): Promise<SavedDigests> => (digestMemory ??= openDigestMemory(join(app.getPath("userData"), "digests.json")));
+  let watchMemory: Promise<SavedWatches> | null = null;
+  const watches = (): Promise<SavedWatches> => (watchMemory ??= openWatchMemory(join(app.getPath("userData"), "watched.json")));
   handle(channels.listJobs, () => readJobsFile(jobsFile));
   handle(channels.saveJob, (job) => {
     const input = (job ?? {}) as Partial<NewJob>;

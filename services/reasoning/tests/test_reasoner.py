@@ -670,3 +670,28 @@ async def test_a_model_that_breaks_one_kind_of_answer_still_answers_the_others()
 
     assert isinstance(final, ReasoningDone)
     assert [call.model for call in provider.calls] == ["primary", "primary", "fallback", "primary"]
+
+
+async def test_watches_a_video_with_more_patience_than_any_other_role() -> None:
+    link = "https://youtu.be/aBc123"
+    watched = '{"about": "A short demo.", "length": "0:42", "moments": [{"at": "0:05", "seen": "The Start menu", "said": ""}], "words": [], "heard": false}'
+    slow: list[Step] = [Pause(0.5), *structured(watched, "watcher")]
+    provider = ScriptedProvider({"watcher": [slow]})
+    ask = request("The job: learn it", role="watch", output=StructuredOutput(kind="structured", contract="Watched")).model_copy(update={"video": link})
+    events = await run(provider, ask, ("watcher",))
+
+    final = events[-1]
+    assert isinstance(final, ReasoningDone)
+    assert provider.calls[0].turns[-1].video == link
+    assert provider.calls[0].seconds == 1200.0
+
+
+async def test_gives_up_on_the_same_slow_model_for_any_other_role() -> None:
+    slow: list[Step] = [Pause(0.5), *answer("Too late.", "primary")]
+    provider = ScriptedProvider({"primary": [slow]})
+    events = await run(provider, request("Hello"), ("primary",))
+
+    final = events[-1]
+    assert isinstance(final, ReasoningFailed)
+    assert final.reason == "timeout"
+    assert provider.calls[0].seconds is None

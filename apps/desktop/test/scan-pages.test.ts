@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { jobSource, onWhite, scannedPages, scanPixels, withScanMarks } from "../src/main/files.ts";
+import { createHash } from "node:crypto";
+import { jobSource, onWhite, scannedPages, scanPixels, wholeVideo, withScanMarks } from "../src/main/files.ts";
 
 function pdf(objects: readonly Buffer[]): Buffer {
   const parts: Buffer[] = [Buffer.from("%PDF-1.4\n")];
@@ -72,5 +73,22 @@ describe("scanned pages in a PDF", () => {
 
   it("puts see-through pixels on white paper, so black ink on a clear scan stays readable", () => {
     expect([...onWhite(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 255, 200, 100, 50, 128]))]).toEqual([255, 255, 255, 255, 0, 0, 0, 255, 152, 177, 227, 255]);
+  });
+});
+
+describe("a whole short video for the watcher", () => {
+  it("sends a short video whole with its type, and names it by its exact content", async () => {
+    const clip = Buffer.from("fake mp4 bytes");
+    await writeFile(join(folder, "clip.MOV"), clip);
+    const whole = await wholeVideo(join(folder, "clip.MOV"));
+    expect(whole).toEqual({ key: `file:${createHash("sha256").update(clip).digest("hex")}`, data: `data:video/quicktime;base64,${clip.toString("base64")}` });
+  });
+
+  it("leaves a video that is too big, empty or not a video to the moments", async () => {
+    await writeFile(join(folder, "big.mp4"), Buffer.alloc(64));
+    await writeFile(join(folder, "empty.mp4"), Buffer.alloc(0));
+    expect(await wholeVideo(join(folder, "big.mp4"), 32)).toBeNull();
+    expect(await wholeVideo(join(folder, "empty.mp4"))).toBeNull();
+    expect(await wholeVideo(join(folder, "invoice.pdf"))).toBeNull();
   });
 });

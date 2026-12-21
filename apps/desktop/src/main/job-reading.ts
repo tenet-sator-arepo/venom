@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { comprehendLimits, digestLimits, type ComprehendFile, type ComprehendRequest, type Digest, type OpenedPart } from "@venom/contracts";
-import type { JobSource } from "./files.ts";
+import { comprehendLimits, digestLimits, YouTubeLink, type ComprehendFile, type ComprehendRequest, type Digest, type OpenedPart, type Watched } from "@venom/contracts";
+import type { JobSource, WholeVideo } from "./files.ts";
 import type { Comprehended } from "./gateway-client.ts";
 
 export interface PartAsk {
@@ -10,10 +10,12 @@ export interface PartAsk {
   readonly text: string;
 }
 
-export interface DigestMemory {
-  recall(key: string): Digest | undefined;
-  keep(key: string, digest: Digest): void;
+export interface Kept<T> {
+  recall(key: string): T | undefined;
+  keep(key: string, value: T): void;
 }
+
+export type DigestMemory = Kept<Digest>;
 
 export interface SeenPage {
   readonly page: number;
@@ -34,6 +36,9 @@ export interface ReadingTools {
   readonly shrink: (path: string) => Promise<string | null>;
   readonly scans: (path: string, pages: readonly number[]) => Promise<readonly SeenPage[]>;
   readonly frames: (path: string, count: number) => Promise<SeenVideo | null>;
+  readonly videoData: (path: string) => Promise<WholeVideo | null>;
+  readonly watch: (name: string, video: string) => Promise<Watched | null>;
+  readonly watched: Kept<Watched>;
   readonly readPart: (ask: PartAsk) => Promise<Digest | null>;
   readonly memory: DigestMemory;
 }
@@ -83,15 +88,66 @@ export function momentWords(seconds: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
 
+const youTube = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?\S*?v=|shorts\/|live\/)|youtu\.be\/)[\w-]{6,}[^\s)>\]"'<]*/gi;
+
+export function youtubeLinks(text: string): string[] {
+  const found = [...text.matchAll(youTube)].map((match) => match[0].replace(/^(?:https?:\/\/)?/i, "https://").replace(/[.,;:!?]+$/, ""));
+  return [...new Set(found)].filter((link) => YouTubeLink.safeParse(link).success);
+}
+
+export function linkSource(link: string): JobSource {
+  return { path: link, name: link.slice(0, comprehendLimits.name), kind: "video", parts: "a YouTube video", text: "", scans: [] };
+}
+
+export function watchedText(watched: Watched): string {
+  const moments = watched.moments.map((moment) => `${moment.at} | seen: ${moment.seen}${moment.said === "" ? "" : ` | said: "${moment.said}"`}`);
+  const words = watched.words.length === 0 ? [] : [`Words on the screen: ${watched.words.join("; ")}`];
+  const sound = watched.heard ? "VENOM watched the whole video and heard its sound." : "VENOM watched the whole video; it has no speech or sound.";
+  return clip([`About: ${watched.about}`, sound, "Moments:", ...moments, ...words].join("\n"), comprehendLimits.text);
+}
+
+function isLink(path: string): boolean {
+  return path.startsWith("https://");
+}
+
 function wanted(source: JobSource): number {
   if (source.kind === "image") {
     return 1;
   }
-  return source.kind === "video" ? comprehendLimits.pictures : source.scans.length;
+  if (source.kind === "video") {
+    return isLink(source.path) ? 0 : comprehendLimits.pictures;
+  }
+  return source.scans.length;
+}
+
+async function watchWhole(source: JobSource, tools: ReadingTools): Promise<ComprehendFile | null> {
+  const { name, kind } = source;
+  const link = isLink(source.path);
+  const whole = link ? { key: `link:${source.path}`, data: source.path } : await tools.videoData(source.path).catch(() => null);
+  if (whole === null) {
+    return null;
+  }
+  const known = tools.watched.recall(whole.key);
+  const watched = known ?? (await tools.watch(name, whole.data).catch(() => null));
+  if (watched === null) {
+    return null;
+  }
+  if (known === undefined) {
+    tools.watched.keep(whole.key, watched);
+  }
+  const parts = clip(`${link ? "a YouTube video" : "a video"}, ${watched.length === "" ? "length unknown" : watched.length}, watched whole${watched.heard ? " with its sound" : ""}`, comprehendLimits.parts);
+  return { name, kind, parts, text: watchedText(watched), pictures: [] };
 }
 
 async function watchVideo(source: JobSource, room: number, tools: ReadingTools): Promise<ComprehendFile> {
   const { name, kind } = source;
+  const whole = await watchWhole(source, tools);
+  if (whole !== null) {
+    return whole;
+  }
+  if (isLink(source.path)) {
+    return { name, kind, parts: "a YouTube video VENOM could not watch", text: "", pictures: [] };
+  }
   const seen = room === 0 ? null : await tools.frames(source.path, room).catch(() => null);
   if (seen === null || seen.moments.length === 0) {
     return { name, kind, parts: room === 0 ? "a video, not looked at" : "a video VENOM could not open", text: "", pictures: [] };

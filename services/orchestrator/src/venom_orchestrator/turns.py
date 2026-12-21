@@ -53,6 +53,11 @@ from venom_contracts.models import (
     TurnEvent,
     TurnFailed,
     TurnRequest,
+    WatchDone,
+    Watched,
+    WatchFailed,
+    WatchReply,
+    WatchRequest,
     WorkingJob,
 )
 from venom_contracts.prompts import get_prompt
@@ -72,6 +77,7 @@ GUARD_TOKENS = 128
 RESOLVE_TOKENS = 512
 COMPREHEND_TOKENS = 3000
 DIGEST_TOKENS = 900
+WATCH_TOKENS = 8000
 MESSAGE_ROOM = 16_000
 PICTURE_ROOM = 8
 RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
@@ -292,6 +298,49 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return DigestFailed(type="failed", reason="internal", detail="Reading the part ended without a result.")
+
+    async def watch(self, asked: WatchRequest) -> WatchReply:
+        context = {"request_id": str(asked.request_id)}
+        watchers = self._catalogue.watch_models()
+        if not watchers:
+            log.warning("could not watch %s: no model that can watch videos is offered", asked.name, extra=context)
+            return WatchFailed(type="failed", reason="not_configured", detail="No model that can watch videos is offered right now.")
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="watch",
+            prompt_version=get_prompt("watch").version,
+            messages=[ConversationEntry(speaker="user", text=f"The job: {asked.job}\nThe video: {asked.name}")],
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            video=asked.video,
+            output=StructuredOutput(kind="structured", contract="Watched"),
+            max_output_tokens=WATCH_TOKENS,
+        )
+        started = perf_counter()
+        async with aclosing(self._reasoner.reason(request, watchers)) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        watched = Watched.model_validate_json(text)
+                        log.info(
+                            "watched %s (%s long) in %.0f s: %d moments, %s, cost %s",
+                            asked.name,
+                            watched.length or "unknown",
+                            perf_counter() - started,
+                            len(watched.moments),
+                            "sound heard" if watched.heard else "no sound",
+                            dollars(usage),
+                            extra=context,
+                        )
+                        return WatchDone(type="watched", watched=watched, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not watch %s: %s", asked.name, reason, extra=context)
+                        return WatchFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return WatchFailed(type="failed", reason="internal", detail="Watching the video ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

@@ -43,7 +43,7 @@ def main() -> None:
 
     configure_logging(settings.log_level)
     client = create_client(settings.api_key, settings.openrouter_url)
-    catalogue = EngineCatalogue(settings.understand_models, test_drive=settings.test_drive)
+    catalogue = EngineCatalogue(settings.understand_models, watch=settings.watch_models, test_drive=settings.test_drive)
     provider = OpenRouterProvider(client)
     reasoner = Reasoner(provider)
     orchestrator = Orchestrator(reasoner, catalogue)
@@ -58,11 +58,12 @@ def main() -> None:
             group.create_task(keep_embeddings_fresh(embedding_catalogue, partial(listed_embedding_models, client)))
 
     logging.getLogger("venom.brain").info(
-        "brain starting on %s:%d through %s (understanding with %s)",
+        "brain starting on %s:%d through %s (understanding with %s, watching videos with %s)",
         settings.host,
         settings.port,
         settings.openrouter_url,
         ", ".join(settings.understand_models),
+        ", ".join(settings.watch_models),
     )
     if catalogue.test_drive:
         logging.getLogger("venom.brain").warning(

@@ -48,6 +48,7 @@ uncosted: set[str] = set()
 class ListedModel:
     tools: bool
     sees: bool
+    watches: bool = False
 
 
 def create_client(api_key: str, base_url: str = OPENROUTER_URL) -> openai.AsyncOpenAI:
@@ -134,6 +135,7 @@ class OpenRouterProvider:
             model=call.model,
             messages=to_messages(call),
             max_tokens=call.max_output_tokens,
+            timeout=patience(call),
             stream=True,
         )
         parts: list[str] = []
@@ -194,6 +196,7 @@ class OpenRouterProvider:
             model=call.model,
             messages=to_messages(call),
             max_tokens=call.max_output_tokens,
+            timeout=patience(call),
             tools=[tool],
             tool_choice=choice,
             parallel_tool_calls=False,
@@ -229,6 +232,7 @@ class OpenRouterProvider:
             model=call.model,
             messages=to_messages(call),
             max_tokens=call.max_output_tokens,
+            timeout=patience(call),
             tools=[tool],
             tool_choice=choice,
             parallel_tool_calls=False,
@@ -305,10 +309,15 @@ async def listed_models(client: openai.AsyncOpenAI) -> dict[str, ListedModel]:
             listed[model.id] = ListedModel(
                 tools=isinstance(supported, list) and "tools" in supported,
                 sees=isinstance(inputs, list) and "image" in inputs,
+                watches=isinstance(inputs, list) and "video" in inputs,
             )
         return listed
     except openai.APIError as error:
         raise translate(error) from error
+
+
+def patience(call: ModelCall) -> openai.Timeout | openai.NotGiven:
+    return openai.NOT_GIVEN if call.seconds is None else openai.Timeout(call.seconds, connect=10.0)
 
 
 def to_messages(call: ModelCall) -> list[ChatCompletionMessageParam]:
@@ -326,9 +335,11 @@ def system_message(call: ModelCall) -> ChatCompletionMessageParam:
 
 def to_message(turn: Turn) -> ChatCompletionMessageParam:
     match turn.role:
-        case "user" if turn.pictures:
+        case "user" if turn.pictures or turn.video is not None:
             parts: list[ChatCompletionContentPartParam] = [{"type": "text", "text": turn.text}]
             parts.extend({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{picture}", "detail": "high"}} for picture in turn.pictures)
+            if turn.video is not None:
+                parts.append(cast(ChatCompletionContentPartParam, {"type": "video_url", "video_url": {"url": turn.video}}))
             return {"role": "user", "content": parts}
         case "user":
             return {"role": "user", "content": turn.text}

@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { EngineId, NextMove, TurnEvent, type Comprehension, type ComprehendReply, type ComprehendRequest, type Digest, type DigestReply, type DigestRequest, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type HearRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ResolveReply, type ResolveRequest, type ScreenOpen, type SpeakRequest, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest } from "@venom/contracts";
+import { EngineId, NextMove, TurnEvent, type Comprehension, type ComprehendReply, type ComprehendRequest, type Digest, type DigestReply, type DigestRequest, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type HearRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ResolveReply, type ResolveRequest, type ScreenOpen, type SpeakRequest, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest, type Watched, type WatchReply, type WatchRequest } from "@venom/contracts";
 import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
@@ -19,6 +19,7 @@ export type GuardScript = (request: GuardRequest) => GuardReply | Promise<GuardR
 export type ResolveScript = (request: ResolveRequest) => ResolveReply | Promise<ResolveReply>;
 export type ComprehendScript = (request: ComprehendRequest) => ComprehendReply | Promise<ComprehendReply>;
 export type DigestScript = (request: DigestRequest) => DigestReply | Promise<DigestReply>;
+export type WatchScript = (request: WatchRequest) => WatchReply | Promise<WatchReply>;
 
 export interface ScriptedBrain extends Brain {
   readonly requests: TurnRequest[];
@@ -30,6 +31,7 @@ export interface ScriptedBrain extends Brain {
   readonly resolved: ResolveRequest[];
   readonly comprehended: ComprehendRequest[];
   readonly digested: DigestRequest[];
+  readonly watched: WatchRequest[];
   readonly heard: HearRequest[];
   readonly said: SpeakRequest[];
   hears: string | null;
@@ -41,6 +43,7 @@ export interface ScriptedBrain extends Brain {
   resolver: ResolveScript;
   comprehender: ComprehendScript;
   digester: DigestScript;
+  watcher: WatchScript;
   doctored: DoctorReply | "unreachable";
   diagnosed: number;
   available: readonly EngineId[];
@@ -124,6 +127,10 @@ export function digestAs(digest: Digest, usage: TokenUsage = scriptedUsage): Dig
   return () => ({ type: "digested", digest, model: "scripted-reader", usage });
 }
 
+export function watchAs(watched: Watched, usage: TokenUsage = scriptedUsage): WatchScript {
+  return () => ({ type: "watched", watched, model: "scripted-watcher", usage });
+}
+
 export function teachWith(draft: TaughtHowTo, usage: TokenUsage = scriptedUsage): TeachScript {
   return () => ({ type: "taught", draft, model: "scripted-teacher", usage });
 }
@@ -141,6 +148,7 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     resolved: [],
     comprehended: [],
     digested: [],
+    watched: [],
     heard: [],
     said: [],
     hears: "open chrome",
@@ -152,6 +160,7 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     resolver: resolveAs(null),
     comprehender: () => ({ type: "failed", reason: "not_configured", detail: "No understanding was scripted." }),
     digester: () => ({ type: "failed", reason: "not_configured", detail: "No reading was scripted." }),
+    watcher: () => ({ type: "failed", reason: "not_configured", detail: "No watching was scripted." }),
     doctored: { blocker: "models", balance: null },
     diagnosed: 0,
     available: EngineId.options,
@@ -187,6 +196,10 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     async digest(request) {
       brain.digested.push(request);
       return brain.digester(request);
+    },
+    async watch(request) {
+      brain.watched.push(request);
+      return brain.watcher(request);
     },
     async hear(request) {
       brain.heard.push(request);

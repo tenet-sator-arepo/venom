@@ -10,6 +10,7 @@ class Turn:
     role: TurnRole
     text: str
     pictures: tuple[str, ...] = ()
+    video: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +21,7 @@ class ModelCall:
     max_output_tokens: int
     schema: Mapping[str, object] | None
     drafted: bool = False
+    seconds: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

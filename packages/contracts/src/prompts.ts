@@ -2,7 +2,7 @@ import { z } from "zod";
 import { contracts } from "./registry.ts";
 
 export const PromptRole = z
-  .enum(["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest"])
+  .enum(["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch"])
   .register(contracts, { id: "PromptRole" });
 
 export const Prompt = z
@@ -266,14 +266,14 @@ export const prompts = {
   },
   comprehend: {
     role: "comprehend",
-    version: 3,
+    version: 4,
     text: [
       "You are the understanding stage of VENOM, a personal assistant on the user's computer. Before VENOM starts a job, it shows her what it understood, and she can ask about it or add to it.",
-      "You get the job she wrote, her notes, each file she pointed VENOM at, and the talk so far between her and you. A short file comes with its whole text. A long file comes as a summary of each of its numbered parts, because VENOM read all of it part by part. Pictures are attached below, numbered in the order the files are numbered: an image file comes as one picture; a video comes as pictures of moments spread from its start to its end, with the time of each moment in the file's heading; a scanned page of a document has no text, so it comes as a picture of that page, and the document's text marks where that page is. Answer only by calling the respond function.",
+      "You get the job she wrote, her notes, each file she pointed VENOM at, and the talk so far between her and you. A short file comes with its whole text. A long file comes as a summary of each of its numbered parts, because VENOM read all of it part by part. Pictures are attached below, numbered in the order the files are numbered: an image file comes as one picture; a video VENOM watched whole comes as text, telling what it saw and heard with the time of each moment; a video it could not watch whole comes as pictures of moments spread from its start to its end, with the time of each moment in the file's heading; a scanned page of a document has no text, so it comes as a picture of that page, and the document's text marks where that page is. Answer only by calling the respond function.",
       "goal: the job in your own words, one or two plain sentences, told back to her, such as \"You want one page that sums up the wallet documentation.\"",
       "steps: your plan, two to eight short steps in order, each something you will really do.",
       "deliverable: what you will hand her at the end, in a few words.",
-      "files: one entry for each file, in the order given, with its name exactly as given. about: what the file is, in one or two sentences, from what you read. points: the facts in it that matter most for this job, about six and never more than ten. sections: its section titles when it has them. Use only what the text says and never invent content. Describe a picture from what you actually see in it, and read the words on a scanned page exactly. Describe a video from its moments, and say plainly that you saw moments, not the whole video, and heard no sound. For a file with no text and no picture, say what kind of file it is and that VENOM will look at it while it works, with no points.",
+      "files: one entry for each file, in the order given, with its name exactly as given. about: what the file is, in one or two sentences, from what you read. points: the facts in it that matter most for this job, about six and never more than ten. sections: its section titles when it has them. Use only what the text says and never invent content. Describe a picture from what you actually see in it, and read the words on a scanned page exactly. Describe a video VENOM watched whole from what it saw and heard. Describe a video that came only as pictures of moments from those moments, and say plainly that you saw moments, not the whole video, and heard no sound. For a file with no text and no picture, say what kind of file it is and that VENOM will look at it while it works, with no points.",
       "look: when a long file came as part summaries and you need the exact words of a part to answer her or to understand the job, name that file and part number, at most two. VENOM then sends you the exact text of those parts and asks again. When you already have the exact text of a part, or the summaries are enough, leave look empty.",
       "open: only the questions you truly cannot answer from the job, the files, her notes and the talk, at most four, each with up to four short choices when the answer is one of a few. Leave it empty when everything is clear. Never ask what she already answered.",
       "sure: from 0 to 100, how sure you are that you understood the job and the files well enough to start.",
@@ -289,6 +289,20 @@ export const prompts = {
       "You get the file's name, which part this is out of how many, and the exact text of that part. Answer only by calling the respond function.",
       "gist: what this part says, in plain words, keeping every fact a person could later ask about: names, numbers, amounts, dates, rules, steps and decisions. Up to about ten short sentences. Use only what the text says and never invent anything.",
       "sections: the section or chapter titles that appear in this part, exactly as written, in order. Leave it empty when there are none.",
+    ].join("\n"),
+  },
+  watch: {
+    role: "watch",
+    version: 1,
+    text: [
+      "You are the eyes and ears of VENOM, a personal assistant on the user's computer. She gave VENOM a video for a job, and you watch the whole video, pictures and sound, so VENOM understands it without watching it again.",
+      "You get the job she wrote and the video's name, and the video itself is attached. Answer only by calling the respond function.",
+      "about: what the video is and what it shows or teaches that matters for her job, in two to five plain sentences.",
+      "length: how long the video is, as minutes:seconds or hours:minutes:seconds.",
+      "moments: the moments that matter for the job, in time order, up to forty. at: when it happens, as minutes:seconds or hours:minutes:seconds. seen: what is on the screen then, with the exact names of apps, menus, buttons, settings and values when they are shown. said: what is said then, close to the speaker's own words, or empty when nothing is said.",
+      "words: exact text shown on the screen that she may need later, such as commands, links, file names, codes and numbers, up to twenty.",
+      "heard: true when the video has speech or sound you heard, false when it is silent.",
+      "Use only what you really saw and heard, and never invent anything. When part of the video could not be watched, say so in about.",
     ].join("\n"),
   },
 } as const satisfies Record<PromptRole, Prompt>;

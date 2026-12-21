@@ -97,12 +97,28 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
   .discriminatedUnion("kind", [TextOutput, StructuredOutput])
   .register(contracts, { id: "ReasoningOutput" });
+
+export const watchLimits = { job: 4000, name: 260, link: 2048, video: 28_000_000, file: 20_000_000, about: 1200, length: 12, moments: 40, at: 12, seen: 400, said: 600, words: 20, word: 200 } as const;
+
+export const YouTubeLink = z
+  .string()
+  .max(watchLimits.link)
+  .regex(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\/\S+$/)
+  .register(contracts, { id: "YouTubeLink" });
+
+export const VideoData = z
+  .string()
+  .max(watchLimits.video)
+  .regex(/^data:video\/[a-z0-9.+-]+;base64,/)
+  .register(contracts, { id: "VideoData" });
+
+export const WatchVideo = z.union([YouTubeLink, VideoData]).register(contracts, { id: "WatchVideo" });
 
 export const ReasoningRequest = z
   .strictObject({
@@ -115,6 +131,7 @@ export const ReasoningRequest = z
     connectors: z.array(ConnectorService).max(2).nullable(),
     picture: z.string().min(1).max(2_000_000).nullable(),
     pictures: z.array(z.string().min(1).max(2_000_000)).max(8).default([]),
+    video: WatchVideo.nullable().default(null),
     output: ReasoningOutput,
     max_output_tokens: z.int().min(1).max(8192),
   })
@@ -575,6 +592,52 @@ export const DigestFailed = z
 
 export const DigestReply = z.discriminatedUnion("type", [DigestDone, DigestFailed]).register(contracts, { id: "DigestReply" });
 
+export const WatchRequest = z
+  .strictObject({
+    request_id: Id,
+    job: z.string().min(1).max(watchLimits.job),
+    name: z.string().min(1).max(watchLimits.name),
+    video: WatchVideo,
+  })
+  .register(contracts, { id: "WatchRequest" });
+
+export const WatchMoment = z
+  .strictObject({
+    at: z.string().min(1).max(watchLimits.at),
+    seen: z.string().min(1).max(watchLimits.seen),
+    said: z.string().max(watchLimits.said),
+  })
+  .register(contracts, { id: "WatchMoment" });
+
+export const Watched = z
+  .strictObject({
+    about: z.string().min(1).max(watchLimits.about),
+    length: z.string().max(watchLimits.length),
+    moments: z.array(WatchMoment).min(1).max(watchLimits.moments),
+    words: z.array(z.string().min(1).max(watchLimits.word)).max(watchLimits.words),
+    heard: z.boolean(),
+  })
+  .register(contracts, { id: "Watched" });
+
+export const WatchDone = z
+  .strictObject({
+    type: z.literal("watched"),
+    watched: Watched,
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "WatchDone" });
+
+export const WatchFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "WatchFailed" });
+
+export const WatchReply = z.discriminatedUnion("type", [WatchDone, WatchFailed]).register(contracts, { id: "WatchReply" });
+
 export const DoctorReply = z
   .strictObject({
     blocker: BlockerKind.exclude(["brain"]).nullable(),
@@ -593,6 +656,11 @@ export type TextOutput = z.infer<typeof TextOutput>;
 export type StructuredOutput = z.infer<typeof StructuredOutput>;
 export type ReasoningOutput = z.infer<typeof ReasoningOutput>;
 export type ReasoningRequest = z.infer<typeof ReasoningRequest>;
+export type WatchVideo = z.infer<typeof WatchVideo>;
+export type WatchRequest = z.infer<typeof WatchRequest>;
+export type WatchMoment = z.infer<typeof WatchMoment>;
+export type Watched = z.infer<typeof Watched>;
+export type WatchReply = z.infer<typeof WatchReply>;
 export type ReasoningFailure = z.infer<typeof ReasoningFailure>;
 export type TokenUsage = z.infer<typeof TokenUsage>;
 export type EmbeddingText = z.infer<typeof EmbeddingText>;

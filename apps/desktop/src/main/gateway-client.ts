@@ -53,12 +53,15 @@ import {
   TaskMove,
   TaskMoves,
   TeachHowTo,
+  WatchReply,
   type Capabilities,
   type CommandReport,
   type ObservationReport,
   type SpotReport,
   type StepOutputChunk,
   type ConfirmDecision,
+  type Watched,
+  type WatchRequest,
   type ConfirmationStrictness,
   type DrillKind,
   type Comprehension,
@@ -125,6 +128,7 @@ export type HaltResult = { readonly ok: true; readonly receipt: StopReceipt } | 
 export type FolderPick = { readonly ok: true; readonly choice: number | null } | Exclude<Result<never>, { ok: true }>;
 export const thinkingMs = 100_000;
 export const partMs = 70_000;
+export const watchMs = 1_320_000;
 
 export type Comprehended = { readonly ok: true; readonly understanding: Comprehension } | Exclude<Result<never>, { ok: true }>;
 
@@ -383,6 +387,15 @@ export class GatewayClient {
       return { ok: false, code: "internal", reason: "VENOM could not think this job through right now. Try again in a moment." };
     }
     return { ok: true, understanding: result.value.understanding };
+  }
+
+  async watch(asked: Omit<WatchRequest, "request_id">): Promise<Watched | null> {
+    const result = await this.#api.request("POST", "/v1/watch", { schema: WatchReply, body: asked, token: this.#token, timeoutMs: watchMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return null;
+    }
+    return result.value.type === "watched" ? result.value.watched : null;
   }
 
   async readPart(asked: Omit<DigestRequest, "request_id">): Promise<Digest | null> {

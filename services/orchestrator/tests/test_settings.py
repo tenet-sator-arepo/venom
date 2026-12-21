@@ -7,6 +7,7 @@ def test_uses_the_real_engines_by_default() -> None:
     settings = BrainSettings.from_environment({"OPENROUTER_API_KEY": "sk-or-test"})
     assert settings.test_drive is False
     assert settings.understand_models[0] == "anthropic/claude-haiku-5.5"
+    assert settings.watch_models == ("google/gemini-3.1-flash-lite", "google/gemini-3.5-flash-lite")
 
 
 def test_test_drive_switches_to_free_models() -> None:

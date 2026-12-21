@@ -171,6 +171,26 @@ async def test_sends_the_picture_with_the_last_words_of_the_user() -> None:
     ]
 
 
+async def test_sends_a_video_with_the_words_and_waits_as_long_as_the_call_allows() -> None:
+    seen: list[httpx2.Request] = []
+    subject = provider(streamed(chunk({"content": "ok"}, finish="stop", usage=USAGE)), seen)
+    link = "https://www.youtube.com/watch?v=aBc123"
+    watching = ModelCall(model=MODEL, system="You are VENOM.", turns=[Turn("user", "Watch this", (), link)], max_output_tokens=64, schema=None, seconds=1200.0)
+    await collect(subject, watching)
+
+    content = json.loads(seen[0].content)["messages"][1]["content"]
+    assert content == [{"type": "text", "text": "Watch this"}, {"type": "video_url", "video_url": {"url": link}}]
+    assert cast(Mapping[str, float], seen[0].extensions["timeout"])["read"] == 1200.0
+
+
+async def test_keeps_the_usual_wait_for_a_call_that_sets_none() -> None:
+    seen: list[httpx2.Request] = []
+    subject = provider(streamed(chunk({"content": "ok"}, finish="stop", usage=USAGE)), seen)
+    await collect(subject, call())
+
+    assert cast(Mapping[str, float], seen[0].extensions["timeout"])["read"] != 1200.0
+
+
 def written(content: str | None, finish: str = "stop") -> Handler:
     response = {
         "id": "gen-3",
@@ -399,6 +419,14 @@ async def test_lists_models_and_which_can_use_tools_and_see() -> None:
                 "supported_parameters": ["tools", "max_tokens"],
                 "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["text"]},
             },
+            {
+                "id": "google/gemini-3.1-flash-lite",
+                "object": "model",
+                "created": 1,
+                "owned_by": "google",
+                "supported_parameters": ["tools"],
+                "architecture": {"input_modalities": ["text", "image", "video", "file", "audio"], "output_modalities": ["text"]},
+            },
             {"id": "meta-llama/llama-4-scout", "object": "model", "created": 1, "owned_by": "meta", "supported_parameters": ["max_tokens"]},
         ]
     }
@@ -408,6 +436,7 @@ async def test_lists_models_and_which_can_use_tools_and_see() -> None:
 
     assert listed == {
         "anthropic/claude-haiku-5.5": ListedModel(tools=True, sees=True),
+        "google/gemini-3.1-flash-lite": ListedModel(tools=True, sees=True, watches=True),
         "meta-llama/llama-4-scout": ListedModel(tools=False, sees=False),
     }
     assert seen[0].url.path == "/api/v1/models"

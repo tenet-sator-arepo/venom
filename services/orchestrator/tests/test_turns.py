@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 
 from venom_contracts.engines import get_engine
 from venom_contracts.models import (
@@ -37,6 +38,9 @@ from venom_contracts.models import (
     TurnFailed,
     TurnRequest,
     TypeTextAction,
+    WatchDone,
+    WatchFailed,
+    WatchRequest,
     WorkingJob,
 )
 from venom_orchestrator.engines import EngineCatalogue
@@ -747,3 +751,42 @@ async def test_sums_up_one_part_of_a_long_file() -> None:
     sent = provider.calls[0]
     assert "reading stage of VENOM" in sent.system
     assert sent.turns[-1].text.startswith("File: wallet.pdf\nPart 2 of 5")
+
+
+WATCHED = '{"about": "How to make a pivot table in Excel.", "length": "12:40", "moments": [{"at": "1:05", "seen": "Insert, PivotTable", "said": "First pick your data"}], "words": ["=SUM(B2:B9)"], "heard": true}'
+
+
+def watch_request(video: str) -> WatchRequest:
+    return WatchRequest(request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e09"), job="Build the sales pivot table", name="Pivot tables in 10 minutes", video=video)
+
+
+async def test_watches_a_youtube_video_with_a_watching_model_and_keeps_what_it_saw_and_heard() -> None:
+    provider = ScriptedProvider({"watcher": [structured(WATCHED, "watcher")]})
+    orchestrator = Orchestrator(Reasoner(provider, Limits(first_output=0.5, idle=0.5, total=2.0)), EngineCatalogue(("quick",), watch=("watcher",)))
+    reply = await orchestrator.watch(watch_request("https://www.youtube.com/watch?v=pivot42"))
+
+    assert isinstance(reply, WatchDone)
+    assert reply.watched.heard is True
+    assert reply.watched.moments[0].said == "First pick your data"
+    sent = provider.calls[0]
+    assert sent.model == "watcher"
+    assert sent.turns[-1].video == "https://www.youtube.com/watch?v=pivot42"
+    assert "The job: Build the sales pivot table" in sent.turns[-1].text
+
+
+async def test_says_plainly_when_no_model_can_watch_videos() -> None:
+    provider = ScriptedProvider({})
+    catalogue = EngineCatalogue(("quick",), watch=("watcher",))
+    catalogue.update({"quick": ListedModel(tools=True, sees=True), "watcher": ListedModel(tools=True, sees=True)})
+    orchestrator = Orchestrator(Reasoner(provider), catalogue)
+    reply = await orchestrator.watch(watch_request("data:video/mp4;base64,AAAA"))
+
+    assert isinstance(reply, WatchFailed)
+    assert reply.reason == "not_configured"
+    assert provider.calls == []
+
+
+def test_refuses_a_link_that_is_not_youtube_and_data_that_is_not_a_video() -> None:
+    for video in ("https://example.com/watch?v=1", "http://youtube.com/watch?v=1", "data:image/png;base64,AAAA"):
+        with pytest.raises(ValidationError):
+            watch_request(video)

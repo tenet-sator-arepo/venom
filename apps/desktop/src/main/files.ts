@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
-import { comprehendLimits, resolveLimits, screenLimits, type FileReading } from "@venom/contracts";
+import { comprehendLimits, resolveLimits, screenLimits, watchLimits, type FileReading } from "@venom/contracts";
 import type { FindResult, FoundFile, ReadResult } from "../shared/bridge.ts";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
@@ -37,6 +38,7 @@ export function knownPlaces(known: readonly string[], home: string = homedir()):
 
 const imageKinds = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".heic", ".tif", ".tiff", ".avif"]);
 const videoKinds = new Set([".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".wmv", ".flv"]);
+const videoTypes: Record<string, string> = { ".mp4": "video/mp4", ".m4v": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo", ".wmv": "video/x-ms-wmv", ".flv": "video/x-flv" };
 const documentKinds = new Set([".pdf", ".docx", ".doc", ".txt", ".md", ".csv", ".tsv", ".xlsx", ".xlsm", ".pptx", ".json", ".rtf", ".odt"]);
 
 export function fileKind(name: string): FoundFile["kind"] {
@@ -240,6 +242,11 @@ export interface JobSource {
   readonly scans: readonly number[];
 }
 
+export interface WholeVideo {
+  readonly key: string;
+  readonly data: string;
+}
+
 export interface PagePixels {
   readonly page: number;
   readonly width: number;
@@ -301,6 +308,16 @@ export async function readNamed(asked: string, places: readonly string[]): Promi
 }
 
 class UnreadableKind extends Error {}
+
+export async function wholeVideo(path: string, most: number = watchLimits.file): Promise<WholeVideo | null> {
+  const type = videoTypes[extname(path).toLowerCase()];
+  const { size } = await stat(path);
+  if (type === undefined || size === 0 || size > most) {
+    return null;
+  }
+  const bytes = await readFile(path);
+  return { key: `file:${createHash("sha256").update(bytes).digest("hex")}`, data: `data:${type};base64,${bytes.toString("base64")}` };
+}
 
 export async function scanPixels(path: string, pages: readonly number[]): Promise<PagePixels[]> {
   const document = await getDocumentProxy(new Uint8Array(await readFile(path)));

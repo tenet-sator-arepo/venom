@@ -1,22 +1,37 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { Digest } from "@venom/contracts";
-import type { DigestMemory } from "./job-reading.ts";
+import { Digest, Watched } from "@venom/contracts";
+import type { Kept } from "./job-reading.ts";
 
-export interface SavedDigests extends DigestMemory {
+export interface SavedMemory<T> extends Kept<T> {
   save(): Promise<void>;
 }
 
-export async function openDigestMemory(file: string, limit = 3000): Promise<SavedDigests> {
-  const kept = new Map<string, Digest>();
+export type SavedDigests = SavedMemory<Digest>;
+export type SavedWatches = SavedMemory<Watched>;
+
+interface Readable<T> {
+  safeParse(value: unknown): { readonly success: true; readonly data: T } | { readonly success: false };
+}
+
+export function openDigestMemory(file: string, limit = 3000): Promise<SavedDigests> {
+  return openSavedMemory(file, Digest, limit);
+}
+
+export function openWatchMemory(file: string, limit = 500): Promise<SavedWatches> {
+  return openSavedMemory(file, Watched, limit);
+}
+
+export async function openSavedMemory<T>(file: string, schema: Readable<T>, limit: number): Promise<SavedMemory<T>> {
+  const kept = new Map<string, T>();
   const text = await readFile(file, "utf8").catch(() => "");
   try {
     const parsed: unknown = text === "" ? {} : JSON.parse(text);
     if (parsed !== null && typeof parsed === "object") {
       for (const [key, value] of Object.entries(parsed)) {
-        const digest = Digest.safeParse(value);
-        if (digest.success) {
-          kept.set(key, digest.data);
+        const read = schema.safeParse(value);
+        if (read.success) {
+          kept.set(key, read.data);
         }
       }
     }
@@ -28,9 +43,9 @@ export async function openDigestMemory(file: string, limit = 3000): Promise<Save
     recall(key) {
       return kept.get(key);
     },
-    keep(key, digest) {
+    keep(key, value) {
       kept.delete(key);
-      kept.set(key, digest);
+      kept.set(key, value);
       while (kept.size > limit) {
         const oldest = kept.keys().next().value;
         if (oldest === undefined) {

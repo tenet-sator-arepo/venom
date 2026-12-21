@@ -10,6 +10,21 @@ pytestmark = pytest.mark.anyio
 TOOLS = ListedModel(tools=True, sees=False)
 NO_TOOLS = ListedModel(tools=False, sees=False)
 SEES = ListedModel(tools=True, sees=True)
+WATCHES = ListedModel(tools=True, sees=True, watches=True)
+
+
+def test_watches_only_with_models_that_take_video_and_answer_with_tools() -> None:
+    catalogue = EngineCatalogue(("quick",), watch=("watcher", "spare-watcher", "blind"))
+    assert catalogue.watch_models() == ("watcher", "spare-watcher", "blind")
+
+    catalogue.update({"watcher": WATCHES, "spare-watcher": ListedModel(tools=False, sees=True, watches=True), "blind": SEES})
+    assert catalogue.watch_models() == ("watcher",)
+
+
+def test_watches_with_free_models_that_take_video_on_a_test_drive() -> None:
+    catalogue = EngineCatalogue(("quick",), watch=("watcher",), test_drive=True)
+    catalogue.update({"watcher": WATCHES, "free/eyes:free": WATCHES, "free/blind:free": SEES})
+    assert catalogue.watch_models() == ("free/eyes:free",)
 
 
 def test_offers_every_engine_until_the_model_list_is_known() -> None:

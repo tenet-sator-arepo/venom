@@ -34,6 +34,7 @@ from venom_contracts.models import (
     StructuredOutput,
     TaughtHowTo,
     TokenUsage,
+    Watched,
 )
 from venom_contracts.prompts import get_prompt
 from venom_reasoning.errors import ReasoningError
@@ -42,7 +43,7 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched}
 
 SHAPE_TRIES = 2
 
@@ -76,6 +77,9 @@ class Limits:
     total: float = 120.0
 
 
+ROLE_LIMITS: Mapping[str, Limits] = {"watch": Limits(first_output=900.0, first_words=900.0, idle=180.0, total=1200.0)}
+
+
 class Reasoner:
     def __init__(self, provider: Provider, limits: Limits | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self._provider = provider
@@ -94,7 +98,8 @@ class Reasoner:
             return
 
         shape = structured_shape(request.output)
-        turns = with_pictures(to_turns(request.messages), [*([] if request.picture is None else [request.picture]), *request.pictures])
+        turns = with_video(with_pictures(to_turns(request.messages), [*([] if request.picture is None else [request.picture]), *request.pictures]), request.video)
+        limits = ROLE_LIMITS.get(request.role, self._limits)
         last = ReasoningError("internal", "The model could not answer.")
 
         awake = self._awake(models, request.role)
@@ -108,13 +113,14 @@ class Reasoner:
                 max_output_tokens=request.max_output_tokens,
                 schema=None if shape is None else shape.model_json_schema(),
                 drafted=draft is not None,
+                seconds=limits.total if request.role in ROLE_LIMITS else None,
             )
             for attempt in range(1, tries + 1):
                 emitted = False
                 if draft is not None:
                     draft.text = ""
                 try:
-                    async for event in self._attempt(call, self._limits.first_words if hurried else None):
+                    async for event in self._attempt(call, limits, limits.first_words if hurried else None):
                         match event:
                             case TextChunk(text=text):
                                 if draft is None:
@@ -168,11 +174,11 @@ class Reasoner:
         self._resting[key] = self._clock() + REST_SECONDS
         log.warning("%s failed %d times in a row, so VENOM skips it for %d minutes", key, STRIKES, int(REST_SECONDS // 60))
 
-    async def _attempt(self, call: ModelCall, patience: float | None = None) -> AsyncGenerator[ProviderEvent]:
+    async def _attempt(self, call: ModelCall, limits: Limits, patience: float | None = None) -> AsyncGenerator[ProviderEvent]:
         stream = self._provider.stream(call)
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self._limits.total
-        wait = self._limits.first_output
+        deadline = loop.time() + limits.total
+        wait = limits.first_output
         begins_by = deadline if patience is None else loop.time() + patience
         try:
             while True:
@@ -183,7 +189,7 @@ class Reasoner:
                     raise ReasoningError("invalid_output", "The model stopped without finishing its answer.") from None
                 except TimeoutError:
                     raise ReasoningError("timeout", "The model took too long to answer.") from None
-                wait = self._limits.idle
+                wait = limits.idle
                 if not isinstance(event, Thinking):
                     begins_by = deadline
                 yield event
@@ -461,6 +467,13 @@ def with_pictures(turns: list[Turn], pictures: Sequence[str]) -> list[Turn]:
         return turns
     last = turns[-1]
     return [*turns[:-1], Turn(last.role, last.text, (*last.pictures, *pictures))]
+
+
+def with_video(turns: list[Turn], video: str | None) -> list[Turn]:
+    if video is None or not turns or turns[-1].role != "user":
+        return turns
+    last = turns[-1]
+    return [*turns[:-1], Turn(last.role, last.text, last.pictures, video)]
 
 
 def to_turns(entries: Sequence[ConversationEntry]) -> list[Turn]:

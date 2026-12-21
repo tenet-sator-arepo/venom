@@ -16,8 +16,9 @@ TEST_DRIVE_POOL = 4
 
 
 class EngineCatalogue:
-    def __init__(self, understand: Sequence[str], *, test_drive: bool = False) -> None:
+    def __init__(self, understand: Sequence[str], *, watch: Sequence[str] = (), test_drive: bool = False) -> None:
         self._understand = tuple(understand)
+        self._watch = tuple(watch)
         self._test_drive = test_drive
         self._listed: Mapping[str, ListedModel] | None = None
 
@@ -28,13 +29,13 @@ class EngineCatalogue:
     def update(self, listed: Mapping[str, ListedModel]) -> None:
         self._listed = dict(listed)
 
-    def free_models(self, *, seeing: bool = False) -> tuple[str, ...]:
+    def free_models(self, *, seeing: bool = False, watching: bool = False) -> tuple[str, ...]:
         if self._listed is None:
             return ()
         free = sorted(
             model
             for model, traits in self._listed.items()
-            if model.endswith(":free") and traits.tools and (traits.sees or not seeing)
+            if model.endswith(":free") and traits.tools and (traits.sees or not seeing) and (traits.watches or not watching)
         )
         return tuple(free[:TEST_DRIVE_POOL])
 
@@ -60,6 +61,13 @@ class EngineCatalogue:
         if self._listed is None:
             return self._understand
         return tuple(model for model in self._understand if (traits := self._listed.get(model)) is not None and traits.tools and (traits.sees or not seeing))
+
+    def watch_models(self) -> tuple[str, ...]:
+        if self._test_drive:
+            return self.free_models(watching=True)
+        if self._listed is None:
+            return self._watch
+        return tuple(model for model in self._watch if (traits := self._listed.get(model)) is not None and traits.tools and traits.watches)
 
     def available(self) -> list[EngineId]:
         return [engine for engine in load_engines() if self.models(engine)]
@@ -93,6 +101,8 @@ async def refresh(catalogue: EngineCatalogue, lister: Lister) -> None:
         log.warning("TEST DRIVE: screen moves use these free models that can see: %s", ", ".join(catalogue.free_models(seeing=True)) or "none offered right now")
     if missing := catalogue.missing():
         log.warning("models not offered by OpenRouter right now: %s", ", ".join(missing))
+    if not catalogue.watch_models():
+        log.warning("no model that can watch videos is offered right now, so videos are seen as a few moments only")
     if not catalogue.understand_models():
         log.error("no understanding model with tool support is offered; every message will fail until one is offered")
 
