@@ -84,9 +84,17 @@ export function rowCounts(rows: readonly ExploreRow[]): { readonly sources: numb
   };
 }
 
-export function sameEntry(rows: readonly ExploreRow[], entry: string): boolean {
+function isEntry(row: ExploreRow, entry: string): boolean {
   const wanted = entry.trim().toLowerCase();
-  return rows.some((row) => row.entry.trim().toLowerCase() === wanted || row.source?.ref.toLowerCase() === wanted);
+  return row.entry.trim().toLowerCase() === wanted || row.source?.ref.toLowerCase() === wanted;
+}
+
+export function sameEntry(rows: readonly ExploreRow[], entry: string): boolean {
+  return rows.some((row) => row.state !== "trouble" && isEntry(row, entry));
+}
+
+export function withoutFailed(rows: readonly ExploreRow[], entry: string): readonly ExploreRow[] {
+  return rows.filter((row) => row.state !== "trouble" || !isEntry(row, entry));
 }
 
 export function seconds(at: string): number | null {

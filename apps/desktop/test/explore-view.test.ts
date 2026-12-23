@@ -1,7 +1,7 @@
 import type { Comprehension, Skill } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import type { ExploredSource } from "../src/shared/bridge.ts";
-import { momentPlace, orbits, readyKeys, readyPaths, rowCounts, rowTone, sameEntry, seconds, shownRows, skillsInUse, stateWords, stepsOfMoment, stepTags, type ExploreRow } from "../src/renderer/src/explore-view.ts";
+import { momentPlace, orbits, readyKeys, readyPaths, rowCounts, rowTone, sameEntry, seconds, shownRows, skillsInUse, stateWords, stepsOfMoment, stepTags, withoutFailed, type ExploreRow } from "../src/renderer/src/explore-view.ts";
 
 const blank = { paths: [], moments: [], heard: null, length: null, found: [] };
 
@@ -56,6 +56,12 @@ describe("the rows in Explore", () => {
   it("knows a link it already has, whatever the case", () => {
     expect(sameEntry(rows, "HTTPS://YOUTU.BE/BEAT")).toBe(true);
     expect(sameEntry(rows, "https://youtu.be/other")).toBe(false);
+  });
+
+  it("lets her try again what did not work, in place of the failed row", () => {
+    expect(sameEntry(rows, "https://gone.example.com")).toBe(false);
+    expect(withoutFailed(rows, " HTTPS://gone.example.com ").map((each) => each.id)).toEqual(["1", "2", "3", "4", "5"]);
+    expect(withoutFailed(rows, "https://youtu.be/beat")).toHaveLength(rows.length);
   });
 });
 

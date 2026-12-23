@@ -2,7 +2,7 @@ import type { Digest, Watched, WebFound } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import type { FindResult } from "../src/shared/bridge.ts";
 import type { FileRead, JobSource } from "../src/main/files.ts";
-import { explore, exploreEntry, exploredFiles, type ExploredFile, type ExploreTools } from "../src/main/explore.ts";
+import { explore, exploreEntry, exploredFiles, shareRoom, type ExploredFile, type ExploreTools } from "../src/main/explore.ts";
 import type { Kept } from "../src/main/job-reading.ts";
 
 function kept<T>(): Kept<T> & { readonly saved: Map<string, T> } {
@@ -119,5 +119,12 @@ describe("handing explored things to understanding", () => {
     expect(taken.files.map((file) => file.name)).toEqual(["A"]);
     expect([...taken.parts.keys()]).toEqual(["A"]);
     expect(exploredFiles(["page:a", "link:b"], store, 8).files.map((file) => file.name)).toEqual(["A", "B"]);
+  });
+
+  it("keeps a place for what she explored, even beside a full folder", () => {
+    expect(shareRoom(8, 1)).toEqual({ files: 7, explored: 1 });
+    expect(shareRoom(8, 6)).toEqual({ files: 4, explored: 4 });
+    expect(shareRoom(2, 1)).toEqual({ files: 2, explored: 1 });
+    expect(shareRoom(8, 0)).toEqual({ files: 8, explored: 0 });
   });
 });

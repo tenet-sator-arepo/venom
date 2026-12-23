@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Comprehension, Skill } from "@venom/contracts";
 import type { Explored, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
-import { readyKeys, readyPaths, sameEntry, searchesPerJob, type ExploreRow, type ExploreTab } from "../explore-view.ts";
+import { readyKeys, readyPaths, sameEntry, searchesPerJob, withoutFailed, type ExploreRow, type ExploreTab } from "../explore-view.ts";
 import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
 import { button, mark } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
@@ -153,7 +153,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     async (text: string, searching: boolean): Promise<Explored | null> => {
       made.current += 1;
       const id = `row-${made.current}`;
-      setRows((list) => [...list, { id, entry: text, state: "working", source: null, reason: null }]);
+      setRows((list) => [...withoutFailed(list, text), { id, entry: text, state: "working", source: null, reason: null }]);
       note(`Exploring ${text.length > 48 ? `${text.slice(0, 47)}…` : text}`, "now");
       const result = await onExplore(text, desc, searching);
       if (!result.ok) {

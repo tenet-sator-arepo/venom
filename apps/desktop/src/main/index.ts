@@ -20,7 +20,7 @@ import { documentFileName, documentText } from "./documents.ts";
 import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, scanPixels, understand, wholeVideo, type JobSource } from "./files.ts";
 import { openDigestMemory, openWatchMemory, type SavedDigests, type SavedWatches } from "./digest-memory.ts";
 import { comprehendLooking, linkSource, readForJob, youtubeLinks, type ReadingTools, type SeenPage } from "./job-reading.ts";
-import { explore, exploredFiles, type ExploredFile } from "./explore.ts";
+import { explore, exploredFiles, shareRoom, type ExploredFile } from "./explore.ts";
 import { videoFrames } from "./video-frames.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
 import type { FindResult, JobAsk, NewJob } from "../shared/bridge.ts";
@@ -690,11 +690,13 @@ function wire(): void {
     }
     const places = userPlaces();
     const paths = Array.isArray(input.paths) ? input.paths.filter((path): path is string => typeof path === "string").slice(0, comprehendLimits.files) : [];
-    const sources = (await Promise.all(paths.map((path) => jobSource(path, places)))).filter((source): source is JobSource => source !== null);
+    const readable = (await Promise.all(paths.map((path) => jobSource(path, places)))).filter((source): source is JobSource => source !== null);
     const notes = (Array.isArray(input.notes) ? input.notes : []).filter((note): note is string => typeof note === "string" && note.trim() !== "").map((note) => note.trim().slice(0, comprehendLimits.note)).slice(-comprehendLimits.notes);
     const talk = (Array.isArray(input.talk) ? input.talk : []).filter((line) => (line.speaker === "user" || line.speaker === "venom") && typeof line.text === "string" && line.text.trim() !== "").map((line) => ({ speaker: line.speaker, text: line.text.trim().slice(0, comprehendLimits.said) })).slice(-comprehendLimits.talk);
     const keys = (Array.isArray(input.explored) ? input.explored : []).filter((key): key is string => typeof key === "string");
-    const chosen = exploredFiles(keys, kept, Math.max(0, comprehendLimits.files - sources.length));
+    const room = shareRoom(readable.length, [...new Set(keys)].filter((key) => kept.recall(key) !== undefined).length);
+    const sources = readable.slice(0, room.files);
+    const chosen = exploredFiles(keys, kept, room.explored);
     const links = youtubeLinks([job, ...notes].join("\n"))
       .filter((link) => !keys.includes(`link:${link}`))
       .slice(0, Math.max(0, comprehendLimits.files - sources.length - chosen.files.length))

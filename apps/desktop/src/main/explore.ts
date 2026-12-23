@@ -2,7 +2,7 @@ import { comprehendLimits, searchLimits, type ComprehendFile, type WebFound } fr
 import type { Explored, ExploredSource, FindResult } from "../shared/bridge.ts";
 import type { FileRead, JobSource } from "./files.ts";
 import type { Kept, ReadingTools } from "./job-reading.ts";
-import { linkSource, readSource, youtubeLinks } from "./job-reading.ts";
+import { allot, linkSource, readSource, youtubeLinks } from "./job-reading.ts";
 import { pageAddress } from "./page-text.ts";
 
 export type EntryKind = "video" | "page" | "path" | "words";
@@ -137,6 +137,11 @@ export async function explore(text: string, web: boolean, tools: ExploreTools): 
     return { ok: false, reason: `VENOM searched the web for "${entry.value}" but found nothing that fits the job.` };
   }
   return { ok: true, source: source({ key: `search:${entry.value}`, kind: "search", name: entry.value, title: `Searched the web: ${clip(entry.value, 90)}`, detail: `${results.length} ${results.length === 1 ? "page" : "pages"} found`, ref: entry.value, found: results }) };
+}
+
+export function shareRoom(files: number, explored: number): { readonly files: number; readonly explored: number } {
+  const [forFiles = 0, forExplored = 0] = allot([files, explored], comprehendLimits.files);
+  return { files: forFiles, explored: forExplored };
 }
 
 export function exploredFiles(keys: readonly string[], kept: Kept<ExploredFile>, room: number): { readonly files: ComprehendFile[]; readonly parts: ReadonlyMap<string, readonly string[]> } {

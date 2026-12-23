@@ -117,7 +117,7 @@ export function ExplorePanel({ rows, entry, tab, web, searches, ready, onEntry, 
       </div>
       <p className="flex gap-2 text-[12px] leading-normal text-ink-muted">
         <Icon name="shield" className="holo-neon h-4 w-4 shrink-0" />
-        Seeing is not saving. VENOM reads on this computer and keeps only what the job needs. A web search costs about 0.01 to 0.02 USD.
+        Seeing is not saving. VENOM reads on this computer and keeps only what the job needs. A web search costs about 0.01 to 0.02 USD, and each YouTube video it finds and watches about 0.015 USD for every 10 minutes.
       </p>
     </div>
   );
