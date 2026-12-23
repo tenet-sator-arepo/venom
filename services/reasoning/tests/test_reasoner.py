@@ -571,6 +571,18 @@ async def test_drops_an_extra_field_from_a_key_move_even_though_key_is_also_the_
     assert [call.model for call in provider.calls] == ["primary"]
 
 
+async def test_reads_lists_a_model_sent_written_out_as_text() -> None:
+    written = '{"goal": "Make a lo-fi beat in BandLab", "steps": ["Open BandLab", "Export as WAV"], "deliverable": "A WAV file", "sure": 60, "files": "[]", "open": "[{\\"question\\": \\"Which BandLab do you use?\\", \\"choices\\": [\\"Web\\", \\"App\\"]}]", "reply": null}'
+    provider = ScriptedProvider({"primary": [structured(written, "primary")]})
+    ask = request("Understand", role="comprehend", output=StructuredOutput(kind="structured", contract="Comprehension"))
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    answer = json.loads(events[-1].text)
+    assert (answer["files"], answer["open"][0]["question"]) == ([], "Which BandLab do you use?")
+    assert [call.model for call in provider.calls] == ["primary"]
+
+
 async def test_says_which_fields_broke_the_shape(caplog: pytest.LogCaptureFixture) -> None:
     provider = ScriptedProvider({"primary": [structured('{"seen": "Notepad.", "next": {"kind": "move", "intent": "Click it", "effects": [], "move": {"name": "click"}}}', "primary")]})
     ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")

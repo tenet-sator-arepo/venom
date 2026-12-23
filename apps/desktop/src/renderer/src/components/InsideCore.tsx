@@ -7,6 +7,7 @@ import type { TalkLine } from "../jobs-view.ts";
 import { button } from "../ui.ts";
 import { KindMark } from "./ExplorePanel.tsx";
 import { Icon } from "./Icon.tsx";
+import { WindowControls } from "./WindowControls.tsx";
 
 export type TalkMode = "ask" | "add";
 
@@ -196,6 +197,22 @@ function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAns
               <stop offset="0.5" stopColor="var(--tone-teal)" />
               <stop offset="1" stopColor="var(--tone-page)" />
             </linearGradient>
+            <linearGradient id="ux-halo" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="var(--tone-venom)" />
+              <stop offset="0.2" stopColor="var(--tone-teal)" />
+              <stop offset="0.4" stopColor="var(--tone-page)" />
+              <stop offset="0.6" stopColor="var(--tone-skill)" />
+              <stop offset="0.8" stopColor="var(--tone-video)" />
+              <stop offset="1" stopColor="var(--tone-folder)" />
+            </linearGradient>
+            <linearGradient id="ux-halo-back" x1="1" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--tone-venom)" />
+              <stop offset="0.2" stopColor="var(--tone-teal)" />
+              <stop offset="0.4" stopColor="var(--tone-page)" />
+              <stop offset="0.6" stopColor="var(--tone-skill)" />
+              <stop offset="0.8" stopColor="var(--tone-video)" />
+              <stop offset="1" stopColor="var(--tone-folder)" />
+            </linearGradient>
             <radialGradient id="ux-fog">
               <stop offset="0" stopColor="var(--holo-neon)" stopOpacity="0.22" />
               <stop offset="1" stopColor="var(--holo-neon)" stopOpacity="0" />
@@ -203,14 +220,15 @@ function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAns
           </defs>
           <circle cx="300" cy="300" r="300" fill="url(#ux-fog)" />
           <g className="ux-ring">
-            <circle cx="300" cy="300" r="270" fill="none" stroke="var(--holo-ring)" strokeWidth="1" strokeDasharray="2 9" />
-            <circle cx="570" cy="300" r="4" fill="var(--tone-page)" />
-            <circle cx="30" cy="300" r="3" fill="var(--tone-skill)" />
+            <circle cx="300" cy="300" r="214" fill="none" stroke="url(#ux-halo)" strokeWidth="10" opacity="0.16" className="ux-halo-glow" />
+            <circle cx="300" cy="300" r="214" fill="none" stroke="url(#ux-halo)" strokeWidth="3" className="ux-halo" />
+            <circle cx="514" cy="300" r="4" fill="var(--tone-page)" />
+            <circle cx="86" cy="300" r="3" fill="var(--tone-skill)" />
           </g>
           <g className="ux-ring-back">
-            <circle cx="300" cy="300" r="205" fill="none" stroke="var(--holo-ring)" strokeWidth="1.2" strokeDasharray="40 14 4 14" />
-            <circle cx="300" cy="95" r="4" fill="var(--tone-video)" />
-            <circle cx="300" cy="505" r="3.5" fill="var(--tone-folder)" />
+            <circle cx="300" cy="300" r="190" fill="none" stroke="url(#ux-halo-back)" strokeWidth="2.5" opacity="0.9" className="ux-halo" />
+            <circle cx="300" cy="110" r="4" fill="var(--tone-video)" />
+            <circle cx="300" cy="490" r="3.5" fill="var(--tone-folder)" />
           </g>
           <circle cx="300" cy="300" r="150" fill="none" stroke="var(--holo-line)" strokeWidth="10" />
           <circle cx="300" cy="300" r="150" fill="none" stroke="url(#ux-arc)" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(arc * sure) / 100} ${arc}`} transform="rotate(-90 300 300)" style={{ transition: "stroke-dasharray 1s cubic-bezier(0.2,0,0,1)" }} />
@@ -520,7 +538,8 @@ export function InsideCore({ origin, understanding, thinking, trouble, rows, ski
   };
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Inside VENOM" className={`holo inside fixed inset-0 z-50 flex flex-col overflow-hidden ${leaving ? "inside-leave" : "inside-enter"}`} style={{ transformOrigin: `${origin.x}px ${origin.y}px` }}>
+    <div className={`ux-shade fixed inset-0 z-50 grid place-items-center p-[4vh_4vw] ${leaving ? "ux-shade-leave" : ""}`} onClick={() => leave(onClose)}>
+    <div role="dialog" aria-modal="true" aria-label="Inside VENOM" onClick={(event) => event.stopPropagation()} className={`holo inside ux-window relative flex h-full max-h-[1000px] w-full max-w-[1640px] flex-col overflow-hidden ${leaving ? "inside-leave" : "inside-enter"}`} style={{ transformOrigin: `${origin.x}px ${origin.y}px` }}>
       <div className="inside-deep pointer-events-none absolute inset-0" aria-hidden="true" />
       <div className="inside-stars pointer-events-none absolute inset-0" aria-hidden="true" />
 
@@ -531,18 +550,14 @@ export function InsideCore({ origin, understanding, thinking, trouble, rows, ski
             What I <span className="holo-shine">understood</span>
           </h2>
         </div>
-        <div className="flex items-center gap-2.5">
-          <button type="button" aria-label="Minimize" title="Minimize" onClick={() => leave(onMinimize)} className="ux-win h-11 w-11">
-            <Icon name="dash" className="h-4 w-4" />
-          </button>
-          <button type="button" aria-label="Back to small" title="Back to small" onClick={() => leave(onClose)} className="ux-win h-11 w-11">
-            <Icon name="shrink" className="h-4 w-4" />
-          </button>
-          <button type="button" onClick={() => leave(onClose)} className={button.secondary}>
-            <Icon name="cross" className="h-4 w-4" />
-            Back to the job
-          </button>
-        </div>
+        <WindowControls
+          large
+          controls={[
+            { label: "Minimize", icon: "dash", onPress: () => leave(onMinimize) },
+            { label: "Make small", icon: "shrink", onPress: () => leave(onClose) },
+            { label: "Back to the job", icon: "cross", onPress: () => leave(onClose) },
+          ]}
+        />
       </header>
 
       <div className="relative grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto px-7 pb-7 lg:grid-cols-[minmax(300px,420px)_minmax(0,1fr)_minmax(320px,410px)] lg:overflow-hidden">
@@ -614,6 +629,7 @@ export function InsideCore({ origin, understanding, thinking, trouble, rows, ski
           <Say thinking={thinking} onSend={say} />
         </section>
       </div>
+    </div>
     </div>,
     document.body,
   );

@@ -2043,6 +2043,14 @@ html[data-theme="light"] .jobcard {
     animation: ux-dash 1.4s linear infinite;
   }
 
+  .ux-halo {
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--holo-neon) 60%, transparent));
+  }
+
+  .ux-halo-glow {
+    filter: blur(4px);
+  }
+
   .ux-ring {
     transform-origin: 50% 50%;
     transform-box: fill-box;
@@ -2103,6 +2111,176 @@ html[data-theme="light"] .jobcard {
     border-radius: 3px;
     background: linear-gradient(180deg, var(--tone-teal), var(--holo-neon));
     animation: ux-eq 1.1s ease-in-out infinite;
+  }
+
+  .ux-winbar {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    border-radius: 999px;
+    padding: 4px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--holo-neon) 12%, var(--holo-field)), var(--holo-field));
+    box-shadow: inset 0 0 0 1px var(--holo-ring), 0 0 24px -10px var(--holo-neon), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .ux-winbtn {
+    position: relative;
+    display: grid;
+    height: 32px;
+    width: 32px;
+    place-items: center;
+    border-radius: 999px;
+    color: var(--holo-ink-neon);
+    transition: color 0.25s var(--ease-ui), transform 0.25s var(--ease-ui);
+  }
+
+  .ux-winbar-large .ux-winbtn {
+    height: 40px;
+    width: 40px;
+  }
+
+  .ux-winbtn-glow {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--holo-neon) 45%, transparent), transparent 70%);
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity 0.3s var(--ease-ui), transform 0.3s var(--ease-ui);
+  }
+
+  .ux-winbtn:hover .ux-winbtn-glow,
+  .ux-winbtn:focus-visible .ux-winbtn-glow {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .ux-winbtn:hover {
+    color: var(--color-ink);
+  }
+
+  .ux-winbtn:active {
+    transform: scale(0.9);
+  }
+
+  .ux-winbtn-tip {
+    pointer-events: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    z-index: 5;
+    white-space: nowrap;
+    border-radius: 8px;
+    border: 1px solid var(--holo-ring);
+    background: var(--holo-card-top);
+    padding: 4px 9px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--holo-ink-neon);
+    opacity: 0;
+    transform: translate(-50%, -4px);
+    transition: opacity 0.2s var(--ease-ui), transform 0.2s var(--ease-ui);
+  }
+
+  .ux-winbtn:hover .ux-winbtn-tip,
+  .ux-winbtn:focus-visible .ux-winbtn-tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  .ux-card-live::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: conic-gradient(from var(--ux-turn, 0deg), transparent 0deg, var(--tone-venom) 40deg, var(--tone-teal) 80deg, transparent 140deg, transparent 220deg, var(--tone-page) 260deg, transparent 300deg);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: ux-turn 7s linear infinite;
+    pointer-events: none;
+  }
+
+  .ux-arrive {
+    animation: ux-arrive 1.1s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+
+  .ux-pop {
+    animation: ux-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.4) both;
+  }
+
+  .ux-bead {
+    filter: drop-shadow(0 0 6px currentColor);
+  }
+
+  .ux-shade {
+    background: radial-gradient(80% 80% at 50% 50%, rgba(0, 12, 6, 0.55), rgba(0, 0, 0, 0.78));
+    backdrop-filter: blur(6px) saturate(0.8);
+    animation: ux-shade 0.4s ease-out;
+  }
+
+  html[data-theme="light"] .ux-shade {
+    background: radial-gradient(80% 80% at 50% 50%, rgba(10, 60, 30, 0.22), rgba(10, 40, 20, 0.42));
+  }
+
+  .ux-shade-leave {
+    animation: ux-shade-out 0.42s ease-in forwards;
+  }
+
+  .ux-window {
+    border-radius: 30px;
+    border: 1px solid var(--holo-ring);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--holo-neon) 18%, transparent), 0 0 80px -20px var(--holo-neon), 0 50px 120px -30px rgba(0, 0, 0, 0.85);
+  }
+
+  @property --ux-turn {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+
+  @keyframes ux-turn {
+    to {
+      --ux-turn: 360deg;
+    }
+  }
+
+  @keyframes ux-arrive {
+    0% {
+      transform: translateY(18px) scale(0.96);
+      box-shadow: 0 0 0 0 var(--holo-neon);
+    }
+    45% {
+      transform: translateY(-4px) scale(1.015);
+      box-shadow: 0 0 0 8px color-mix(in srgb, var(--holo-neon) 30%, transparent), 0 0 60px -6px var(--holo-neon);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes ux-pop {
+    from {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+  }
+
+  @keyframes ux-shade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes ux-shade-out {
+    to {
+      opacity: 0;
+    }
   }
 
   @keyframes ux-shine {
@@ -2224,7 +2402,12 @@ html[data-theme="light"] .jobcard {
     .ux-ask-mark,
     .ux-playhead,
     .ux-live::before,
-    .ux-wave > i {
+    .ux-wave > i,
+    .ux-card-live::after,
+    .ux-arrive,
+    .ux-pop,
+    .ux-shade,
+    .ux-shade-leave {
       animation: none;
     }
   }

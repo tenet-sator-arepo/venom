@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import type { Comprehension } from "@venom/contracts";
-import { rowCounts, type ExploreRow, type ExploreTab } from "../explore-view.ts";
+import { rowCounts, rowTone, type ExploreRow, type ExploreTab } from "../explore-view.ts";
 import { canHand, type JobActivity } from "../jobs-view.ts";
 import { button } from "../ui.ts";
 import { ExplorePanel } from "./ExplorePanel.tsx";
@@ -66,46 +66,79 @@ function Panel({ label, icon, tone = "neon", children, aside }: { readonly label
   );
 }
 
-function Core({ percent, busy, ready, onInside }: { readonly percent: number; readonly busy: boolean; readonly ready: boolean; readonly onInside: (origin: InsideOrigin) => void }) {
+function Core({ percent, busy, ready, rows, onInside }: { readonly percent: number; readonly busy: boolean; readonly ready: boolean; readonly rows: readonly ExploreRow[]; readonly onInside: (origin: InsideOrigin) => void }) {
   const track = 2 * Math.PI * 104;
+  const band = 2 * Math.PI * 124;
+  const tones = rows.flatMap((row) => (row.state === "ready" && row.source !== null && row.source.kind !== "search" ? [rowTone(row)] : [])).slice(0, 8);
+  const share = tones.length === 0 ? 0 : band / tones.length;
   const enter = (event: MouseEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     onInside({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
   };
   return (
-    <button type="button" disabled={!ready} onClick={enter} title={ready ? "Step inside VENOM" : "Write the job first"} aria-label={`${percent} percent understood. Step inside VENOM`} className="inside-core relative aspect-square w-[300px] max-w-full">
-      <div className="holo-breathe absolute inset-[14%] rounded-full bg-[radial-gradient(circle,var(--holo-core),transparent_70%)]" />
+    <button type="button" disabled={!ready} onClick={enter} title={ready ? "Step inside VENOM" : "Write the job first"} aria-label={`${percent} percent understood. Step inside VENOM`} className="inside-core relative aspect-square w-[320px] max-w-full">
+      <div className="holo-breathe absolute inset-[10%] rounded-full bg-[radial-gradient(circle,var(--holo-core),transparent_70%)]" />
       <div className={`holo-beam absolute inset-[4%] rounded-full ${busy ? "holo-spin-fast" : "holo-spin"}`} />
       <svg viewBox="0 0 360 360" className="holo-spin absolute inset-0 h-full w-full" aria-hidden="true">
-        <circle cx="180" cy="180" r="172" fill="none" stroke="var(--holo-line)" strokeWidth="1" />
-        <circle cx="180" cy="180" r="172" fill="none" stroke="var(--holo-neon)" strokeWidth="10" strokeDasharray="2 9" opacity="0.7" />
-        <path d="M180 8 A172 172 0 0 1 352 180" fill="none" stroke="var(--holo-neon)" strokeWidth="3" />
+        <defs>
+          <linearGradient id="core-halo" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="var(--tone-venom)" />
+            <stop offset="0.2" stopColor="var(--tone-teal)" />
+            <stop offset="0.4" stopColor="var(--tone-page)" />
+            <stop offset="0.6" stopColor="var(--tone-skill)" />
+            <stop offset="0.8" stopColor="var(--tone-video)" />
+            <stop offset="1" stopColor="var(--tone-folder)" />
+          </linearGradient>
+          <linearGradient id="core-halo-back" x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--tone-venom)" />
+            <stop offset="0.2" stopColor="var(--tone-teal)" />
+            <stop offset="0.4" stopColor="var(--tone-page)" />
+            <stop offset="0.6" stopColor="var(--tone-skill)" />
+            <stop offset="0.8" stopColor="var(--tone-video)" />
+            <stop offset="1" stopColor="var(--tone-folder)" />
+          </linearGradient>
+        </defs>
+        <circle cx="180" cy="180" r="172" fill="none" stroke="url(#core-halo)" strokeWidth="9" opacity="0.18" className="ux-halo-glow" />
+        <circle cx="180" cy="180" r="172" fill="none" stroke="url(#core-halo)" strokeWidth="3.5" className="ux-halo" />
       </svg>
       <svg viewBox="0 0 360 360" className="holo-spin-back absolute inset-0 h-full w-full" aria-hidden="true">
-        <circle cx="180" cy="180" r="144" fill="none" stroke="var(--holo-neon)" strokeWidth="1.5" strokeDasharray="70 24 8 24" opacity="0.55" />
+        <circle cx="180" cy="180" r="150" fill="none" stroke="url(#core-halo-back)" strokeWidth="2.5" opacity="0.85" className="ux-halo" />
+        {tones.map((tone, index) => {
+          const turn = (index / Math.max(1, tones.length)) * 2 * Math.PI;
+          return <circle key={`${tone}:${index}`} cx={180 + 150 * Math.cos(turn)} cy={180 + 150 * Math.sin(turn)} r="5" fill={`var(--tone-${tone})`} className="ux-bead" />;
+        })}
       </svg>
-      <div className="holo-spin-back absolute inset-0" aria-hidden="true">
-        <span className="holo-orbit absolute top-[-5px] left-1/2 -ml-[5px] h-2.5 w-2.5 rounded-full" />
-      </div>
-      <svg viewBox="0 0 360 360" className="absolute inset-0 h-full w-full" aria-hidden="true">
-        <circle cx="180" cy="180" r="104" fill="none" stroke="var(--holo-line)" strokeWidth="14" />
-        <circle
-          cx="180"
-          cy="180"
-          r="104"
-          fill="none"
-          stroke="var(--holo-neon)"
-          strokeWidth="14"
-          strokeLinecap="round"
-          strokeDasharray={`${(track * percent) / 100} ${track}`}
-          transform="rotate(-90 180 180)"
-          className="holo-arc"
-        />
+      <svg viewBox="0 0 360 360" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+        <defs>
+          <linearGradient id="core-arc" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="var(--tone-venom)" />
+            <stop offset="0.55" stopColor="var(--tone-teal)" />
+            <stop offset="1" stopColor="var(--tone-page)" />
+          </linearGradient>
+        </defs>
+        <g strokeWidth="5" strokeLinecap="round" fill="none" transform="rotate(-90 180 180)">
+          {tones.map((tone, index) => (
+            <circle key={`${tone}:${index}`} cx="180" cy="180" r="124" stroke={`var(--tone-${tone})`} strokeDasharray={`${Math.max(6, share - 10)} ${band}`} strokeDashoffset={-index * share} />
+          ))}
+        </g>
+        <circle cx="180" cy="180" r="104" fill="none" stroke="var(--holo-line)" strokeWidth="12" />
+        <circle cx="180" cy="180" r="104" fill="none" stroke="url(#core-arc)" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${(track * percent) / 100} ${track}`} transform="rotate(-90 180 180)" className="holo-arc" style={{ filter: "drop-shadow(0 0 8px var(--tone-teal))" }} />
+        {tones.map((tone, index) => {
+          const turn = (index / Math.max(1, tones.length)) * 2 * Math.PI - Math.PI / 2;
+          const path = `M${180 + 176 * Math.cos(turn)} ${180 + 176 * Math.sin(turn)} L180 180`;
+          return (
+            <circle key={`${tone}:${index}:spark`} r="3.5" fill={`var(--tone-${tone})`} style={{ filter: `drop-shadow(0 0 6px var(--tone-${tone}))` }}>
+              <animateMotion path={path} dur={`${2.4 + index * 0.35}s`} repeatCount="indefinite" keyPoints="0;0.62" keyTimes="0;1" calcMode="linear" />
+            </circle>
+          );
+        })}
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-[54px] leading-none font-extrabold text-ink italic tabular-nums">{percent}%</span>
-        <span className="holo-label holo-neon mt-1.5 text-[16px]">Understood</span>
-      </div>
+      <span className="ux-orb absolute inset-[27%]">
+        <span className="relative z-[1] flex flex-col items-center">
+          <span className="text-[46px] leading-none font-black italic tabular-nums">{percent}%</span>
+          <span className="mt-1 font-mono text-[10.5px] font-extrabold tracking-[0.24em] uppercase">Understood</span>
+        </span>
+      </span>
     </button>
   );
 }
@@ -213,7 +246,7 @@ export function JobWrite(props: JobWriteProps) {
           </div>
 
           <div className="flex min-w-0 flex-[1_1_300px] flex-col items-center gap-4">
-            <Core percent={percent} busy={busy || thinking} ready={canHand(desc)} onInside={onInside} />
+            <Core percent={percent} busy={busy || thinking} ready={canHand(desc)} rows={rows} onInside={onInside} />
             <span className={`holo-pill ${canHand(desc) ? "inside-bob" : "opacity-60"}`}>
               <Icon name={canHand(desc) ? "arrow" : "prompt"} className="h-3.5 w-3.5" />
               {canHand(desc) ? "Click the core to step inside" : "Write the job, then step inside"}

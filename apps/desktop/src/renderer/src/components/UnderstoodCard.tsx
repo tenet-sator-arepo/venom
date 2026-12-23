@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Comprehension } from "@venom/contracts";
 import { rowTone, type ExploreRow } from "../explore-view.ts";
 import { button } from "../ui.ts";
 import { KindMark } from "./ExplorePanel.tsx";
 import { Icon } from "./Icon.tsx";
+import { WindowControls } from "./WindowControls.tsx";
 
 export type PanelSize = "small" | "min" | "full";
 
@@ -29,6 +30,17 @@ function Sure({ understanding, thinking, size }: { readonly understanding: Compr
 export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, onRetry, onSize }: UnderstoodCardProps) {
   const [text, setText] = useState("");
   const ready = rows.filter((row) => row.state === "ready" && row.source !== null && row.source.kind !== "search");
+  const busy = rows.some((row) => row.state === "working");
+  const [arrived, setArrived] = useState(0);
+  const seen = useRef(ready.length);
+  useEffect(() => {
+    if (busy || ready.length <= seen.current) {
+      seen.current = Math.min(seen.current, ready.length);
+      return;
+    }
+    seen.current = ready.length;
+    setArrived((count) => count + 1);
+  }, [busy, ready.length]);
   const send = () => {
     const said = text.trim();
     if (said === "" || thinking) {
@@ -38,25 +50,35 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
     setText("");
   };
   return (
-    <section aria-label="What I understood" className="ux-card flex flex-col gap-3.5 p-[18px]">
+    <section key={arrived} aria-label="What I understood" className={`ux-card ux-card-live flex flex-col gap-3.5 p-[18px] ${arrived > 0 ? "ux-arrive" : ""}`}>
       <header className="flex items-center gap-3">
         <Sure understanding={understanding} thinking={thinking} size="h-[52px] w-[52px]" />
         <div className="min-w-0 flex-1">
           <span className="holo-neon font-mono text-[11px] tracking-[0.3em] uppercase">Inside VENOM</span>
           <h3 className="text-[21px] leading-tight font-extrabold text-ink italic">What I understood</h3>
         </div>
-        <button type="button" aria-label="Minimize" title="Minimize" onClick={() => onSize("min")} className="ux-win">
-          <Icon name="dash" className="h-4 w-4" />
-        </button>
-        <button type="button" aria-label="Open full size" title="Open full size" onClick={() => onSize("full")} className="ux-win">
-          <Icon name="expand" className="h-4 w-4" />
-        </button>
+        <WindowControls
+          controls={[
+            { label: "Minimize", icon: "dash", onPress: () => onSize("min") },
+            { label: "Open big", icon: "expand", onPress: () => onSize("full") },
+          ]}
+        />
       </header>
 
       {understanding === null ? (
         thinking || trouble === null ? (
           <div className="flex flex-col gap-2.5">
-            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "Reading the job and everything you gave me." : "Click the core and I tell you what I understood."}</p>
+            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "Reading the job and everything you gave me." : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. Click the core and I read ${ready.length === 1 ? "it" : "them all"} for the job.` : "Click the core and I tell you what I understood."}</p>
+            {!thinking && ready.length > 0 && (
+              <span className="flex flex-wrap gap-2">
+                {ready.slice(0, 4).map((row, index) => (
+                  <span key={row.id} className={`ux-node ux-pop tone-${rowTone(row)} max-w-[200px]`} style={{ animationDelay: `${index * 90}ms` }}>
+                    <KindMark tone={rowTone(row)} round size="" />
+                    <span className="truncate">{row.source?.title}</span>
+                  </span>
+                ))}
+              </span>
+            )}
             {thinking && [86, 70, 78].map((width) => <span key={width} className="h-3 animate-pulse rounded-full bg-[var(--holo-line)] motion-reduce:animate-none" style={{ width: `${width}%` }} />)}
           </div>
         ) : (

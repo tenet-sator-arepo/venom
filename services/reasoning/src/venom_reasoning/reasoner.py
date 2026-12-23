@@ -66,6 +66,7 @@ REAL_LETTERS = 5
 LIFTED = ("seen", "steps", "on", "title")
 HOISTED = frozenset({"ask", "done", "cannot"})
 UNPLACED = frozenset({"less_than_equal", "greater_than_equal", "int_type", "int_parsing", "int_from_float"})
+WRITTEN_OUT = frozenset({"list_type", "dict_type", "model_type", "model_attributes_type"})
 FILL_ROUNDS = 4
 
 SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Calendar"}
@@ -360,6 +361,11 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
     if name == "on" and kind in UNPLACED:
         fields[name] = None
         return True
+    if kind in WRITTEN_OUT and isinstance(fields.get(name), str):
+        inner = loose_json(cast(str, fields[name]))
+        if isinstance(inner, (list, dict)):
+            fields[name] = inner
+            return True
     if kind == "missing" and name not in fields:
         fields[name] = None
         return True
