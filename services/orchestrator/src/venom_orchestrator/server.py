@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, ComprehendRequest, DigestRequest, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, LearnRequest, MoveRequest, MoveStarted, NextMove, ResolveRequest, SpeakRequest, TeachRequest, TurnRequest, WatchRequest
+from venom_contracts.models import AvailableEngines, ComprehendRequest, DigestRequest, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, LearnRequest, MoveRequest, MoveStarted, NextMove, ResolveRequest, SearchRequest, SpeakRequest, TeachRequest, TurnRequest, WatchRequest
 from venom_orchestrator.embedding import EmbeddingService
 from venom_orchestrator.moves import MoveChooser, MoveReply
 from venom_orchestrator.teach import Teacher
@@ -102,6 +102,14 @@ def create_app(
         reply = await orchestrator.learn(asked)
         return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
 
+    async def search(request: Request) -> Response:
+        try:
+            asked = SearchRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        reply = await orchestrator.search(asked)
+        return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
+
     async def resolve(request: Request) -> Response:
         try:
             asked = ResolveRequest.model_validate_json(await request.body())
@@ -169,6 +177,7 @@ def create_app(
             Route("/v1/comprehend", comprehend, methods=["POST"]),
             Route("/v1/watch", watch, methods=["POST"]),
             Route("/v1/learn", learn, methods=["POST"]),
+            Route("/v1/search", search, methods=["POST"]),
             Route("/v1/digest", digest, methods=["POST"]),
             Route("/v1/doctor", doctor, methods=["GET"]),
             Route("/v1/engines", engines, methods=["GET"]),

@@ -1,43 +1,38 @@
 import type { MouseEvent, ReactNode } from "react";
-import type { FindResult, FoundFile } from "../../../shared/bridge.ts";
-import { bytesWords, canHand, understoodPercent, type JobActivity, type ReadCard } from "../jobs-view.ts";
+import type { Comprehension } from "@venom/contracts";
+import { rowCounts, type ExploreRow, type ExploreTab } from "../explore-view.ts";
+import { canHand, type JobActivity } from "../jobs-view.ts";
 import { button } from "../ui.ts";
+import { ExplorePanel } from "./ExplorePanel.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import type { InsideOrigin } from "./InsideCore.tsx";
+import { UnderstoodCard, type PanelSize } from "./UnderstoodCard.tsx";
 
 export interface JobWriteProps {
   readonly desc: string;
   readonly onDesc: (text: string) => void;
-  readonly folder: string;
-  readonly onFolder: (text: string) => void;
-  readonly finding: boolean;
-  readonly found: FindResult | null;
-  readonly reading: boolean;
-  readonly cards: readonly ReadCard[];
+  readonly rows: readonly ExploreRow[];
+  readonly entry: string;
+  readonly onEntry: (text: string) => void;
+  readonly tab: ExploreTab;
+  readonly onTab: (tab: ExploreTab) => void;
+  readonly web: boolean;
+  readonly onWeb: (on: boolean) => void;
+  readonly searches: number;
+  readonly onExplore: () => void;
+  readonly onRemove: (id: string) => void;
   readonly activity: readonly JobActivity[];
-  readonly sure: number | null;
+  readonly understanding: Comprehension | null;
   readonly thinking: boolean;
+  readonly trouble: string | null;
+  readonly panel: PanelSize;
+  readonly onPanel: (size: PanelSize) => void;
+  readonly onAsk: (text: string) => void;
+  readonly onRetry: () => void;
   readonly onInside: (origin: InsideOrigin) => void;
-  readonly onFind: () => void;
-  readonly onRead: (file: FoundFile) => void;
-  readonly onReadAll: () => void;
   readonly onBack: () => void;
   readonly onSave: () => void;
 }
-
-const kindIcon: Record<FoundFile["kind"], IconName> = {
-  image: "screen",
-  video: "play",
-  doc: "file",
-  other: "file",
-};
-
-const kindBadge: Record<FoundFile["kind"], string> = {
-  image: "holo-badge-image",
-  video: "holo-badge-video",
-  doc: "holo-badge-doc",
-  other: "holo-badge-other",
-};
 
 const sparks = [
   { left: "22%", bottom: "8%", delay: "0s" },
@@ -127,76 +122,6 @@ function Stat({ icon, value, label, gold = false }: { readonly icon: IconName; r
   );
 }
 
-function Files({ found, reading, onRead, onReadAll }: { readonly found: FindResult; readonly reading: boolean; readonly onRead: (file: FoundFile) => void; readonly onReadAll: () => void }) {
-  if (!found.ok) {
-    return (
-      <p className="holo-gold mt-3 flex items-start gap-2 text-[13.5px]">
-        <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
-        {found.reason}
-      </p>
-    );
-  }
-  if (found.files.length === 0) {
-    return <p className="mt-3 text-[13.5px] text-ink-muted">VENOM looked, but found no files there.</p>;
-  }
-  return (
-    <>
-      <div className="mt-3 flex items-center gap-2 font-mono text-[12px] text-ink-muted">
-        <Icon name="lock" className="holo-neon h-3.5 w-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate" title={found.folder}>
-          LOCKED ON · {found.folder}
-        </span>
-        <button type="button" disabled={reading} onClick={onReadAll} className="holo-chip">
-          <Icon name="eye" className="h-3.5 w-3.5" />
-          Read all
-        </button>
-      </div>
-      <ul className="mt-2.5 flex max-h-[280px] flex-col gap-2 overflow-y-auto pr-1">
-        {found.files.map((file) => (
-          <li key={file.path} className="holo-field flex items-center gap-3 rounded-[10px] px-3 py-2.5">
-            <span className={`grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[8px] text-white ${kindBadge[file.kind]}`} aria-hidden="true">
-              {file.kind === "doc" ? <span className="text-[10px] font-bold">{file.name.split(".").pop()?.slice(0, 4).toUpperCase() ?? "DOC"}</span> : <Icon name={kindIcon[file.kind]} className="h-[17px] w-[17px]" />}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-semibold text-ink">{file.name}</span>
-              <span className="font-mono text-[11px] text-ink-muted">{bytesWords(file.bytes)}</span>
-            </span>
-            <button type="button" disabled={reading} onClick={() => onRead(file)} className="holo-chip">
-              Read
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function Understood({ cards }: { readonly cards: readonly ReadCard[] }) {
-  if (cards.length === 0) {
-    return <p className="text-[14px] leading-relaxed text-ink-muted">Find your files and hit Read. What VENOM takes in shows up here.</p>;
-  }
-  return (
-    <ul className="flex max-h-[420px] flex-col gap-3 overflow-y-auto pr-1">
-      {cards.map((card) => (
-        <li key={card.key} className="holo-rise holo-field rounded-[12px] px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <Icon name={card.result.ok ? kindIcon[card.result.sense.kind] : "warning"} className={`h-4 w-4 shrink-0 ${card.result.ok ? "holo-neon" : "holo-gold"}`} />
-            <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-ink">{card.name}</span>
-            <span className={`holo-label text-[11px] ${card.result.ok ? "holo-neon" : "holo-gold"}`}>{card.result.ok ? "Understood" : "Couldn't read"}</span>
-          </div>
-          {card.result.ok ? (
-            <p className="mt-1.5 text-[14px] leading-relaxed text-ink">
-              <span className="holo-neon">{card.result.sense.parts}.</span> {card.result.sense.snippet}
-            </p>
-          ) : (
-            <p className="mt-1.5 text-[14px] leading-relaxed text-ink-muted">{card.result.reason}</p>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Live({ activity }: { readonly activity: readonly JobActivity[] }) {
   return (
     <section aria-label="What VENOM is doing" className="holo-edge">
@@ -228,10 +153,10 @@ function Live({ activity }: { readonly activity: readonly JobActivity[] }) {
 }
 
 export function JobWrite(props: JobWriteProps) {
-  const { desc, onDesc, folder, onFolder, finding, found, reading, cards, activity, sure, thinking, onInside, onFind, onRead, onReadAll, onBack, onSave } = props;
-  const files = found !== null && found.ok ? found.files.length : 0;
-  const understood = cards.filter((card) => card.result.ok).length;
-  const percent = sure ?? understoodPercent(files, cards);
+  const { desc, onDesc, rows, entry, onEntry, tab, onTab, web, onWeb, searches, onExplore, onRemove, activity, understanding, thinking, trouble, panel, onPanel, onAsk, onRetry, onInside, onBack, onSave } = props;
+  const counts = rowCounts(rows);
+  const busy = rows.some((row) => row.state === "working");
+  const percent = understanding?.sure ?? 0;
 
   return (
     <section aria-label="Place a job" className="holo relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-panel">
@@ -253,7 +178,7 @@ export function JobWrite(props: JobWriteProps) {
               <h2 className="text-[32px] leading-tight font-extrabold text-ink italic">
                 Place a <span className="holo-shine">job</span>
               </h2>
-              <p className="text-[14px] text-ink-muted">Tell VENOM the job, point it at your files, and watch it understand.</p>
+              <p className="text-[14px] text-ink-muted">Tell VENOM the job, give it everything to explore, and watch it understand.</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -282,73 +207,32 @@ export function JobWrite(props: JobWriteProps) {
               </div>
             </Panel>
 
-            <Panel label="02 · Point at your files" icon="search">
-              <div className="rounded-[12px] border-[1.5px] border-dashed border-[var(--holo-line)] p-3.5">
-                <p className="mb-2.5 flex items-center gap-2.5 text-[13px] text-ink-muted">
-                  <Icon name="cloud" className="holo-neon h-[20px] w-[20px] shrink-0" />
-                  Tell VENOM the folder, in your own words
-                </p>
-                <div className="flex gap-2.5">
-                  <label className="sr-only" htmlFor="job-folder">
-                    Folder
-                  </label>
-                  <input
-                    id="job-folder"
-                    value={folder}
-                    onChange={(event) => onFolder(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        onFind();
-                      }
-                    }}
-                    className="holo-field h-[46px] min-w-0 flex-1 rounded-[10px] px-3 text-[14px] text-ink outline-none placeholder:text-ink-muted"
-                  />
-                  <button type="button" disabled={folder.trim() === "" || finding} onClick={onFind} className={`${button.primary} h-[46px] shrink-0`}>
-                    <Icon name="search" className="h-4 w-4" />
-                    {finding ? "Looking" : "Find"}
-                  </button>
-                </div>
-              </div>
-              {found !== null && !finding && <Files found={found} reading={reading} onRead={onRead} onReadAll={onReadAll} />}
-              <p className="mt-3 flex gap-2 text-[12px] leading-normal text-ink-muted">
-                <Icon name="shield" className="holo-neon h-4 w-4 shrink-0" />
-                Seeing is not saving. VENOM reads your files on this computer and keeps only what the job needs.
-              </p>
+            <Panel label="02 · Explore" icon="compass" aside={rows.length > 0 ? <span className="font-mono text-[11px] tracking-[0.14em] text-ink-muted uppercase">{counts.sources} {counts.sources === 1 ? "source" : "sources"}</span> : undefined}>
+              <ExplorePanel rows={rows} entry={entry} tab={tab} web={web} searches={searches} ready={canHand(desc)} onEntry={onEntry} onExplore={onExplore} onTab={onTab} onWeb={onWeb} onRemove={onRemove} />
             </Panel>
           </div>
 
           <div className="flex min-w-0 flex-[1_1_300px] flex-col items-center gap-4">
-            <Core percent={percent} busy={finding || reading || thinking} ready={canHand(desc)} onInside={onInside} />
+            <Core percent={percent} busy={busy || thinking} ready={canHand(desc)} onInside={onInside} />
             <span className={`holo-pill ${canHand(desc) ? "inside-bob" : "opacity-60"}`}>
               <Icon name={canHand(desc) ? "arrow" : "prompt"} className="h-3.5 w-3.5" />
               {canHand(desc) ? "Click the core to step inside" : "Write the job, then step inside"}
             </span>
             <div className="grid w-full max-w-[360px] grid-cols-3 gap-3">
-              <Stat icon="search" value={String(files)} label={files === 1 ? "File found" : "Files found"} />
-              <Stat icon="eye" value={`${understood}/${files}`} label="Read" />
-              <Stat icon="warning" value={String(cards.length - understood)} label="Couldn't read" gold />
+              <Stat icon="compass" value={String(counts.sources)} label={counts.sources === 1 ? "Source" : "Sources"} />
+              <Stat icon="eye" value={`${counts.ready}/${counts.sources}`} label="Ready" />
+              <Stat icon="warning" value={String(counts.trouble)} label="Couldn't" gold />
             </div>
             <svg viewBox="0 0 400 34" className="h-[34px] w-full max-w-[360px]" aria-hidden="true">
               <path className="holo-flow" d="M0 17 Q 50 2 100 17 T 200 17 T 300 17 T 400 17" fill="none" stroke="var(--holo-neon)" strokeWidth="1.5" strokeDasharray="6 10" />
             </svg>
           </div>
 
-          <div className="flex max-w-[500px] min-w-0 flex-[1_1_380px] flex-col gap-[18px]">
-            <Panel
-              label="03 · What VENOM understood"
-              icon="eye"
-              aside={
-                understood > 0 && understood === files ? (
-                  <span className="holo-pill">
-                    <Icon name="check" className="h-3.5 w-3.5" />
-                    Read whole
-                  </span>
-                ) : undefined
-              }
-            >
-              <Understood cards={cards} />
-            </Panel>
-          </div>
+          {panel === "small" && (
+            <div className="flex max-w-[500px] min-w-0 flex-[1_1_380px] flex-col gap-[18px]">
+              <UnderstoodCard understanding={understanding} thinking={thinking} trouble={trouble} rows={rows} onAsk={onAsk} onRetry={onRetry} onSize={onPanel} />
+            </div>
+          )}
         </div>
 
         <Live activity={activity} />

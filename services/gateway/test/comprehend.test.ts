@@ -24,6 +24,8 @@ const understood: Comprehension = {
   open: [{ question: "Word file or PDF?", choices: ["Word file", "PDF"] }],
   reply: null,
   look: [],
+  sources: [],
+  sureness: null,
 };
 
 const body = {

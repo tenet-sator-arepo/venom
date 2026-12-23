@@ -33,6 +33,8 @@ from venom_contracts.models import (
     ResolveDone,
     ResolveRequest,
     ResumableJob,
+    SearchDone,
+    SearchRequest,
     SkillDraft,
     SkillSource,
     TaskMode,
@@ -660,7 +662,7 @@ async def test_understands_the_job_from_her_words_notes_files_and_talk() -> None
     assert reply.understanding.reply == "Yes, one page."
     sent = provider.calls[0]
     assert "understanding stage of VENOM" in sent.system
-    assert sent.max_output_tokens == 3000
+    assert sent.max_output_tokens == 3600
     said = sent.turns[-1].text
     order = [said.index(part) for part in ("Plain words only.", "File 1: wallet.pdf (7 pages)", "What Ovenna is", "File 2: logo.png", "No text: VENOM read this image by its name only.", "Will you keep it to one page?")]
     assert order == sorted(order)
@@ -814,3 +816,15 @@ async def test_learns_by_merging_into_the_closest_skill_it_already_has() -> None
     text = provider.calls[0].turns[-1].text
     assert text.index("Skills VENOM already has, closest first:") < text.index('1. "Make a pivot table in Excel": Sum sales by region.') < text.index("   Step 2: Insert, PivotTable")
     assert "What VENOM just learned, from a video: Excel pivot by region (https://youtu.be/pivot2)\n\n2:10 | seen: Drag Region to Rows" in text
+
+
+async def test_searches_the_web_with_a_fixed_number_of_results_and_keeps_only_real_addresses() -> None:
+    found = '{"found": [{"title": "BandLab basics", "url": "https://www.bandlab.com/learn", "why": "Shows the mixer."}]}'
+    provider = ScriptedProvider({"quick": [structured(found, "quick")]})
+    asked = SearchRequest(request_id=UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e0b"), job="Make a lo-fi beat on BandLab", query="BandLab beginner guide")
+    reply = await resolve_with(provider).search(asked)
+
+    assert isinstance(reply, SearchDone)
+    assert [page.url for page in reply.searched.found] == ["https://www.bandlab.com/learn"]
+    assert provider.calls[0].web == 6
+    assert "What to look for on the web:\nBandLab beginner guide" in provider.calls[0].turns[-1].text

@@ -18,7 +18,7 @@ function kept<T>(): Kept<T> & { readonly saved: Map<string, T> } {
 
 const blind = { shrink: async () => null, scans: async () => [], frames: async () => null, videoData: async () => null, watch: async () => null, watched: kept<Watched>(), learn: () => undefined } satisfies Partial<ReadingTools>;
 
-const understood: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A one page summary", sure: 80, files: [], open: [], reply: null, look: [] };
+const understood: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A one page summary", sure: 80, files: [], open: [], reply: null, look: [], sources: [], sureness: null };
 
 describe("splitting a long file into parts", () => {
   it("keeps every character, breaks at line ends, and cuts a line only when it alone is too long", () => {

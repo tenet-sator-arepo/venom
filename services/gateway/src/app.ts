@@ -35,6 +35,7 @@ import { comprehendRoutes } from "./routes/comprehend.ts";
 import { digestRoutes } from "./routes/digest.ts";
 import { watchRoutes } from "./routes/watch.ts";
 import { skillRoutes } from "./routes/skills.ts";
+import { searchRoutes } from "./routes/search.ts";
 import { safetyRoutes } from "./routes/safety.ts";
 import { remoteRoutes } from "./routes/remote.ts";
 import { screenRoutes } from "./routes/screen.ts";
@@ -320,6 +321,7 @@ export async function buildGateway({ store, identity, brain, power, memory, skil
   digestRoutes(app, context);
   watchRoutes(app, context);
   skillRoutes(app, context);
+  searchRoutes(app, context);
   howToRoutes(app, context);
   safetyRoutes(app, context);
   taskRoutes(app, context);

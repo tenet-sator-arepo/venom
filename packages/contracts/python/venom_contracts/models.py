@@ -752,7 +752,7 @@ class PowerStatus(BaseModel):
 type ProficiencyLevel = Annotated[int, Field(ge=1, le=5)]
 
 
-type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn"]
+type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn", "search"]
 
 
 type PublicKey = Annotated[str, Field(pattern="^[A-Za-z0-9_-]{43}$")]
@@ -781,6 +781,9 @@ type Connectors = Annotated[list[ConnectorService], Field(max_length=2)]
 
 
 type Picture1 = Annotated[str, Field(max_length=2000000, min_length=1)]
+
+
+type Web = Annotated[int, Field(ge=1, le=10)]
 
 
 type DidItem = Annotated[str, Field(max_length=200, min_length=1)]
@@ -1135,6 +1138,24 @@ class ScreenWatch(BaseModel):
 type ScriptLanguage = Literal["powershell", "python"]
 
 
+class SearchFailed(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["failed"]
+    reason: ReasoningFailure
+    detail: Annotated[str, Field(min_length=1)]
+
+
+class SearchRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    job: Annotated[str, Field(max_length=4000, min_length=1)]
+    query: Annotated[str, Field(max_length=400, min_length=1)]
+
+
 type SecretWord = Annotated[str, Field(max_length=128, min_length=8, pattern="\\S")]
 
 
@@ -1299,6 +1320,15 @@ class StepOutputEvent(BaseModel):
     text: Annotated[str, Field(max_length=4000, min_length=1)]
 
 
+class StepSource(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    step: Annotated[int, Field(ge=1, le=8)]
+    name: Annotated[str, Field(max_length=260, min_length=1)]
+    at: Annotated[str, Field(max_length=12)]
+
+
 type StepStatus = Literal["pending", "waiting", "running", "done", "failed", "skipped", "stopped", "ignored"]
 
 
@@ -1342,7 +1372,7 @@ class StructuredOutput(BaseModel):
         extra="forbid",
     )
     kind: Literal["structured"]
-    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict"]
+    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched"]
 
 
 class StuckEngine(BaseModel):
@@ -1371,6 +1401,15 @@ class SureMove(BaseModel):
     text: Text | None = None
     key: ScreenKey | None = None
     enter: bool = False
+
+
+class Sureness(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    job: Annotated[int, Field(ge=0, le=100)]
+    sources: Annotated[int, Field(ge=0, le=100)]
+    steps: Annotated[int, Field(ge=0, le=100)]
 
 
 class TakeScreenshotAction(BaseModel):
@@ -1531,6 +1570,18 @@ class WatchMoment(BaseModel):
     at: Annotated[str, Field(max_length=12, min_length=1)]
     seen: Annotated[str, Field(max_length=400, min_length=1)]
     said: Annotated[str, Field(max_length=600)]
+
+
+type WebAddress = Annotated[str, Field(max_length=2048, pattern="^https?:\\/\\/\\S+$")]
+
+
+class WebFound(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    title: Annotated[str, Field(max_length=200, min_length=1)]
+    url: WebAddress
+    why: Annotated[str, Field(max_length=300)]
 
 
 type Title4 = Annotated[str, Field(max_length=60, min_length=1)]
@@ -1777,6 +1828,10 @@ class Comprehension(BaseModel):
     open: Annotated[list[OpenQuestion], Field(max_length=4)]
     reply: Reply | None
     look: Annotated[list[PartLook], Field(max_length=2, validate_default=True)] = []
+    sources: Annotated[
+        list[StepSource], Field(max_length=24, validate_default=True)
+    ] = []
+    sureness: Sureness | None = None
 
 
 class ConfirmAnswer(BaseModel):
@@ -2452,6 +2507,13 @@ class ScreenSignalEvent(BaseModel):
     signal: ScreenSignal
 
 
+class Searched(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    found: Annotated[list[WebFound], Field(max_length=5)]
+
+
 class SendScreenSignal(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2900,6 +2962,7 @@ class ReasoningRequest(BaseModel):
     picture: Picture1 | None
     pictures: Annotated[list[Picture1], Field(max_length=8)] = []
     video: WatchVideo | None = None
+    web: Web | None = None
     output: ReasoningOutput
     max_output_tokens: Annotated[int, Field(ge=1, le=8192)]
 
@@ -2934,6 +2997,19 @@ type ScreenMove = Annotated[
     ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause | ScreenRead | ScreenRun | ScreenSecret,
     Field(discriminator="name"),
 ]
+
+
+class SearchDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["searched"]
+    searched: Searched
+    model: ModelName
+    usage: TokenUsage
+
+
+type SearchReply = Annotated[SearchDone | SearchFailed, Field(discriminator="type")]
 
 
 class SendRemote(BaseModel):

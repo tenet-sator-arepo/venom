@@ -54,6 +54,8 @@ import {
   TaskMoves,
   TeachHowTo,
   SkillLearned,
+  SkillList,
+  SearchReply,
   WatchReply,
   type Capabilities,
   type CommandReport,
@@ -62,6 +64,9 @@ import {
   type StepOutputChunk,
   type ConfirmDecision,
   type LearnSkill,
+  type Skill,
+  type WebFound,
+  type SearchRequest,
   type Watched,
   type WatchRequest,
   type ConfirmationStrictness,
@@ -132,6 +137,7 @@ export const thinkingMs = 100_000;
 export const partMs = 70_000;
 export const watchMs = 1_320_000;
 export const learnMs = 70_000;
+export const searchMs = 100_000;
 
 export type Comprehended = { readonly ok: true; readonly understanding: Comprehension } | Exclude<Result<never>, { ok: true }>;
 
@@ -408,6 +414,24 @@ export class GatewayClient {
       return null;
     }
     return result.value;
+  }
+
+  async searchWeb(asked: Omit<SearchRequest, "request_id">): Promise<readonly WebFound[] | null> {
+    const result = await this.#api.request("POST", "/v1/search", { schema: SearchReply, body: asked, token: this.#token, timeoutMs: searchMs });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return null;
+    }
+    return result.value.type === "searched" ? result.value.searched.found : null;
+  }
+
+  async skills(): Promise<readonly Skill[]> {
+    const result = await this.#api.request("GET", "/v1/skills", { schema: SkillList, token: this.#token });
+    if (!result.ok) {
+      this.#watch(result.code);
+      return [];
+    }
+    return result.value.skills;
   }
 
   async readPart(asked: Omit<DigestRequest, "request_id">): Promise<Digest | null> {

@@ -1,4 +1,7 @@
 import type {
+  Skill,
+  WatchMoment,
+  WebFound,
   Account,
   Advisor,
   AdvisorAdd,
@@ -156,9 +159,28 @@ export interface JobLine {
   readonly text: string;
 }
 
+export type ExploredKind = "video" | "page" | "folder" | "file" | "search";
+
+export interface ExploredSource {
+  readonly key: string;
+  readonly kind: ExploredKind;
+  readonly name: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly ref: string;
+  readonly paths: readonly string[];
+  readonly moments: readonly WatchMoment[];
+  readonly heard: string | null;
+  readonly length: string | null;
+  readonly found: readonly WebFound[];
+}
+
+export type Explored = { readonly ok: true; readonly source: ExploredSource } | { readonly ok: false; readonly reason: string };
+
 export interface JobAsk {
   readonly job: string;
   readonly paths: readonly string[];
+  readonly explored: readonly string[];
   readonly notes: readonly string[];
   readonly talk: readonly JobLine[];
 }
@@ -315,6 +337,8 @@ export interface VenomBridge {
   findFiles(folder: string): Promise<FindResult>;
   readFile(path: string): Promise<ReadResult>;
   comprehendJob(ask: JobAsk): Promise<JobUnderstanding>;
+  explore(entry: string, job: string, web: boolean): Promise<Explored>;
+  listSkills(): Promise<readonly Skill[]>;
   listJobs(): Promise<readonly Job[]>;
   saveJob(job: NewJob): Promise<Job>;
   removeJob(id: string): Promise<void>;
@@ -425,6 +449,8 @@ export const channels = {
   findFiles: "venom:find-files",
   readFile: "venom:read-file",
   comprehendJob: "venom:comprehend-job",
+  explore: "venom:explore",
+  listSkills: "venom:list-skills",
   listJobs: "venom:list-jobs",
   saveJob: "venom:save-job",
   removeJob: "venom:remove-job",

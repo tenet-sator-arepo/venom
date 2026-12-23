@@ -3,7 +3,7 @@ import { newKeyPair } from "@venom/safety/device";
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent, type NativeImage } from "electron";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
-import { writeFile } from "node:fs/promises";
+import { stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { channels, type AuthView, type Pointing, type SaveResult, type VoiceCall } from "../shared/bridge.ts";
@@ -19,10 +19,11 @@ import { describeThisComputer } from "./device-info.ts";
 import { documentFileName, documentText } from "./documents.ts";
 import { folderChoices, foundInFolder, jobSource, knownPlaces, readFolderAt, readNamed, scanPixels, understand, wholeVideo, type JobSource } from "./files.ts";
 import { openDigestMemory, openWatchMemory, type SavedDigests, type SavedWatches } from "./digest-memory.ts";
-import { comprehendLooking, linkSource, readForJob, youtubeLinks, type SeenPage } from "./job-reading.ts";
+import { comprehendLooking, linkSource, readForJob, youtubeLinks, type ReadingTools, type SeenPage } from "./job-reading.ts";
+import { explore, exploredFiles, type ExploredFile } from "./explore.ts";
 import { videoFrames } from "./video-frames.ts";
 import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
-import type { JobAsk, NewJob } from "../shared/bridge.ts";
+import type { FindResult, JobAsk, NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
@@ -625,10 +626,7 @@ function wire(): void {
   handle(channels.developer, () => process.env["VENOM_DEVELOPER"] === "1");
   handle(channels.openLink, (url) => openLink(url));
   handle(channels.saveDocument, (document) => saveDocument(document));
-  handle(channels.findFiles, async (folder) => {
-    if (typeof folder !== "string") {
-      return { ok: false as const, reason: "Tell VENOM which folder to look in." };
-    }
+  const findFolder = async (folder: string): Promise<FindResult> => {
     const places = userPlaces();
     const found = await foundInFolder(folder, places);
     if (found.ok) {
@@ -644,7 +642,46 @@ function wire(): void {
     }
     const chosen = choices[picked.choice - 1];
     return chosen === undefined ? found : readFolderAt(chosen.path, folder);
+  };
+  handle(channels.findFiles, (folder) => (typeof folder === "string" ? findFolder(folder) : { ok: false as const, reason: "Tell VENOM which folder to look in." }));
+  const explorations = new Map<string, ExploredFile>();
+  const kept = { recall: (key: string) => explorations.get(key), keep: (key: string, value: ExploredFile) => void explorations.set(key, value) };
+  const readingTools = async (job: string): Promise<{ readonly tools: ReadingTools; readonly save: () => Promise<unknown> }> => {
+    const [memory, watched] = await Promise.all([digests(), watches()]);
+    return {
+      tools: {
+        shrink: shrinkPicture,
+        scans: scanPictures,
+        frames: videoFrames,
+        videoData: (path) => wholeVideo(path),
+        watch: (name, video) => gateway.watch({ job, name, video }),
+        watched,
+        learn: (taught, source) => void learnSkill(taught, source),
+        readPart: (part) => gateway.readPart(part),
+        memory,
+      },
+      save: () => Promise.all([memory.save(), watched.save()]).catch(() => undefined),
+    };
+  };
+  handle(channels.explore, async (entry, job, web) => {
+    if (typeof entry !== "string" || typeof job !== "string" || job.trim() === "") {
+      return { ok: false as const, reason: "Write the job first, then tell VENOM what to explore." };
+    }
+    const asked = job.trim().slice(0, comprehendLimits.job);
+    const { tools, save } = await readingTools(asked);
+    const explored = await explore(entry, web === true, {
+      ...tools,
+      readPage: (address) => readPage(address, AbortSignal.timeout(20_000)),
+      isFile: async (path) => (await stat(path).catch(() => null))?.isFile() === true,
+      fileSource: (path) => jobSource(path, userPlaces()),
+      folder: findFolder,
+      search: (query) => gateway.searchWeb({ job: asked, query }),
+      kept,
+    });
+    await save();
+    return explored;
   });
+  handle(channels.listSkills, () => gateway.skills());
   handle(channels.comprehendJob, async (ask) => {
     const input = (ask ?? {}) as Partial<JobAsk>;
     const job = typeof input.job === "string" ? input.job.trim().slice(0, comprehendLimits.job) : "";
@@ -656,22 +693,16 @@ function wire(): void {
     const sources = (await Promise.all(paths.map((path) => jobSource(path, places)))).filter((source): source is JobSource => source !== null);
     const notes = (Array.isArray(input.notes) ? input.notes : []).filter((note): note is string => typeof note === "string" && note.trim() !== "").map((note) => note.trim().slice(0, comprehendLimits.note)).slice(-comprehendLimits.notes);
     const talk = (Array.isArray(input.talk) ? input.talk : []).filter((line) => (line.speaker === "user" || line.speaker === "venom") && typeof line.text === "string" && line.text.trim() !== "").map((line) => ({ speaker: line.speaker, text: line.text.trim().slice(0, comprehendLimits.said) })).slice(-comprehendLimits.talk);
-    const links = youtubeLinks([job, ...notes].join("\n")).slice(0, Math.max(0, comprehendLimits.files - sources.length)).map(linkSource);
-    const memory = await digests();
-    const watched = await watches();
-    const read = await readForJob([...sources, ...links], {
-      shrink: shrinkPicture,
-      scans: scanPictures,
-      frames: videoFrames,
-      videoData: (path) => wholeVideo(path),
-      watch: (name, video) => gateway.watch({ job, name, video }),
-      watched,
-      learn: (taught, source) => void learnSkill(taught, source),
-      readPart: (part) => gateway.readPart(part),
-      memory,
-    });
-    await Promise.all([memory.save(), watched.save()]).catch(() => undefined);
-    return comprehendLooking({ job, files: read.files, notes, talk }, read.parts, (asked) => gateway.comprehend(asked));
+    const keys = (Array.isArray(input.explored) ? input.explored : []).filter((key): key is string => typeof key === "string");
+    const chosen = exploredFiles(keys, kept, Math.max(0, comprehendLimits.files - sources.length));
+    const links = youtubeLinks([job, ...notes].join("\n"))
+      .filter((link) => !keys.includes(`link:${link}`))
+      .slice(0, Math.max(0, comprehendLimits.files - sources.length - chosen.files.length))
+      .map(linkSource);
+    const { tools, save } = await readingTools(job);
+    const read = await readForJob([...sources, ...links], tools);
+    await save();
+    return comprehendLooking({ job, files: [...read.files, ...chosen.files], notes, talk }, new Map([...read.parts, ...chosen.parts]), (asked) => gateway.comprehend(asked));
   });
   handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, userPlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
   const jobsFile = join(app.getPath("userData"), "jobs.json");

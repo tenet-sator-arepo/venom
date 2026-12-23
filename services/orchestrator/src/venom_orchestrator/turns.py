@@ -50,6 +50,11 @@ from venom_contracts.models import (
     ResolveRequest,
     ResolveVerdict,
     ResumableJob,
+    SearchDone,
+    Searched,
+    SearchFailed,
+    SearchReply,
+    SearchRequest,
     StructuredOutput,
     TextOutput,
     TokenUsage,
@@ -80,10 +85,12 @@ JUDGE_TOKENS = 256
 
 GUARD_TOKENS = 128
 RESOLVE_TOKENS = 512
-COMPREHEND_TOKENS = 3000
+COMPREHEND_TOKENS = 3600
 DIGEST_TOKENS = 900
 WATCH_TOKENS = 8000
 LEARN_TOKENS = 3000
+SEARCH_TOKENS = 1500
+SEARCH_RESULTS = 6
 MESSAGE_ROOM = 16_000
 PICTURE_ROOM = 8
 RESOLVE_HEAD = "The folders VENOM can see, numbered:\n"
@@ -386,6 +393,35 @@ class Orchestrator:
                     case ReasoningDelta():
                         continue
         return LearnFailed(type="failed", reason="internal", detail="Learning ended without a result.")
+
+    async def search(self, asked: SearchRequest) -> SearchReply:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="search",
+            prompt_version=get_prompt("search").version,
+            messages=[ConversationEntry(speaker="user", text=f"The job she wrote:\n{asked.job}\n\nWhat to look for on the web:\n{asked.query}"[:MESSAGE_ROOM])],
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            web=SEARCH_RESULTS,
+            output=StructuredOutput(kind="structured", contract="Searched"),
+            max_output_tokens=SEARCH_TOKENS,
+        )
+        async with aclosing(self._reasoner.reason(request, self._catalogue.understand_models())) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone(text=text, model=model, usage=usage):
+                        searched = Searched.model_validate_json(text)
+                        log.info("searched the web for %s: %d pages found, cost %s", asked.query[:120], len(searched.found), dollars(usage), extra=context)
+                        return SearchDone(type="searched", searched=searched, model=model, usage=usage)
+                    case ReasoningFailed(reason=reason, detail=detail):
+                        log.warning("could not search the web for %s: %s", asked.query[:120], reason, extra=context)
+                        return SearchFailed(type="failed", reason=reason, detail=detail)
+                    case ReasoningDelta():
+                        continue
+        return SearchFailed(type="failed", reason="internal", detail="The search ended without a result.")
 
     async def run(self, turn: TurnRequest) -> AsyncGenerator[TurnEvent]:
         started = perf_counter()

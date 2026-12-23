@@ -1,27 +1,25 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Comprehension } from "@venom/contracts";
-import type { FindResult, FoundFile, JobAsk, JobUnderstanding, NewJob, ReadResult } from "../../../shared/bridge.ts";
-import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, type JobActivity, type JobCard, type ReadCard, type TalkLine } from "../jobs-view.ts";
+import type { Comprehension, Skill } from "@venom/contracts";
+import type { Explored, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
+import { readyKeys, readyPaths, sameEntry, searchesPerJob, type ExploreRow, type ExploreTab } from "../explore-view.ts";
+import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
 import { button, mark } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
 import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
 import { JobWrite } from "./JobWrite.tsx";
 import { Place } from "./Place.tsx";
+import { UnderstoodPill, type PanelSize } from "./UnderstoodCard.tsx";
 
 export interface JobsPlaceProps {
   readonly jobs: readonly JobCard[];
   readonly onSave: (job: NewJob) => void;
-  readonly onFind: (folder: string) => Promise<FindResult>;
-  readonly onRead: (path: string) => Promise<ReadResult>;
+  readonly onExplore: (entry: string, job: string, web: boolean) => Promise<Explored>;
+  readonly onSkills: () => Promise<readonly Skill[]>;
   readonly onComprehend: (ask: JobAsk) => Promise<JobUnderstanding>;
 }
 
 const notesLimit = 20;
-
-function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function Ring({ percent }: { readonly percent: number }) {
   const span = 138;
@@ -109,14 +107,14 @@ function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPlaceProps) {
+export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
   const [view, setView] = useState<"home" | "write">("home");
   const [desc, setDesc] = useState("");
-  const [folder, setFolder] = useState("");
-  const [finding, setFinding] = useState(false);
-  const [found, setFound] = useState<FindResult | null>(null);
-  const [cards, setCards] = useState<readonly ReadCard[]>([]);
-  const [reading, setReading] = useState(false);
+  const [entry, setEntry] = useState("");
+  const [rows, setRows] = useState<readonly ExploreRow[]>([]);
+  const [tab, setTab] = useState<ExploreTab>("all");
+  const [web, setWeb] = useState(false);
+  const [searches, setSearches] = useState(0);
   const [activity, setActivity] = useState<readonly JobActivity[]>([]);
   const [talking, setTalking] = useState(false);
   const [notes, setNotes] = useState<readonly string[]>([]);
@@ -125,56 +123,71 @@ export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPl
   const [stamp, setStamp] = useState("");
   const [thinking, setThinking] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
-  const [inside, setInside] = useState<InsideOrigin | null>(null);
+  const [panel, setPanel] = useState<PanelSize>("small");
+  const [origin, setOrigin] = useState<InsideOrigin>({ x: 0, y: 0 });
+  const [skills, setSkills] = useState<readonly Skill[]>([]);
   const said = useRef(0);
+  const made = useRef(0);
 
-  const paths = found !== null && found.ok ? found.files.map((file) => file.path) : [];
-  const current = jobStamp(desc, paths);
+  const paths = readyPaths(rows);
+  const explored = readyKeys(rows);
+  const current = jobStamp(desc, [...paths, ...explored]);
   const fresh = understanding !== null && stamp === current;
+
+  useEffect(() => {
+    if (understanding !== null) {
+      void onSkills().then(setSkills);
+    }
+  }, [onSkills, understanding]);
 
   const note = useCallback((text: string, state: JobActivity["state"]) => {
     const now = new Date();
     setActivity((list) => latestActivity(list, { key: `${now.getTime()}:${text}`, at: clockWords(now), text, state }));
   }, []);
 
-  const find = useCallback(async () => {
-    if (folder.trim() === "" || finding) {
-      return;
-    }
-    setFinding(true);
-    setFound(null);
-    setCards([]);
-    note(`Looking for ${folder.trim()}`, "now");
-    const [result] = await Promise.all([onFind(folder), wait(900)]);
-    setFound(result);
-    setFinding(false);
-    if (result.ok) {
-      note(`Found ${result.files.length} ${result.files.length === 1 ? "file" : "files"} in ${result.folder.split(/[\\/]/).pop() ?? result.folder}`, "done");
-    } else {
-      note("Could not find that folder", "trouble");
-    }
-  }, [folder, finding, note, onFind]);
+  const change = useCallback((id: string, next: Partial<ExploreRow>) => {
+    setRows((list) => list.map((row) => (row.id === id ? { ...row, ...next } : row)));
+  }, []);
 
-  const readOne = useCallback(
-    async (file: FoundFile) => {
-      setReading(true);
-      note(`Reading ${file.name}`, "now");
-      const [result] = await Promise.all([onRead(file.path), wait(900)]);
-      setCards((prev) => [...prev.filter((card) => card.name !== file.name), { key: `${file.path}:${Date.now()}`, name: file.name, result }]);
-      note(result.ok ? `Understood ${file.name}` : `Could not read ${file.name}`, result.ok ? "done" : "trouble");
-      setReading(false);
+  const exploreOne = useCallback(
+    async (text: string, searching: boolean): Promise<Explored | null> => {
+      made.current += 1;
+      const id = `row-${made.current}`;
+      setRows((list) => [...list, { id, entry: text, state: "working", source: null, reason: null }]);
+      note(`Exploring ${text.length > 48 ? `${text.slice(0, 47)}…` : text}`, "now");
+      const result = await onExplore(text, desc, searching);
+      if (!result.ok) {
+        change(id, { state: "trouble", reason: result.reason });
+        note("Could not explore one source", "trouble");
+        return null;
+      }
+      change(id, { state: "ready", source: result.source });
+      note(result.source.kind === "video" ? `Watched ${result.source.title}` : result.source.kind === "search" ? result.source.detail : `Ready: ${result.source.title}`, "done");
+      return result;
     },
-    [note, onRead],
+    [change, desc, note, onExplore],
   );
 
-  const readAll = useCallback(async () => {
-    if (found === null || !found.ok) {
+  const exploreAll = useCallback(
+    async (text: string, searching: boolean) => {
+      const result = await exploreOne(text, searching);
+      if (result?.ok === true && result.source.kind === "search") {
+        setSearches((count) => count + 1);
+        await Promise.all(result.source.found.map((found) => exploreOne(found.url, false)));
+      }
+    },
+    [exploreOne],
+  );
+
+  const exploreNow = useCallback(() => {
+    const text = entry.trim();
+    if (text === "" || !canHand(desc) || sameEntry(rows, text)) {
+      setEntry("");
       return;
     }
-    for (const file of found.files) {
-      await readOne(file);
-    }
-  }, [found, readOne]);
+    setEntry("");
+    void exploreAll(text, web && searches < searchesPerJob);
+  }, [desc, entry, exploreAll, rows, searches, web]);
 
   const line = useCallback((speaker: TalkLine["speaker"], text: string, local = false): TalkLine => {
     said.current += 1;
@@ -186,8 +199,8 @@ export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPl
       setThinking(true);
       setTrouble(null);
       note("Thinking about the job", "now");
-      const stamped = jobStamp(desc, paths);
-      const result = await onComprehend({ job: desc, paths, notes: nextNotes, talk: talkToSend(nextTalk) });
+      const stamped = jobStamp(desc, [...paths, ...explored]);
+      const result = await onComprehend({ job: desc, paths, explored, notes: nextNotes, talk: talkToSend(nextTalk) });
       setThinking(false);
       const asked = nextTalk.at(-1)?.speaker === "user";
       if (result.ok) {
@@ -206,15 +219,16 @@ export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPl
       }
       note("Could not think the job through", "trouble");
     },
-    [desc, line, note, onComprehend, paths],
+    [desc, explored, line, note, onComprehend, paths],
   );
 
   const enter = useCallback(
-    (origin: InsideOrigin) => {
+    (from: InsideOrigin) => {
       if (!canHand(desc)) {
         return;
       }
-      setInside(origin);
+      setOrigin(from);
+      setPanel((size) => (size === "min" ? "small" : size));
       if (!thinking && !fresh) {
         void think(notes, talk);
       }
@@ -240,20 +254,23 @@ export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPl
     if (!canHand(desc)) {
       return;
     }
-    const files = found !== null && found.ok ? found.files.map((file) => ({ name: file.name, path: file.path, kind: file.kind })) : [];
-    onSave({ description: desc, folder: folder.trim() === "" ? null : folder.trim(), files, notes, understanding: fresh ? understanding : null });
+    const files = paths.map((path) => ({ name: path.split(/[\\/]/u).pop() ?? path, path, kind: "other" as const }));
+    const folder = rows.find((row) => row.source?.kind === "folder")?.source?.ref ?? null;
+    const links = rows.flatMap((row) => (row.state === "ready" && row.source !== null && (row.source.kind === "video" || row.source.kind === "page") ? [`Explored: ${row.source.ref}`] : []));
+    onSave({ description: desc, folder, files, notes: [...notes, ...links].slice(-notesLimit), understanding: fresh ? understanding : null });
     setDesc("");
-    setFolder("");
-    setFound(null);
-    setCards([]);
+    setEntry("");
+    setRows([]);
+    setSearches(0);
     setActivity([]);
     setNotes([]);
     setTalk([]);
     setUnderstanding(null);
     setStamp("");
     setTrouble(null);
+    setPanel("small");
     setView("home");
-  }, [desc, folder, found, fresh, notes, onSave, understanding]);
+  }, [desc, fresh, notes, onSave, paths, rows, understanding]);
 
   if (view === "write") {
     return (
@@ -261,42 +278,43 @@ export function JobsPlace({ jobs, onSave, onFind, onRead, onComprehend }: JobsPl
         <JobWrite
           desc={desc}
           onDesc={setDesc}
-          folder={folder}
-          onFolder={setFolder}
-          finding={finding}
-          found={found}
-          reading={reading}
-          cards={cards}
+          rows={rows}
+          entry={entry}
+          onEntry={setEntry}
+          tab={tab}
+          onTab={setTab}
+          web={web}
+          onWeb={setWeb}
+          searches={searches}
+          onExplore={exploreNow}
+          onRemove={(id) => setRows((list) => list.filter((row) => row.id !== id))}
           activity={activity}
-          sure={fresh ? understanding.sure : null}
+          understanding={fresh || thinking ? understanding : null}
           thinking={thinking}
+          trouble={trouble}
+          panel={panel}
+          onPanel={setPanel}
+          onAsk={(text) => send(text, "ask")}
+          onRetry={() => void think(notes, talk)}
           onInside={enter}
-          onFind={() => void find()}
-          onRead={(file) => {
-            if (!reading) {
-              void readOne(file);
-            }
-          }}
-          onReadAll={() => {
-            if (!reading) {
-              void readAll();
-            }
-          }}
           onBack={() => setView("home")}
           onSave={save}
         />
-        {inside !== null && (
+        {panel === "min" && <UnderstoodPill understanding={fresh ? understanding : null} thinking={thinking} onOpen={() => setPanel("small")} />}
+        {panel === "full" && (
           <InsideCore
-            origin={inside}
+            origin={origin}
             understanding={understanding}
             thinking={thinking}
             trouble={trouble}
-            notes={notes}
+            rows={rows}
+            skills={skills}
             talk={talk}
             onSend={send}
             onAnswer={(question, choice) => send(answerWords(question, choice), "ask")}
             onRetry={() => void think(notes, talk)}
-            onClose={() => setInside(null)}
+            onMinimize={() => setPanel("min")}
+            onClose={() => setPanel("small")}
           />
         )}
       </>

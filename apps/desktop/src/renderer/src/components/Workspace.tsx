@@ -91,6 +91,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const [talking, setTalking] = useState(false);
   const openLink = useCallback((url: string) => void bridge.openLink(url), [bridge]);
   const saveDocument = useCallback((document: ChatDocument) => bridge.saveDocument(document), [bridge]);
+  const skillsOf = useCallback(() => bridge.listSkills(), [bridge]);
   const { control, controlling, state, sending, answer, answerMove, loadMoves, stopTask, settings, save } = tasks;
   const messages = useStore(store, (current) => current.messages);
   const plans = useMemo<Plans>(
@@ -237,7 +238,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             {place === "devices" && <DevicesPlace state={devices} />}
             {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
-            {place === "jobs" && <JobsPlace jobs={placeJobs} onSave={saveJob} onFind={(folder) => bridge.findFiles(folder)} onRead={(path) => bridge.readFile(path)} onComprehend={(ask) => bridge.comprehendJob(ask)} />}
+            {place === "jobs" && <JobsPlace jobs={placeJobs} onSave={saveJob} onExplore={(entry, job, web) => bridge.explore(entry, job, web)} onSkills={skillsOf} onComprehend={(ask) => bridge.comprehendJob(ask)} />}
           </main>
         )}
       </div>

@@ -22,6 +22,7 @@ class ModelCall:
     schema: Mapping[str, object] | None
     drafted: bool = False
     seconds: float | None = None
+    web: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

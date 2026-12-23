@@ -136,6 +136,7 @@ class OpenRouterProvider:
             messages=to_messages(call),
             max_tokens=call.max_output_tokens,
             timeout=patience(call),
+            extra_body=searching(call),
             stream=True,
         )
         parts: list[str] = []
@@ -197,6 +198,7 @@ class OpenRouterProvider:
             messages=to_messages(call),
             max_tokens=call.max_output_tokens,
             timeout=patience(call),
+            extra_body=searching(call),
             tools=[tool],
             tool_choice=choice,
             parallel_tool_calls=False,
@@ -233,6 +235,7 @@ class OpenRouterProvider:
             messages=to_messages(call),
             max_tokens=call.max_output_tokens,
             timeout=patience(call),
+            extra_body=searching(call),
             tools=[tool],
             tool_choice=choice,
             parallel_tool_calls=False,
@@ -314,6 +317,10 @@ async def listed_models(client: openai.AsyncOpenAI) -> dict[str, ListedModel]:
         return listed
     except openai.APIError as error:
         raise translate(error) from error
+
+
+def searching(call: ModelCall) -> dict[str, object] | None:
+    return None if call.web is None else {"plugins": [{"id": "web", "engine": "exa", "max_results": call.web}]}
 
 
 def patience(call: ModelCall) -> openai.Timeout | openai.NotGiven:

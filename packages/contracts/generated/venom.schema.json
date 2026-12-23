@@ -1319,6 +1319,25 @@
           "items": {
             "$ref": "#/$defs/PartLook"
           }
+        },
+        "sources": {
+          "default": [],
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepSource"
+          }
+        },
+        "sureness": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sureness"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -5822,7 +5841,8 @@
         "comprehend",
         "digest",
         "watch",
-        "learn"
+        "learn",
+        "search"
       ]
     },
     "PublicKey": {
@@ -6041,6 +6061,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/WatchVideo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "web": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
             },
             {
               "type": "null"
@@ -7573,6 +7606,107 @@
         "python"
       ]
     },
+    "SearchDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "searched"
+        },
+        "searched": {
+          "$ref": "#/$defs/Searched"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelName"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "searched",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "Searched": {
+      "type": "object",
+      "properties": {
+        "found": {
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WebFound"
+          }
+        }
+      },
+      "required": [
+        "found"
+      ],
+      "additionalProperties": false
+    },
+    "SearchFailed": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "failed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ReasoningFailure"
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "type",
+        "reason",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "SearchReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SearchDone"
+        },
+        {
+          "$ref": "#/$defs/SearchFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "SearchRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      },
+      "required": [
+        "request_id",
+        "job",
+        "query"
+      ],
+      "additionalProperties": false
+    },
     "SecretWord": {
       "type": "string",
       "minLength": 8,
@@ -8328,6 +8462,31 @@
       ],
       "additionalProperties": false
     },
+    "StepSource": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "at": {
+          "type": "string",
+          "maxLength": 12
+        }
+      },
+      "required": [
+        "step",
+        "name",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "StepStatus": {
       "type": "string",
       "enum": [
@@ -8573,7 +8732,8 @@
             "Comprehension",
             "Digest",
             "Watched",
-            "LearnVerdict"
+            "LearnVerdict",
+            "Searched"
           ]
         }
       },
@@ -8709,6 +8869,32 @@
         "intent",
         "effects",
         "name"
+      ],
+      "additionalProperties": false
+    },
+    "Sureness": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "sources": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "job",
+        "sources",
+        "steps"
       ],
       "additionalProperties": false
     },
@@ -9919,6 +10105,34 @@
           "$ref": "#/$defs/VideoData"
         }
       ]
+    },
+    "WebAddress": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https?:\\/\\/\\S+$"
+    },
+    "WebFound": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "url": {
+          "$ref": "#/$defs/WebAddress"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "title",
+        "url",
+        "why"
+      ],
+      "additionalProperties": false
     },
     "WorkingJob": {
       "type": "object",

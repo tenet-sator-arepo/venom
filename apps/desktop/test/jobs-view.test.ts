@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Comprehension, Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { answerWords, bytesWords, canHand, clockWords, insideBubbles, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, shortWords, talkToSend, talkWaiting, understoodPercent, type JobActivity, type ReadCard, type TalkLine } from "../src/renderer/src/jobs-view.ts";
+import { answerWords, canHand, clockWords, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, talkToSend, talkWaiting, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -83,33 +83,14 @@ describe("jobs as the user sees them", () => {
   });
 
   it("shows how sure VENOM is on a saved job it already understood", () => {
-    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A page", sure: 72, files: [], open: [], reply: null, look: [] };
+    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A page", sure: 72, files: [], open: [], reply: null, look: [], sources: [], sureness: null };
     const card = jobToCard({ id: "j2", title: "Sum up the wallet", description: "Sum up the wallet", folder: null, files: [], notes: [], understanding, created_at: "2026-12-19T00:00:00Z" });
     expect(card.percent).toBe(72);
   });
 
-  it("says file sizes in short human words", () => {
-    expect(bytesWords(512)).toBe("512 B");
-    expect(bytesWords(2048)).toBe("2.0 KB");
-    expect(bytesWords(1024 * 700)).toBe("700 KB");
-    expect(bytesWords(1024 * 1024 * 3)).toBe("3.0 MB");
-  });
 });
 
 describe("the job page's live reading", () => {
-  const read = (name: string, ok: boolean): ReadCard => ({
-    key: `${name}:${ok}`,
-    name,
-    result: ok ? { ok: true, sense: { name, kind: "doc", parts: "7 pages", snippet: "x" } } : { ok: false, reason: "locked" },
-  });
-
-  it("counts a file as understood once, and never a file it could not read", () => {
-    expect(understoodPercent(0, [])).toBe(0);
-    expect(understoodPercent(3, [read("a.pdf", true)])).toBe(33);
-    expect(understoodPercent(2, [read("a.pdf", true), read("a.pdf", true), read("b.png", false)])).toBe(50);
-    expect(understoodPercent(1, [read("a.pdf", true), read("b.pdf", true)])).toBe(100);
-  });
-
   it("writes the clock with seconds, and keeps the newest steps with only the last one still going", () => {
     expect(clockWords(new Date(2026, 11, 18, 9, 4, 2))).toBe("09:04:02");
     const step = (key: string): JobActivity => ({ key, at: "18:04:02", text: key, state: "now" });
@@ -133,27 +114,8 @@ describe("inside VENOM's understanding", () => {
     ],
     open: [{ question: "Word file or PDF?", choices: ["Word file", "PDF"] }],
     reply: null,
-    look: [],
+    look: [], sources: [], sureness: null,
   };
-
-  it("floats the job, two files, the plan, open questions in gold and her additions", () => {
-    const bubbles = insideBubbles(understood, ["First note", "Plain words only", "No jargon"]);
-    expect(bubbles.map((bubble) => [bubble.tone, bubble.text])).toEqual([
-      ["neon", "The job: A one page summary"],
-      ["neon", "wallet.pdf"],
-      ["neon", "fees.xlsx"],
-      ["neon", "My plan · 3 steps"],
-      ["gold", "Still open: Word file or PDF?"],
-      ["added", "Added by you: Plain words only"],
-      ["added", "Added by you: No jargon"],
-    ]);
-    expect(insideBubbles(null, ["Plain words only"]).map((bubble) => bubble.tone)).toEqual(["added"]);
-  });
-
-  it("shortens long words for a bubble and keeps short ones whole", () => {
-    expect(shortWords("one  two\nthree")).toBe("one two three");
-    expect(shortWords("a".repeat(60), 10)).toBe(`${"a".repeat(9)}…`);
-  });
 
   it("sends only real talk to the brain, newest last, and never VENOM's own error notes", () => {
     const line = (key: string, speaker: TalkLine["speaker"], local = false): TalkLine => ({ key, speaker, text: key, local });

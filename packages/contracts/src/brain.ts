@@ -98,7 +98,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -133,6 +133,7 @@ export const ReasoningRequest = z
     picture: z.string().min(1).max(2_000_000).nullable(),
     pictures: z.array(z.string().min(1).max(2_000_000)).max(8).default([]),
     video: WatchVideo.nullable().default(null),
+    web: z.int().min(1).max(10).nullable().default(null),
     output: ReasoningOutput,
     max_output_tokens: z.int().min(1).max(8192),
   })
@@ -524,6 +525,22 @@ export const OpenQuestion = z
   })
   .register(contracts, { id: "OpenQuestion" });
 
+export const StepSource = z
+  .strictObject({
+    step: z.int().min(1).max(comprehendLimits.steps),
+    name: z.string().min(1).max(comprehendLimits.name),
+    at: z.string().max(watchLimits.at),
+  })
+  .register(contracts, { id: "StepSource" });
+
+export const Sureness = z
+  .strictObject({
+    job: z.int().min(0).max(100),
+    sources: z.int().min(0).max(100),
+    steps: z.int().min(0).max(100),
+  })
+  .register(contracts, { id: "Sureness" });
+
 export const Comprehension = z
   .strictObject({
     goal: z.string().min(1).max(comprehendLimits.about),
@@ -534,6 +551,8 @@ export const Comprehension = z
     open: z.array(OpenQuestion).max(comprehendLimits.open),
     reply: z.string().min(1).max(comprehendLimits.reply).nullable(),
     look: z.array(PartLook).max(comprehendLimits.opened).default([]),
+    sources: z.array(StepSource).max(comprehendLimits.steps * 3).default([]),
+    sureness: Sureness.nullable().default(null),
   })
   .register(contracts, { id: "Comprehension" });
 
@@ -676,6 +695,55 @@ export const LearnFailed = z
 
 export const LearnReply = z.discriminatedUnion("type", [LearnDone, LearnFailed]).register(contracts, { id: "LearnReply" });
 
+export const searchLimits = { job: 4000, query: 400, found: 5, title: 200, url: 2048, why: 300 } as const;
+
+export const WebAddress = z
+  .string()
+  .max(searchLimits.url)
+  .regex(/^https?:\/\/\S+$/)
+  .register(contracts, { id: "WebAddress" });
+
+export const SearchRequest = z
+  .strictObject({
+    request_id: Id,
+    job: z.string().min(1).max(searchLimits.job),
+    query: z.string().min(1).max(searchLimits.query),
+  })
+  .register(contracts, { id: "SearchRequest" });
+
+export const WebFound = z
+  .strictObject({
+    title: z.string().min(1).max(searchLimits.title),
+    url: WebAddress,
+    why: z.string().max(searchLimits.why),
+  })
+  .register(contracts, { id: "WebFound" });
+
+export const Searched = z
+  .strictObject({
+    found: z.array(WebFound).max(searchLimits.found),
+  })
+  .register(contracts, { id: "Searched" });
+
+export const SearchDone = z
+  .strictObject({
+    type: z.literal("searched"),
+    searched: Searched,
+    model: ModelName,
+    usage: TokenUsage,
+  })
+  .register(contracts, { id: "SearchDone" });
+
+export const SearchFailed = z
+  .strictObject({
+    type: z.literal("failed"),
+    reason: ReasoningFailure,
+    detail: z.string().min(1),
+  })
+  .register(contracts, { id: "SearchFailed" });
+
+export const SearchReply = z.discriminatedUnion("type", [SearchDone, SearchFailed]).register(contracts, { id: "SearchReply" });
+
 export const DoctorReply = z
   .strictObject({
     blocker: BlockerKind.exclude(["brain"]).nullable(),
@@ -702,6 +770,12 @@ export type WatchReply = z.infer<typeof WatchReply>;
 export type LearnRequest = z.infer<typeof LearnRequest>;
 export type LearnVerdict = z.infer<typeof LearnVerdict>;
 export type LearnReply = z.infer<typeof LearnReply>;
+export type StepSource = z.infer<typeof StepSource>;
+export type Sureness = z.infer<typeof Sureness>;
+export type SearchRequest = z.infer<typeof SearchRequest>;
+export type WebFound = z.infer<typeof WebFound>;
+export type Searched = z.infer<typeof Searched>;
+export type SearchReply = z.infer<typeof SearchReply>;
 export type ReasoningFailure = z.infer<typeof ReasoningFailure>;
 export type TokenUsage = z.infer<typeof TokenUsage>;
 export type EmbeddingText = z.infer<typeof EmbeddingText>;

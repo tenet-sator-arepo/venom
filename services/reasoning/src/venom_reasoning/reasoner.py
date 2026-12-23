@@ -32,6 +32,7 @@ from venom_contracts.models import (
     ReasoningRequest,
     ResolveVerdict,
     ScreenClick,
+    Searched,
     StructuredOutput,
     TaughtHowTo,
     TokenUsage,
@@ -44,7 +45,7 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched, "LearnVerdict": LearnVerdict}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched, "LearnVerdict": LearnVerdict, "Searched": Searched}
 
 SHAPE_TRIES = 2
 
@@ -115,6 +116,7 @@ class Reasoner:
                 schema=None if shape is None else shape.model_json_schema(),
                 drafted=draft is not None,
                 seconds=limits.total if request.role in ROLE_LIMITS else None,
+                web=request.web,
             )
             for attempt in range(1, tries + 1):
                 emitted = False

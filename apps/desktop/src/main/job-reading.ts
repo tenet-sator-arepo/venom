@@ -216,7 +216,7 @@ async function eachTogether<T, R>(items: readonly T[], work: (item: T, index: nu
   return results;
 }
 
-async function readSource(source: JobSource, room: number, tools: ReadingTools): Promise<{ readonly file: ComprehendFile; readonly parts: readonly string[] }> {
+export async function readSource(source: JobSource, room: number, tools: ReadingTools): Promise<{ readonly file: ComprehendFile; readonly parts: readonly string[] }> {
   const { name, kind } = source;
   if (kind === "image") {
     const picture = room === 0 ? null : await tools.shrink(source.path).catch(() => null);

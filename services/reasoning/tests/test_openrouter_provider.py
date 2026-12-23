@@ -183,6 +183,17 @@ async def test_sends_a_video_with_the_words_and_waits_as_long_as_the_call_allows
     assert cast(Mapping[str, float], seen[0].extensions["timeout"])["read"] == 1200.0
 
 
+async def test_searches_the_web_only_when_the_call_asks_and_with_a_fixed_number_of_results() -> None:
+    seen: list[httpx2.Request] = []
+    subject = provider(streamed(chunk({"content": "ok"}, finish="stop", usage=USAGE)), seen)
+    searching = ModelCall(model=MODEL, system="You are VENOM.", turns=[Turn("user", "Find a BandLab guide")], max_output_tokens=64, schema=None, web=5)
+    await collect(subject, searching)
+    await collect(subject, call())
+
+    assert json.loads(seen[0].content)["plugins"] == [{"id": "web", "engine": "exa", "max_results": 5}]
+    assert "plugins" not in json.loads(seen[1].content)
+
+
 async def test_keeps_the_usual_wait_for_a_call_that_sets_none() -> None:
     seen: list[httpx2.Request] = []
     subject = provider(streamed(chunk({"content": "ok"}, finish="stop", usage=USAGE)), seen)

@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import type { Comprehension } from "@venom/contracts";
+import { rowTone, type ExploreRow } from "../explore-view.ts";
+import { button } from "../ui.ts";
+import { KindMark } from "./ExplorePanel.tsx";
+import { Icon } from "./Icon.tsx";
+
+export type PanelSize = "small" | "min" | "full";
+
+export interface UnderstoodCardProps {
+  readonly understanding: Comprehension | null;
+  readonly thinking: boolean;
+  readonly trouble: string | null;
+  readonly rows: readonly ExploreRow[];
+  readonly onAsk: (text: string) => void;
+  readonly onRetry: () => void;
+  readonly onSize: (size: PanelSize) => void;
+}
+
+function Sure({ understanding, thinking, size }: { readonly understanding: Comprehension | null; readonly thinking: boolean; readonly size: string }) {
+  return (
+    <span className={`ux-orb ${size} shrink-0 text-[15px] font-extrabold italic tabular-nums ${thinking ? "animate-pulse motion-reduce:animate-none" : ""}`} aria-hidden="true">
+      <span className="relative z-[1]">{thinking ? "…" : `${understanding?.sure ?? 0}%`}</span>
+    </span>
+  );
+}
+
+export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, onRetry, onSize }: UnderstoodCardProps) {
+  const [text, setText] = useState("");
+  const ready = rows.filter((row) => row.state === "ready" && row.source !== null && row.source.kind !== "search");
+  const send = () => {
+    const said = text.trim();
+    if (said === "" || thinking) {
+      return;
+    }
+    onAsk(said);
+    setText("");
+  };
+  return (
+    <section aria-label="What I understood" className="ux-card flex flex-col gap-3.5 p-[18px]">
+      <header className="flex items-center gap-3">
+        <Sure understanding={understanding} thinking={thinking} size="h-[52px] w-[52px]" />
+        <div className="min-w-0 flex-1">
+          <span className="holo-neon font-mono text-[11px] tracking-[0.3em] uppercase">Inside VENOM</span>
+          <h3 className="text-[21px] leading-tight font-extrabold text-ink italic">What I understood</h3>
+        </div>
+        <button type="button" aria-label="Minimize" title="Minimize" onClick={() => onSize("min")} className="ux-win">
+          <Icon name="dash" className="h-4 w-4" />
+        </button>
+        <button type="button" aria-label="Open full size" title="Open full size" onClick={() => onSize("full")} className="ux-win">
+          <Icon name="expand" className="h-4 w-4" />
+        </button>
+      </header>
+
+      {understanding === null ? (
+        thinking || trouble === null ? (
+          <div className="flex flex-col gap-2.5">
+            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "Reading the job and everything you gave me." : "Click the core and I tell you what I understood."}</p>
+            {thinking && [86, 70, 78].map((width) => <span key={width} className="h-3 animate-pulse rounded-full bg-[var(--holo-line)] motion-reduce:animate-none" style={{ width: `${width}%` }} />)}
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            <p className="holo-gold flex items-start gap-2 text-[14px] leading-relaxed">
+              <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
+              {trouble}
+            </p>
+            <button type="button" onClick={onRetry} className={`${button.secondary} self-start`}>
+              <Icon name="retry" className="h-4 w-4" />
+              Try again
+            </button>
+          </div>
+        )
+      ) : (
+        <>
+          <div className="ux-hand px-3.5 py-3">
+            <span className="holo-neon relative z-[1] font-mono text-[11px] tracking-[0.2em] uppercase">→ I hand you</span>
+            <p className="relative z-[1] mt-1 text-[15px] text-ink">{understanding.deliverable}</p>
+          </div>
+          <ol className="flex flex-col gap-2">
+            {understanding.steps.slice(0, 3).map((step, index) => (
+              <li key={`${index}:${step}`} className="flex gap-3 text-[14.5px] leading-snug text-ink">
+                <span className="holo-neon pt-0.5 font-mono text-[12.5px]">{String(index + 1).padStart(2, "0")}</span>
+                {step}
+              </li>
+            ))}
+            {understanding.steps.length > 3 && (
+              <li className="flex gap-3 text-[14px] text-ink-muted">
+                <span className="pt-0.5 font-mono text-[12.5px]">+{understanding.steps.length - 3}</span>
+                more {understanding.steps.length - 3 === 1 ? "step" : "steps"} in the plan
+              </li>
+            )}
+          </ol>
+          {ready.length > 0 && (
+            <span className="flex flex-wrap gap-2">
+              {ready.slice(0, 4).map((row) => (
+                <span key={row.id} className={`ux-node tone-${rowTone(row)} max-w-[200px]`}>
+                  <KindMark tone={rowTone(row)} round size="" />
+                  <span className="truncate">{row.source?.title}</span>
+                </span>
+              ))}
+            </span>
+          )}
+          {understanding.open[0] !== undefined && (
+            <button type="button" onClick={() => onSize("full")} className="holo-gold flex items-start gap-2 text-left text-[13.5px] font-semibold">
+              <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
+              {understanding.open[0].question}
+            </button>
+          )}
+        </>
+      )}
+
+      <div className="flex gap-2">
+        <label htmlFor="understood-ask" className="sr-only">
+          Ask VENOM, or add what it should keep in mind
+        </label>
+        <input
+          id="understood-ask"
+          value={text}
+          maxLength={2000}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              send();
+            }
+          }}
+          placeholder="Ask, or add what I should keep in mind"
+          className="holo-field h-11 min-w-0 flex-1 rounded-full px-4 text-[14px] text-ink outline-none placeholder:text-ink-muted focus:border-[var(--holo-neon)]"
+        />
+        <button type="button" aria-label="Send" disabled={text.trim() === "" || thinking} onClick={send} className="glossy grid h-11 w-11 shrink-0 place-items-center rounded-full transition-[filter,transform] duration-200 ease-ui hover:brightness-110 active:scale-95 disabled:opacity-45">
+          <Icon name="send" className="h-[17px] w-[17px]" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function UnderstoodPill({ understanding, thinking, onOpen }: { readonly understanding: Comprehension | null; readonly thinking: boolean; readonly onOpen: () => void }) {
+  return createPortal(
+    <button type="button" onClick={onOpen} className="ux-pill-dock holo" aria-label="Open what VENOM understood">
+      <Sure understanding={understanding} thinking={thinking} size="h-10 w-10 text-[12px]" />
+      <span className="flex flex-col items-start">
+        <span className="holo-neon font-mono text-[10px] tracking-[0.24em] uppercase">Inside VENOM</span>
+        <span className="text-[14px] font-bold text-ink">{thinking ? "Thinking…" : "What I understood"}</span>
+      </span>
+    </button>,
+    document.body,
+  );
+}
