@@ -87,7 +87,7 @@ describe("keeping her name", () => {
     folder = await mkdtemp(join(tmpdir(), "venom-wake-"));
     file = join(folder, "wake.json");
   });
-  afterEach(() => rm(folder, { recursive: true, force: true }));
+  afterEach(() => rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
 
   const sounds = () => [150, 160, 170, 165].map((ms) => together(hiss(300), said(name, ms), hiss(300)));
 

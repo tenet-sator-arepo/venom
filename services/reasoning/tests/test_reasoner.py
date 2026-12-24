@@ -583,6 +583,18 @@ async def test_reads_lists_a_model_sent_written_out_as_text() -> None:
     assert [call.model for call in provider.calls] == ["primary"]
 
 
+async def test_reads_a_written_out_list_with_line_breaks_inside_its_words() -> None:
+    files = '[{"name": "beat.txt", "about": "Drums first.\nThen piano.", "points": [], "sections": []}]'
+    written = json.dumps({"goal": "Make a lo-fi beat in BandLab", "steps": ["Open BandLab"], "deliverable": "A WAV file", "sure": 60, "files": files, "open": [], "reply": None})
+    provider = ScriptedProvider({"primary": [structured(written, "primary")]})
+    ask = request("Understand", role="comprehend", output=StructuredOutput(kind="structured", contract="Comprehension"))
+    events = await run(provider, ask, ["primary"])
+
+    assert isinstance(events[-1], ReasoningDone)
+    assert json.loads(events[-1].text)["files"][0]["about"] == "Drums first.\nThen piano."
+    assert len(provider.calls) == 1
+
+
 async def test_says_which_fields_broke_the_shape(caplog: pytest.LogCaptureFixture) -> None:
     provider = ScriptedProvider({"primary": [structured('{"seen": "Notepad.", "next": {"kind": "move", "intent": "Click it", "effects": [], "move": {"name": "click"}}}', "primary")]})
     ask = request("Look", role="act", output=StructuredOutput(kind="structured", contract="NextMove"), picture="QUJD")

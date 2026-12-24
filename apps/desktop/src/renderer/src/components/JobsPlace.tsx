@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Comprehension, Skill } from "@venom/contracts";
 import type { Explored, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
 import { readyKeys, readyPaths, sameEntry, searchesPerJob, withoutFailed, type ExploreRow, type ExploreTab } from "../explore-view.ts";
-import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
+import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, thinkDelay, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
 import { button, mark } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
 import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
@@ -121,6 +121,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
   const [talk, setTalk] = useState<readonly TalkLine[]>([]);
   const [understanding, setUnderstanding] = useState<Comprehension | null>(null);
   const [stamp, setStamp] = useState("");
+  const [tried, setTried] = useState("");
   const [thinking, setThinking] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelSize>("small");
@@ -128,6 +129,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
   const [skills, setSkills] = useState<readonly Skill[]>([]);
   const said = useRef(0);
   const made = useRef(0);
+  const session = useRef(0);
 
   const paths = readyPaths(rows);
   const explored = readyKeys(rows);
@@ -170,7 +172,11 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
 
   const exploreAll = useCallback(
     async (text: string, searching: boolean) => {
+      const mine = session.current;
       const result = await exploreOne(text, searching);
+      if (mine !== session.current) {
+        return;
+      }
       if (result?.ok === true && result.source.kind === "search") {
         setSearches((count) => count + 1);
         await Promise.all(result.source.found.map((found) => exploreOne(found.url, false)));
@@ -199,8 +205,13 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
       setThinking(true);
       setTrouble(null);
       note("Thinking about the job", "now");
+      const mine = session.current;
       const stamped = jobStamp(desc, [...paths, ...explored]);
+      setTried(stamped);
       const result = await onComprehend({ job: desc, paths, explored, notes: nextNotes, talk: talkToSend(nextTalk) });
+      if (mine !== session.current) {
+        return;
+      }
       setThinking(false);
       const asked = nextTalk.at(-1)?.speaker === "user";
       if (result.ok) {
@@ -221,6 +232,20 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     },
     [desc, explored, line, note, onComprehend, paths],
   );
+
+  const thinkNow = useRef(() => {});
+  useEffect(() => {
+    thinkNow.current = () => void think(notes, talk);
+  }, [notes, talk, think]);
+
+  const wait = view === "write" ? thinkDelay({ desc, current, tried, thinking }) : null;
+  useEffect(() => {
+    if (wait === null) {
+      return;
+    }
+    const timer = window.setTimeout(() => thinkNow.current(), wait);
+    return () => window.clearTimeout(timer);
+  }, [desc, wait]);
 
   const enter = useCallback(
     (from: InsideOrigin) => {
@@ -267,6 +292,9 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     setTalk([]);
     setUnderstanding(null);
     setStamp("");
+    setTried("");
+    setThinking(false);
+    session.current += 1;
     setTrouble(null);
     setPanel("small");
     setView("home");
@@ -289,7 +317,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
           onExplore={exploreNow}
           onRemove={(id) => setRows((list) => list.filter((row) => row.id !== id))}
           activity={activity}
-          understanding={fresh || thinking ? understanding : null}
+          understanding={canHand(desc) ? understanding : null}
           thinking={thinking}
           trouble={trouble}
           panel={panel}
@@ -300,7 +328,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
           onBack={() => setView("home")}
           onSave={save}
         />
-        {panel === "min" && <UnderstoodPill understanding={fresh ? understanding : null} thinking={thinking} onOpen={() => setPanel("small")} />}
+        {panel === "min" && <UnderstoodPill understanding={canHand(desc) ? understanding : null} thinking={thinking} onOpen={() => setPanel("small")} />}
         {panel === "full" && (
           <InsideCore
             origin={origin}

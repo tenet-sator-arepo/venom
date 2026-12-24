@@ -61,7 +61,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await gateway?.stop();
   await destroyEnvironment(environment);
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 describe("the phone app over the gateway", () => {

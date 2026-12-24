@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Comprehension } from "@venom/contracts";
 import { rowTone, type ExploreRow } from "../explore-view.ts";
 import { button } from "../ui.ts";
+import { useCounted } from "../use-counted.ts";
 import { KindMark } from "./ExplorePanel.tsx";
 import { Icon } from "./Icon.tsx";
 import { WindowControls } from "./WindowControls.tsx";
@@ -20,9 +21,10 @@ export interface UnderstoodCardProps {
 }
 
 function Sure({ understanding, thinking, size }: { readonly understanding: Comprehension | null; readonly thinking: boolean; readonly size: string }) {
+  const percent = useCounted(understanding?.sure ?? 0);
   return (
     <span className={`ux-orb ${size} shrink-0 text-[15px] font-extrabold italic tabular-nums ${thinking ? "animate-pulse motion-reduce:animate-none" : ""}`} aria-hidden="true">
-      <span className="relative z-[1]">{thinking ? "…" : `${understanding?.sure ?? 0}%`}</span>
+      <span className="relative z-[1]">{thinking && understanding === null ? "…" : `${percent}%`}</span>
     </span>
   );
 }
@@ -68,7 +70,7 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
       {understanding === null ? (
         thinking || trouble === null ? (
           <div className="flex flex-col gap-2.5">
-            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "Reading the job and everything you gave me." : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. Click the core and I read ${ready.length === 1 ? "it" : "them all"} for the job.` : "Click the core and I tell you what I understood."}</p>
+            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "Reading the job and everything you gave me." : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. I start thinking about ${ready.length === 1 ? "it" : "them"} by myself.` : "Write the job and I start understanding it by myself."}</p>
             {!thinking && ready.length > 0 && (
               <span className="flex flex-wrap gap-2">
                 {ready.slice(0, 4).map((row, index) => (
@@ -95,13 +97,13 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
         )
       ) : (
         <>
-          <div className="ux-hand px-3.5 py-3">
+          <div key={understanding.deliverable} className="ux-hand holo-rise px-3.5 py-3">
             <span className="holo-neon relative z-[1] font-mono text-[11px] tracking-[0.2em] uppercase">→ I hand you</span>
             <p className="relative z-[1] mt-1 text-[15px] text-ink">{understanding.deliverable}</p>
           </div>
           <ol className="flex flex-col gap-2">
             {understanding.steps.slice(0, 3).map((step, index) => (
-              <li key={`${index}:${step}`} className="flex gap-3 text-[14.5px] leading-snug text-ink">
+              <li key={`${index}:${step}`} className="holo-rise flex gap-3 text-[14.5px] leading-snug text-ink" style={{ animationDelay: `${index * 180}ms`, animationFillMode: "backwards" }}>
                 <span className="holo-neon pt-0.5 font-mono text-[12.5px]">{String(index + 1).padStart(2, "0")}</span>
                 {step}
               </li>
@@ -122,6 +124,18 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
                 </span>
               ))}
             </span>
+          )}
+          {thinking && (
+            <p className="holo-neon flex animate-pulse items-center gap-2 text-[13.5px] font-semibold motion-reduce:animate-none" role="status">
+              <Icon name="pulse" className="h-4 w-4 shrink-0" />
+              Still understanding…
+            </p>
+          )}
+          {!thinking && trouble !== null && (
+            <button type="button" onClick={onRetry} className="holo-gold flex items-start gap-2 text-left text-[13.5px] font-semibold">
+              <Icon name="retry" className="mt-0.5 h-4 w-4 shrink-0" />
+              {trouble} Click to try again.
+            </button>
           )}
           {understanding.open[0] !== undefined && (
             <button type="button" onClick={() => onSize("full")} className="holo-gold flex items-start gap-2 text-left text-[13.5px] font-semibold">

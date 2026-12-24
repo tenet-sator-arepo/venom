@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await rm(folder, { recursive: true, force: true });
+  await rm(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 const run = (command: string, more: RunOptions = {}, signal = new AbortController().signal) => runCommand(command, signal, { ...options, ...more });

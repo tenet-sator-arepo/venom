@@ -16,7 +16,7 @@ describe("jobs-store", () => {
   });
 
   afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   it("starts empty when there is no file", async () => {

@@ -3,6 +3,7 @@ import type { Comprehension } from "@venom/contracts";
 import { rowCounts, rowTone, type ExploreRow, type ExploreTab } from "../explore-view.ts";
 import { canHand, type JobActivity } from "../jobs-view.ts";
 import { button } from "../ui.ts";
+import { useCounted } from "../use-counted.ts";
 import { ExplorePanel } from "./ExplorePanel.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import type { InsideOrigin } from "./InsideCore.tsx";
@@ -189,7 +190,7 @@ export function JobWrite(props: JobWriteProps) {
   const { desc, onDesc, rows, entry, onEntry, tab, onTab, web, onWeb, searches, onExplore, onRemove, activity, understanding, thinking, trouble, panel, onPanel, onAsk, onRetry, onInside, onBack, onSave } = props;
   const counts = rowCounts(rows);
   const busy = rows.some((row) => row.state === "working");
-  const percent = understanding?.sure ?? 0;
+  const percent = useCounted(understanding?.sure ?? 0);
 
   return (
     <section aria-label="Place a job" className="holo relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-panel">

@@ -85,6 +85,21 @@ export function jobStamp(description: string, paths: readonly string[]): string 
   return [description.trim(), ...paths].join("\n");
 }
 
+export const thinkWaits = { typing: 3000, sources: 400 } as const;
+
+export function thinkDelay({ desc, current, tried, thinking }: { readonly desc: string; readonly current: string; readonly tried: string; readonly thinking: boolean }): number | null {
+  if (!canHand(desc) || thinking || current === tried) {
+    return null;
+  }
+  const job = desc.trim();
+  return tried === job || tried.startsWith(`${job}\n`) ? thinkWaits.sources : thinkWaits.typing;
+}
+
+export function countTo(from: number, to: number, passed: number, whole: number): number {
+  const part = Math.min(1, Math.max(0, passed / whole));
+  return Math.round(from + (to - from) * (1 - (1 - part) ** 3));
+}
+
 export function talkToSend(talk: readonly TalkLine[], keep = 20): readonly JobLine[] {
   return talk
     .filter((line) => !line.local)

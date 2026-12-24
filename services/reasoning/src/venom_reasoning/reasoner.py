@@ -315,11 +315,11 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
 def loose_json(text: str) -> object | None:
     stripped = text.strip()
     try:
-        return json.loads(stripped)
+        return json.loads(stripped, strict=False)
     except ValueError:
         pass
     try:
-        value, end = json.JSONDecoder().raw_decode(stripped)
+        value, end = json.JSONDecoder(strict=False).raw_decode(stripped)
     except ValueError:
         return None
     return value if stripped[end:].strip(" \t\r\n}]") == "" else None
@@ -366,6 +366,8 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
         if isinstance(inner, (list, dict)):
             fields[name] = inner
             return True
+        written = " ".join(cast(str, fields[name]).split())
+        log.warning("could not read %s, which the model wrote as text: %s ... %s", name, written[:300], written[-160:])
     if kind == "missing" and name not in fields:
         fields[name] = None
         return True

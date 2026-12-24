@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Comprehension, Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { answerWords, canHand, clockWords, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, talkToSend, talkWaiting, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
+import { answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, talkToSend, talkWaiting, thinkDelay, thinkWaits, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -135,5 +135,27 @@ describe("inside VENOM's understanding", () => {
 
   it("turns a picked choice into her answer", () => {
     expect(answerWords("Word file or PDF?", "PDF")).toBe("Word file or PDF: PDF");
+  });
+});
+
+describe("understanding by itself", () => {
+  const job = "Make a lo-fi beat.";
+
+  it("waits until she stops writing, and thinks soon when something new is explored", () => {
+    expect(thinkDelay({ desc: job, current: job, tried: "", thinking: false })).toBe(thinkWaits.typing);
+    expect(thinkDelay({ desc: job, current: `${job}\npage:a`, tried: job, thinking: false })).toBe(thinkWaits.sources);
+    expect(thinkDelay({ desc: `${job} Slow.`, current: `${job} Slow.\npage:a`, tried: `${job}\npage:a`, thinking: false })).toBe(thinkWaits.typing);
+  });
+
+  it("never thinks twice about the same thing, on top of another thought, or without a job", () => {
+    expect(thinkDelay({ desc: job, current: job, tried: job, thinking: false })).toBeNull();
+    expect(thinkDelay({ desc: job, current: `${job}\npage:a`, tried: job, thinking: true })).toBeNull();
+    expect(thinkDelay({ desc: "  ", current: "", tried: job, thinking: false })).toBeNull();
+  });
+
+  it("counts from the old percent to the new one", () => {
+    expect(countTo(40, 90, 0, 1200)).toBe(40);
+    expect(countTo(40, 90, 5000, 1200)).toBe(90);
+    expect(countTo(40, 90, 300, 1200)).toBeGreaterThan(40);
   });
 });

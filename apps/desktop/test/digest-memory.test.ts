@@ -14,7 +14,7 @@ describe("remembering what each part of a file says", () => {
   });
 
   afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
 
   it("keeps what VENOM watched across restarts, so a video is never paid for twice, and skips a broken entry", async () => {

@@ -7,7 +7,7 @@ import { fileKind, folderChoices, foundInFolder, jobSource, knownPlaces, readFol
 const made: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+  await Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })));
 });
 
 async function home(): Promise<string> {

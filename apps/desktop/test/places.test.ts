@@ -21,7 +21,7 @@ async function browser(profiles: Record<string, { readonly name: string; readonl
 }
 
 afterEach(async () => {
-  await Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true })));
+  await Promise.all(made.splice(0).map((path) => rm(path, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })));
 });
 
 describe("her saved places", () => {
