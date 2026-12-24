@@ -25,6 +25,7 @@ const understood: Comprehension = {
   reply: null,
   look: [],
   sources: [],
+  missing: [],
   sureness: null,
 };
 

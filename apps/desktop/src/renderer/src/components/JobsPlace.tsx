@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { Comprehension, Skill } from "@venom/contracts";
 import type { Explored, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
 import { readyKeys, readyPaths, sameEntry, searchesPerJob, withoutFailed, type ExploreRow, type ExploreTab } from "../explore-view.ts";
-import { answerWords, canHand, clockWords, jobStamp, latestActivity, talkToSend, talkWaiting, thinkDelay, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
+import { answerWords, canHand, clockWords, jobStamp, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, wasPasted, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
 import { button, mark } from "../ui.ts";
 import { Icon } from "./Icon.tsx";
 import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
@@ -122,6 +122,8 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
   const [understanding, setUnderstanding] = useState<Comprehension | null>(null);
   const [stamp, setStamp] = useState("");
   const [tried, setTried] = useState("");
+  const [pasted, setPasted] = useState(false);
+  const thought = useRef<{ readonly job: string; readonly sources: readonly string[]; readonly understanding: Comprehension } | null>(null);
   const [thinking, setThinking] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [panel, setPanel] = useState<PanelSize>("small");
@@ -215,13 +217,18 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
       setThinking(false);
       const asked = nextTalk.at(-1)?.speaker === "user";
       if (result.ok) {
-        setUnderstanding(result.understanding);
+        const last = thought.current;
+        const sources = [...paths, ...explored];
+        const onlyMore = last !== null && last.job === desc.trim() && last.sources.every((source) => sources.includes(source));
+        const understood = steadySure(last?.understanding ?? null, result.understanding, onlyMore);
+        thought.current = { job: desc.trim(), sources, understanding: understood };
+        setUnderstanding(understood);
         setStamp(stamped);
         const reply = result.understanding.reply;
         if (reply !== null && asked) {
           setTalk((list) => [...list, line("venom", reply)]);
         }
-        note(`Understood the job · ${result.understanding.sure}% sure`, "done");
+        note(`Understood the job · ${understood.sure}% sure`, "done");
         return;
       }
       setTrouble(result.reason);
@@ -238,7 +245,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     thinkNow.current = () => void think(notes, talk);
   }, [notes, talk, think]);
 
-  const wait = view === "write" ? thinkDelay({ desc, current, tried, thinking }) : null;
+  const wait = view === "write" ? thinkDelay({ desc, current, tried, thinking, pasted }) : null;
   useEffect(() => {
     if (wait === null) {
       return;
@@ -293,6 +300,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     setUnderstanding(null);
     setStamp("");
     setTried("");
+    thought.current = null;
     setThinking(false);
     session.current += 1;
     setTrouble(null);
@@ -305,7 +313,10 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
       <>
         <JobWrite
           desc={desc}
-          onDesc={setDesc}
+          onDesc={(text) => {
+            setPasted(wasPasted(desc, text));
+            setDesc(text);
+          }}
           rows={rows}
           entry={entry}
           onEntry={setEntry}

@@ -464,7 +464,7 @@ export const ResolveFailed = z
 
 export const ResolveReply = z.discriminatedUnion("type", [ResolveDone, ResolveFailed]).register(contracts, { id: "ResolveReply" });
 
-export const comprehendLimits = { job: 4000, files: 8, name: 260, text: 15_000, picture: 700_000, pictures: 8, opened: 2, part: 40, parts: 120, notes: 20, note: 600, talk: 20, said: 2000, steps: 8, step: 300, about: 600, points: 12, point: 300, sections: 12, section: 120, open: 4, question: 300, choices: 4, choice: 80, reply: 2400 } as const;
+export const comprehendLimits = { job: 4000, files: 8, name: 260, text: 15_000, picture: 700_000, pictures: 8, opened: 2, part: 40, parts: 120, notes: 20, note: 600, talk: 20, said: 2000, steps: 8, step: 300, about: 600, points: 12, point: 300, sections: 12, section: 120, open: 4, question: 300, choices: 4, choice: 80, missing: 3, reply: 2400 } as const;
 
 export const ComprehendFile = z
   .strictObject({
@@ -552,6 +552,7 @@ export const Comprehension = z
     reply: z.string().min(1).max(comprehendLimits.reply).nullable(),
     look: z.array(PartLook).max(comprehendLimits.opened).default([]),
     sources: z.array(StepSource).max(comprehendLimits.steps * 3).default([]),
+    missing: z.array(z.string().min(1).max(comprehendLimits.question)).max(comprehendLimits.missing).default([]),
     sureness: Sureness.nullable().default(null),
   })
   .register(contracts, { id: "Comprehension" });

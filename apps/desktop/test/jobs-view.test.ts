@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Comprehension, Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, talkToSend, talkWaiting, thinkDelay, thinkWaits, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
+import { answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, thinkWaits, wasPasted, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -83,7 +83,7 @@ describe("jobs as the user sees them", () => {
   });
 
   it("shows how sure VENOM is on a saved job it already understood", () => {
-    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A page", sure: 72, files: [], open: [], reply: null, look: [], sources: [], sureness: null };
+    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A page", sure: 72, files: [], open: [], reply: null, look: [], sources: [], missing: [], sureness: null };
     const card = jobToCard({ id: "j2", title: "Sum up the wallet", description: "Sum up the wallet", folder: null, files: [], notes: [], understanding, created_at: "2026-12-19T00:00:00Z" });
     expect(card.percent).toBe(72);
   });
@@ -114,7 +114,7 @@ describe("inside VENOM's understanding", () => {
     ],
     open: [{ question: "Word file or PDF?", choices: ["Word file", "PDF"] }],
     reply: null,
-    look: [], sources: [], sureness: null,
+    look: [], sources: [], missing: [], sureness: null,
   };
 
   it("sends only real talk to the brain, newest last, and never VENOM's own error notes", () => {
@@ -142,15 +142,27 @@ describe("understanding by itself", () => {
   const job = "Make a lo-fi beat.";
 
   it("waits until she stops writing, and thinks soon when something new is explored", () => {
-    expect(thinkDelay({ desc: job, current: job, tried: "", thinking: false })).toBe(thinkWaits.typing);
-    expect(thinkDelay({ desc: job, current: `${job}\npage:a`, tried: job, thinking: false })).toBe(thinkWaits.sources);
-    expect(thinkDelay({ desc: `${job} Slow.`, current: `${job} Slow.\npage:a`, tried: `${job}\npage:a`, thinking: false })).toBe(thinkWaits.typing);
+    expect(thinkDelay({ desc: job, current: job, tried: "", thinking: false, pasted: false })).toBe(thinkWaits.typing);
+    expect(thinkDelay({ desc: job, current: job, tried: "", thinking: false, pasted: true })).toBe(thinkWaits.pasted);
+    expect([wasPasted("", job.repeat(2)), wasPasted("Make", "Make ")]).toEqual([true, false]);
+    expect(thinkDelay({ desc: job, current: `${job}\npage:a`, tried: job, thinking: false, pasted: true })).toBe(thinkWaits.sources);
+    expect(thinkDelay({ desc: `${job} Slow.`, current: `${job} Slow.\npage:a`, tried: `${job}\npage:a`, thinking: false, pasted: false })).toBe(thinkWaits.typing);
   });
 
   it("never thinks twice about the same thing, on top of another thought, or without a job", () => {
-    expect(thinkDelay({ desc: job, current: job, tried: job, thinking: false })).toBeNull();
-    expect(thinkDelay({ desc: job, current: `${job}\npage:a`, tried: job, thinking: true })).toBeNull();
-    expect(thinkDelay({ desc: "  ", current: "", tried: job, thinking: false })).toBeNull();
+    expect(thinkDelay({ desc: job, current: job, tried: job, thinking: false, pasted: false })).toBeNull();
+    expect(thinkDelay({ desc: job, current: `${job}\npage:a`, tried: job, thinking: true, pasted: false })).toBeNull();
+    expect(thinkDelay({ desc: "  ", current: "", tried: job, thinking: false, pasted: false })).toBeNull();
+  });
+
+  it("never gets less sure only because it read more, unless something new is missing", () => {
+    const before: Comprehension = { goal: "A beat.", steps: ["Open BandLab."], deliverable: "A WAV file", sure: 80, files: [], open: [], reply: null, look: [], sources: [], missing: ["Which account?"], sureness: null };
+    const next: Comprehension = { ...before, sure: 72 };
+    expect(steadySure(before, next, true).sure).toBe(80);
+    expect(steadySure(before, { ...next, missing: ["Which account?", "Which kit?"] }, true).sure).toBe(72);
+    expect(steadySure(before, next, false).sure).toBe(72);
+    expect(steadySure(before, { ...next, sure: 95 }, true).sure).toBe(95);
+    expect(steadySure(null, next, true).sure).toBe(72);
   });
 
   it("counts from the old percent to the new one", () => {

@@ -13,6 +13,7 @@ from venom_contracts.models import (
     ComprehendFailed,
     ComprehendFile,
     ComprehendLine,
+    Comprehension,
     ComprehendRequest,
     DigestDone,
     DigestRequest,
@@ -50,7 +51,7 @@ from venom_contracts.models import (
     WorkingJob,
 )
 from venom_orchestrator.engines import EngineCatalogue
-from venom_orchestrator.turns import ANSWER_CHARACTERS, BROKEN_PLAN, Orchestrator, fit, recent
+from venom_orchestrator.turns import ANSWER_CHARACTERS, BROKEN_PLAN, Orchestrator, fit, reasoned, recent
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.reasoner import Limits, Reasoner
@@ -623,6 +624,12 @@ async def test_sends_only_the_folders_that_fit_in_one_message_and_keeps_their_nu
     assert sent.endswith("What the user typed: the Documentation folder in RSwitch")
     assert isinstance(reply, ResolveDone)
     assert reply.choice is None
+
+
+def test_takes_certainty_away_only_for_something_named() -> None:
+    unsure = Comprehension(goal="A beat.", steps=["Open BandLab."], deliverable="A WAV file", sure=72, files=[], open=[], reply=None)
+    named = unsure.model_copy(update={"missing": ["I do not know which BandLab account to use."]})
+    assert (reasoned(unsure).sure, reasoned(named).sure) == (90, 72)
 
 
 def comprehend_request(talk: list[ComprehendLine]) -> ComprehendRequest:

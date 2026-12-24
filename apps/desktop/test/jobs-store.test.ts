@@ -69,7 +69,7 @@ describe("jobs-store", () => {
   });
 
   it("keeps her notes and what VENOM understood with the job", async () => {
-    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A one page summary", sure: 90, files: [], open: [], reply: null, look: [], sources: [], sureness: null };
+    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A one page summary", sure: 90, files: [], open: [], reply: null, look: [], sources: [], missing: [], sureness: null };
     const saved = await saveJob(file, { description: "Sum up the wallet", folder: null, files: [], notes: ["Plain words only."], understanding });
     const again = await listJobs(file);
     expect(again.at(0)).toMatchObject({ id: saved.id, notes: ["Plain words only."], understanding: { sure: 90 } });

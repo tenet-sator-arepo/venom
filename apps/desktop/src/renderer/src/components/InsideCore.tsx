@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { Comprehension, Skill } from "@venom/contracts";
 import type { ExploredSource } from "../../../shared/bridge.ts";
@@ -37,14 +37,19 @@ type RightTab = "source" | "talk";
 const leaveMs = 420;
 
 const placesAround: readonly (readonly [number, number])[] = [
-  [18, 14],
-  [76, 14],
-  [76, 76],
-  [20, 80],
-  [50, 96],
-  [10, 30],
-  [90, 30],
+  [18, 4],
+  [82, 4],
+  [82, 89],
+  [18, 89],
+  [50, 97],
+  [18, 12],
+  [82, 12],
 ];
+
+function besideCore(x: number, y: number): CSSProperties {
+  const top = `${y}%`;
+  return x === 50 ? { left: "50%", top, translate: "-50% -50%" } : x < 50 ? { left: 0, top, translate: "0 -50%" } : { right: 0, top, translate: "0 -50%" };
+}
 
 const placeholders: Record<TalkMode, string> = {
   ask: "Ask VENOM about the job or this source",
@@ -119,6 +124,16 @@ function Plan({ understanding, rows, skills }: { readonly understanding: Compreh
           <Gauge label="The job" value={understanding.sureness.job} tone="venom" />
           <Gauge label="The sources" value={understanding.sureness.sources} tone="page" />
           <Gauge label="The steps" value={understanding.sureness.steps} tone="folder" />
+        </div>
+      )}
+      {understanding.missing.length > 0 && (
+        <div className="flex flex-col gap-1.5 border-t border-[var(--holo-line)] pt-3">
+          <span className="holo-gold font-mono text-[11px] tracking-[0.22em] uppercase">What holds me back</span>
+          {understanding.missing.map((lack) => (
+            <p key={lack} className="text-[14px] leading-snug text-ink">
+              {lack}
+            </p>
+          ))}
         </div>
       )}
       {skills.map((skill) => (
@@ -271,15 +286,15 @@ function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAns
         {orbiting.map((orbit, index) => {
           const [x, y] = placesAround[index] ?? [50, 50];
           return (
-            <button key={orbit.key} type="button" aria-pressed={picked === orbit.key} onClick={() => onPick(orbit.key)} className={`ux-node tone-${orbit.tone} absolute -translate-x-1/2 -translate-y-1/2`} style={{ left: `${x}%`, top: `${y}%` }}>
+            <button key={orbit.key} type="button" aria-pressed={picked === orbit.key} onClick={() => onPick(orbit.key)} title={`${orbit.label} · ${orbit.note}`} className={`ux-node tone-${orbit.tone} absolute max-w-[46%]`} style={besideCore(x, y)}>
               <KindMark tone={orbit.tone} round size="" />
-              {orbit.label}
-              <small className="font-mono text-[11px] font-semibold text-ink-muted">{orbit.note}</small>
+              <span className="min-w-0 flex-[2_1_auto] truncate">{orbit.label}</span>
+              {orbit.tone !== "page" && <small className="shrink-0 font-mono text-[11px] font-semibold text-ink-muted">{orbit.note}</small>}
             </button>
           );
         })}
         {stats.map(([value, label], index) => (
-          <span key={label} className="absolute flex flex-col items-center font-mono text-[10.5px] tracking-[0.16em] text-ink-muted uppercase" style={{ left: index % 2 === 0 ? "3%" : "89%", top: index < 2 ? "42%" : "56%" }}>
+          <span key={label} className="absolute flex flex-col items-center font-mono text-[10.5px] tracking-[0.16em] text-ink-muted uppercase" style={{ ...(index % 2 === 0 ? { left: 0 } : { right: 0 }), top: index < 2 ? "42%" : "56%" }}>
             <b className="text-[26px] font-black tracking-normal text-ink italic">{value}</b>
             {label}
           </span>

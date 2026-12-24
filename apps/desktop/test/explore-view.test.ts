@@ -29,6 +29,7 @@ const understood: Comprehension = {
     { step: 2, name: "BandLab basics", at: "" },
     { step: 3, name: "notes.md", at: "" },
   ],
+  missing: [],
   sureness: { job: 90, sources: 75, steps: 58 },
 };
 

@@ -52,7 +52,7 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
     setText("");
   };
   return (
-    <section key={arrived} aria-label="What I understood" className={`ux-card ux-card-live flex flex-col gap-3.5 p-[18px] ${arrived > 0 ? "ux-arrive" : ""}`}>
+    <section key={arrived} aria-label="What I understood" className={`ux-card ux-card-live flex flex-col gap-3.5 p-[18px] ux-arrive`}>
       <header className="flex items-center gap-3">
         <Sure understanding={understanding} thinking={thinking} size="h-[52px] w-[52px]" />
         <div className="min-w-0 flex-1">
@@ -70,7 +70,7 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
       {understanding === null ? (
         thinking || trouble === null ? (
           <div className="flex flex-col gap-2.5">
-            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "Reading the job and everything you gave me." : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. I start thinking about ${ready.length === 1 ? "it" : "them"} by myself.` : "Write the job and I start understanding it by myself."}</p>
+            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "I am reading your job and working out my plan…" : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. I start thinking about ${ready.length === 1 ? "it" : "them"} by myself.` : "I am listening. I start the moment you stop writing."}</p>
             {!thinking && ready.length > 0 && (
               <span className="flex flex-wrap gap-2">
                 {ready.slice(0, 4).map((row, index) => (
@@ -136,6 +136,12 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
               <Icon name="retry" className="mt-0.5 h-4 w-4 shrink-0" />
               {trouble} Click to try again.
             </button>
+          )}
+          {understanding.open.length === 0 && understanding.missing[0] !== undefined && (
+            <p className="holo-gold flex items-start gap-2 text-[13.5px] font-semibold">
+              <Icon name="warning" className="mt-0.5 h-4 w-4 shrink-0" />
+              What holds me back: {understanding.missing[0]}
+            </p>
           )}
           {understanding.open[0] !== undefined && (
             <button type="button" onClick={() => onSize("full")} className="holo-gold flex items-start gap-2 text-left text-[13.5px] font-semibold">

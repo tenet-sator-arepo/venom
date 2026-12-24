@@ -1328,6 +1328,16 @@
             "$ref": "#/$defs/StepSource"
           }
         },
+        "missing": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
         "sureness": {
           "default": null,
           "anyOf": [

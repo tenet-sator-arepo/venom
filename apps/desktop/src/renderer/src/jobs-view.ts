@@ -1,4 +1,4 @@
-import type { Task, TaskStatus } from "@venom/contracts";
+import type { Comprehension, Task, TaskStatus } from "@venom/contracts";
 import type { Job, JobLine } from "../../shared/bridge.ts";
 
 export interface JobCard {
@@ -85,14 +85,28 @@ export function jobStamp(description: string, paths: readonly string[]): string 
   return [description.trim(), ...paths].join("\n");
 }
 
-export const thinkWaits = { typing: 3000, sources: 400 } as const;
+export const thinkWaits = { typing: 2000, pasted: 300, sources: 400 } as const;
 
-export function thinkDelay({ desc, current, tried, thinking }: { readonly desc: string; readonly current: string; readonly tried: string; readonly thinking: boolean }): number | null {
+const pastedLetters = 20;
+
+export function wasPasted(before: string, after: string): boolean {
+  return after.length - before.length >= pastedLetters;
+}
+
+export function steadySure(before: Comprehension | null, next: Comprehension, onlyMore: boolean): Comprehension {
+  if (before === null || !onlyMore || next.sure >= before.sure) {
+    return next;
+  }
+  const gaps = (seen: Comprehension) => seen.open.length + seen.missing.length;
+  return gaps(next) > gaps(before) ? next : { ...next, sure: before.sure };
+}
+
+export function thinkDelay({ desc, current, tried, thinking, pasted }: { readonly desc: string; readonly current: string; readonly tried: string; readonly thinking: boolean; readonly pasted: boolean }): number | null {
   if (!canHand(desc) || thinking || current === tried) {
     return null;
   }
   const job = desc.trim();
-  return tried === job || tried.startsWith(`${job}\n`) ? thinkWaits.sources : thinkWaits.typing;
+  return tried === job || tried.startsWith(`${job}\n`) ? thinkWaits.sources : pasted ? thinkWaits.pasted : thinkWaits.typing;
 }
 
 export function countTo(from: number, to: number, passed: number, whole: number): number {

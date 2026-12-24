@@ -90,6 +90,7 @@ DIGEST_TOKENS = 900
 WATCH_TOKENS = 8000
 LEARN_TOKENS = 3000
 SEARCH_TOKENS = 1500
+NOTHING_MISSING = 90
 SEARCH_RESULTS = 6
 MESSAGE_ROOM = 16_000
 PICTURE_ROOM = 8
@@ -130,6 +131,12 @@ def learn_message(asked: LearnRequest) -> str:
     have = "\n".join(["Skills VENOM already has, closest first:", *known]) if known else "VENOM has no skill close to this yet."
     learned = f"What VENOM just learned, from a {asked.source.kind}: {asked.source.title} ({asked.source.ref})\n\n{asked.taught}"
     return f"{have}\n\n{learned}"[:MESSAGE_ROOM]
+
+
+def reasoned(understanding: Comprehension) -> Comprehension:
+    if understanding.open or understanding.missing or understanding.sure >= NOTHING_MISSING:
+        return understanding
+    return understanding.model_copy(update={"sure": NOTHING_MISSING})
 
 
 def dollars(usage: TokenUsage) -> str:
@@ -285,8 +292,8 @@ class Orchestrator:
             async for event in events:
                 match event:
                     case ReasoningDone(text=text, model=model, usage=usage):
-                        understanding = Comprehension.model_validate_json(text)
-                        log.info("understood the job %d%% sure, %d open questions, %d pictures seen, %d parts opened, cost %s", understanding.sure, len(understanding.open), len(pictures), len(asked.opened), dollars(usage), extra=context)
+                        understanding = reasoned(Comprehension.model_validate_json(text))
+                        log.info("understood the job %d%% sure, %d open questions, %d things missing, %d pictures seen, %d parts opened, cost %s", understanding.sure, len(understanding.open), len(understanding.missing), len(pictures), len(asked.opened), dollars(usage), extra=context)
                         return ComprehendDone(type="comprehended", understanding=understanding, model=model, usage=usage)
                     case ReasoningFailed(reason=reason, detail=detail):
                         log.warning("could not understand the job: %s", reason, extra=context)

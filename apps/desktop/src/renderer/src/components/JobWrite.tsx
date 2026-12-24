@@ -262,7 +262,7 @@ export function JobWrite(props: JobWriteProps) {
             </svg>
           </div>
 
-          {panel === "small" && (
+          {panel === "small" && canHand(desc) && (
             <div className="flex max-w-[500px] min-w-0 flex-[1_1_380px] flex-col gap-[18px]">
               <UnderstoodCard understanding={understanding} thinking={thinking} trouble={trouble} rows={rows} onAsk={onAsk} onRetry={onRetry} onSize={onPanel} />
             </div>

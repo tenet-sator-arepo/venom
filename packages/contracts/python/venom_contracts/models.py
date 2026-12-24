@@ -197,6 +197,9 @@ type Step = Annotated[str, Field(max_length=300, min_length=1)]
 type Reply = Annotated[str, Field(max_length=2400, min_length=1)]
 
 
+type MissingItem = Annotated[str, Field(max_length=300, min_length=1)]
+
+
 type DeviceName = Annotated[str, Field(max_length=80, min_length=1)]
 
 
@@ -1831,6 +1834,7 @@ class Comprehension(BaseModel):
     sources: Annotated[
         list[StepSource], Field(max_length=24, validate_default=True)
     ] = []
+    missing: Annotated[list[MissingItem], Field(max_length=3)] = []
     sureness: Sureness | None = None
 
 
