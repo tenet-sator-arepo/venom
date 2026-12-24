@@ -1,10 +1,11 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import type { Comprehension } from "@venom/contracts";
 import { rowCounts, rowTone, type ExploreRow, type ExploreTab } from "../explore-view.ts";
 import { canHand, type JobActivity } from "../jobs-view.ts";
 import { button } from "../ui.ts";
 import { useCounted } from "../use-counted.ts";
 import { ExplorePanel } from "./ExplorePanel.tsx";
+import { Forge, ForgeField } from "./Forge.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import type { InsideOrigin } from "./InsideCore.tsx";
 import { UnderstoodCard, type PanelSize } from "./UnderstoodCard.tsx";
@@ -30,6 +31,7 @@ export interface JobWriteProps {
   readonly onPanel: (size: PanelSize) => void;
   readonly onAsk: (text: string) => void;
   readonly onRetry: () => void;
+  readonly onThink: () => void;
   readonly onInside: (origin: InsideOrigin) => void;
   readonly onBack: () => void;
   readonly onSave: () => void;
@@ -52,21 +54,6 @@ function Badge({ icon, gold = false, size = "h-9 w-9" }: { readonly icon: IconNa
   );
 }
 
-function Panel({ label, icon, tone = "neon", children, aside }: { readonly label: string; readonly icon: IconName; readonly tone?: "neon" | "gold"; readonly children: ReactNode; readonly aside?: ReactNode }) {
-  return (
-    <section aria-label={label} className={tone === "gold" ? "holo-edge holo-edge-gold" : "holo-edge"}>
-      <div className="holo-cut px-5 py-[18px]">
-        <div className="mb-3.5 flex items-center gap-3">
-          <Badge icon={icon} gold={tone === "gold"} />
-          <h3 className={`holo-label min-w-0 flex-1 text-[15px] ${tone === "gold" ? "holo-gold" : "holo-neon"}`}>{label}</h3>
-          {aside}
-        </div>
-        {children}
-      </div>
-    </section>
-  );
-}
-
 function Core({ percent, busy, ready, rows, onInside }: { readonly percent: number; readonly busy: boolean; readonly ready: boolean; readonly rows: readonly ExploreRow[]; readonly onInside: (origin: InsideOrigin) => void }) {
   const track = 2 * Math.PI * 104;
   const band = 2 * Math.PI * 124;
@@ -77,7 +64,7 @@ function Core({ percent, busy, ready, rows, onInside }: { readonly percent: numb
     onInside({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
   };
   return (
-    <button type="button" disabled={!ready} onClick={enter} title={ready ? "Step inside VENOM" : "Write the job first"} aria-label={`${percent} percent understood. Step inside VENOM`} className="inside-core relative aspect-square w-[320px] max-w-full">
+    <button type="button" disabled={!ready} onClick={enter} title={ready ? "Step inside VENOM" : "Write the job first"} aria-label={`${percent} percent understood. Step inside VENOM`} className="inside-core relative aspect-square shrink-0">
       <div className="holo-breathe absolute inset-[10%] rounded-full bg-[radial-gradient(circle,var(--holo-core),transparent_70%)]" />
       <div className={`holo-beam absolute inset-[4%] rounded-full ${busy ? "holo-spin-fast" : "holo-spin"}`} />
       <svg viewBox="0 0 360 360" className="holo-spin absolute inset-0 h-full w-full" aria-hidden="true">
@@ -147,9 +134,9 @@ function Core({ percent, busy, ready, rows, onInside }: { readonly percent: numb
 function Stat({ icon, value, label, gold = false }: { readonly icon: IconName; readonly value: string; readonly label: string; readonly gold?: boolean }) {
   return (
     <div className="holo-edge">
-      <div className="holo-cut flex flex-col items-center gap-1 px-2 py-3.5 text-center">
-        <Badge icon={icon} gold={gold} size="h-8 w-8" />
-        <span className={`text-[24px] font-extrabold tabular-nums ${gold ? "holo-gold" : "text-ink"}`}>{value}</span>
+      <div className="holo-cut flex flex-col items-center px-2 py-2.5 text-center">
+        <Badge icon={icon} gold={gold} size="h-7 w-7" />
+        <span className={`text-[22px] leading-tight font-extrabold tabular-nums ${gold ? "holo-gold" : "text-ink"}`}>{value}</span>
         <span className="holo-label text-[12px] text-ink-muted">{label}</span>
       </div>
     </div>
@@ -158,43 +145,40 @@ function Stat({ icon, value, label, gold = false }: { readonly icon: IconName; r
 
 function Live({ activity }: { readonly activity: readonly JobActivity[] }) {
   return (
-    <section aria-label="What VENOM is doing" className="holo-edge">
-      <div className="holo-cut relative overflow-hidden px-[22px] py-4">
-        <div className="relative flex flex-wrap items-center justify-between gap-2.5">
-          <h3 className="holo-label holo-neon flex items-center gap-3 text-[15px]">
-            <Badge icon="pulse" />
-            Live · What VENOM is doing
-          </h3>
-          <span className="holo-pill">On this computer · Nothing saved</span>
-        </div>
-        <ol className="relative mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4" aria-live="polite">
-          {activity.length === 0 && <li className="col-span-full text-[14px] text-ink-muted">Waiting for a job. Write it, then point VENOM at your files.</li>}
+    <section aria-label="What VENOM is doing" className="holo-edge shrink-0">
+      <div className="holo-cut flex min-h-[58px] items-center gap-5 px-4 py-2">
+        <h3 className="holo-label holo-neon flex shrink-0 items-center gap-3 text-[14px]">
+          <Badge icon="pulse" />
+          Live
+        </h3>
+        <ol className="flex min-w-0 flex-1 items-center gap-6 overflow-hidden" aria-live="polite">
+          {activity.length === 0 && <li className="truncate text-[14px] text-ink-muted">Waiting for a job</li>}
           {activity.map((item) => (
-            <li key={item.key} className="holo-rise flex gap-2.5">
+            <li key={item.key} className="holo-rise flex min-w-0 flex-[0_1_auto] items-center gap-2.5" title={item.text}>
               {item.state === "done" && <Badge icon="check" size="h-6 w-6" />}
               {item.state === "now" && <span className="animate-pulse motion-reduce:animate-none"><Badge icon="hourglass" gold size="h-6 w-6" /></span>}
               {item.state === "trouble" && <Badge icon="warning" gold size="h-6 w-6" />}
-              <span className="flex min-w-0 flex-col">
-                <span className="font-mono text-[12px] text-ink-muted">{item.at}</span>
-                <span className="text-[14px] text-ink">{item.text}</span>
+              <span className="flex min-w-0 flex-col leading-tight">
+                <span className="font-mono text-[11px] text-ink-muted">{item.at}</span>
+                <span className="truncate text-[13.5px] text-ink">{item.text}</span>
               </span>
             </li>
           ))}
         </ol>
+        <span className="holo-pill shrink-0">On this computer</span>
       </div>
     </section>
   );
 }
 
 export function JobWrite(props: JobWriteProps) {
-  const { desc, onDesc, rows, entry, onEntry, tab, onTab, web, onWeb, searches, onExplore, onRemove, activity, understanding, thinking, trouble, panel, onPanel, onAsk, onRetry, onInside, onBack, onSave } = props;
+  const { desc, onDesc, rows, entry, onEntry, tab, onTab, web, onWeb, searches, onExplore, onRemove, activity, understanding, thinking, trouble, panel, onPanel, onAsk, onRetry, onThink, onInside, onBack, onSave } = props;
   const counts = rowCounts(rows);
   const busy = rows.some((row) => row.state === "working");
   const percent = useCounted(understanding?.sure ?? 0);
 
   return (
-    <section aria-label="Place a job" className="holo relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto rounded-panel">
-      <div className="relative flex-1">
+    <section aria-label="Place a job" className="holo relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-panel">
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <div className="holo-aurora absolute -inset-[20%]" />
         <div className="holo-grid absolute inset-0" />
@@ -203,74 +187,72 @@ export function JobWrite(props: JobWriteProps) {
         ))}
       </div>
 
-      <div className="relative flex flex-col gap-[22px] px-7 pt-6 pb-7">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Badge icon="list" size="h-[52px] w-[52px]" />
-            <div className="flex flex-col">
-              <span className="holo-label holo-neon text-[11px] tracking-[0.3em]">VENOM · Jobs · New</span>
-              <h2 className="text-[32px] leading-tight font-extrabold text-ink italic">
+      <div className="@container relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex min-h-full flex-col gap-4 px-6 pt-4 pb-4 @min-[1040px]:h-full @min-[1040px]:min-h-[690px]">
+          <header className="flex shrink-0 items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <Badge icon="list" size="h-11 w-11" />
+              <h2 className="truncate text-[28px] leading-tight font-extrabold text-ink italic">
                 Place a <span className="holo-shine">job</span>
               </h2>
-              <p className="text-[14px] text-ink-muted">Tell VENOM the job, give it everything to explore, and watch it understand.</p>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={onBack} className={button.secondary}>
-              <Icon name="back" className="h-4 w-4" />
-              Back
-            </button>
-            <button type="button" disabled={!canHand(desc)} onClick={onSave} className={button.primary}>
-              <Icon name="send" className="h-4 w-4" />
-              Hand it to VENOM
-            </button>
-          </div>
-        </header>
+            <div className="flex shrink-0 items-center gap-3">
+              <button type="button" onClick={onBack} className={button.secondary}>
+                <Icon name="back" className="h-4 w-4" />
+                Back
+              </button>
+              <button type="button" disabled={!canHand(desc)} onClick={onSave} className={button.primary}>
+                <Icon name="send" className="h-4 w-4" />
+                Hand it to VENOM
+              </button>
+            </div>
+          </header>
 
-        <div className="flex flex-wrap items-start gap-[22px]">
-          <div className="flex max-w-[420px] min-w-0 flex-[1_1_330px] flex-col gap-[18px]">
-            <Panel label="01 · The job" icon="prompt">
-              <div className="flex items-start gap-3.5">
-                <span className="holo-field grid h-16 w-16 shrink-0 place-items-center rounded-[12px]" aria-hidden="true">
-                  <Icon name="file" className="holo-neon h-[30px] w-[30px]" />
+          <div className="grid flex-1 content-start gap-5 pt-2 @min-[1040px]:min-h-0 @min-[1040px]:content-stretch @min-[1040px]:grid-cols-[minmax(330px,1.05fr)_minmax(280px,1fr)_minmax(330px,1.15fr)] @min-[1040px]:grid-rows-[minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-5 @min-[1040px]:min-h-0">
+              <Forge number="01" lead="The" glow="job" icon="prompt" className="shrink-0">
+                <ForgeField icon="file" action="plane" label="Let VENOM understand it" busy={thinking} disabled={!canHand(desc)} onAction={onThink}>
+                  <label className="sr-only" htmlFor="job-desc">
+                    The job
+                  </label>
+                  <span className="relative min-w-0 flex-1">
+                    {desc === "" && (
+                      <span className="forge-hint" aria-hidden="true">
+                        What should <b>VENOM</b> do?
+                      </span>
+                    )}
+                    <textarea id="job-desc" rows={3} value={desc} onChange={(event) => onDesc(event.target.value)} className="relative block w-full resize-none bg-transparent text-[16px] leading-snug text-ink outline-none" />
+                  </span>
+                </ForgeField>
+              </Forge>
+
+              <Forge number="02" lead="" glow="Explore" icon="compass" className={rows.length > 0 ? "@min-[1040px]:min-h-0" : "shrink-0"} aside={rows.length > 0 ? <span className="holo-pill mr-1 shrink-0">{counts.sources} {counts.sources === 1 ? "source" : "sources"}</span> : undefined}>
+                <ExplorePanel rows={rows} entry={entry} tab={tab} web={web} searches={searches} ready={canHand(desc)} onEntry={onEntry} onExplore={onExplore} onTab={onTab} onWeb={onWeb} onRemove={onRemove} />
+              </Forge>
+            </div>
+
+            <div className="job-stage h-[500px] min-w-0 @min-[1040px]:h-auto">
+              <div className="flex h-full flex-col items-center justify-center gap-3.5">
+                <Core percent={percent} busy={busy || thinking} ready={canHand(desc)} rows={rows} onInside={onInside} />
+                <span className={`holo-pill shrink-0 ${canHand(desc) ? "inside-bob" : "opacity-60"}`}>
+                  <Icon name={canHand(desc) ? "arrow" : "prompt"} className="h-3.5 w-3.5" />
+                  {canHand(desc) ? "Click the core to step inside" : "Write the job, then step inside"}
                 </span>
-                <label className="sr-only" htmlFor="job-desc">
-                  The job
-                </label>
-                <textarea id="job-desc" rows={4} value={desc} onChange={(event) => onDesc(event.target.value)} placeholder="What should VENOM do?" className="min-w-0 flex-1 resize-none bg-transparent text-[16px] leading-relaxed text-ink outline-none placeholder:text-ink-muted" />
+                <div className="grid w-full max-w-[360px] shrink-0 grid-cols-3 gap-3">
+                  <Stat icon="compass" value={String(counts.sources)} label={counts.sources === 1 ? "Source" : "Sources"} />
+                  <Stat icon="eye" value={`${counts.ready}/${counts.sources}`} label="Ready" />
+                  <Stat icon="warning" value={String(counts.trouble)} label="Couldn't" gold />
+                </div>
               </div>
-            </Panel>
+            </div>
 
-            <Panel label="02 · Explore" icon="compass" aside={rows.length > 0 ? <span className="font-mono text-[11px] tracking-[0.14em] text-ink-muted uppercase">{counts.sources} {counts.sources === 1 ? "source" : "sources"}</span> : undefined}>
-              <ExplorePanel rows={rows} entry={entry} tab={tab} web={web} searches={searches} ready={canHand(desc)} onEntry={onEntry} onExplore={onExplore} onTab={onTab} onWeb={onWeb} onRemove={onRemove} />
-            </Panel>
+            <div className="flex min-w-0 flex-col @min-[1040px]:min-h-0">
+              {panel === "small" && canHand(desc) && <UnderstoodCard understanding={understanding} thinking={thinking} trouble={trouble} rows={rows} onAsk={onAsk} onRetry={onRetry} onSize={onPanel} />}
+            </div>
           </div>
 
-          <div className="flex min-w-0 flex-[1_1_300px] flex-col items-center gap-4">
-            <Core percent={percent} busy={busy || thinking} ready={canHand(desc)} rows={rows} onInside={onInside} />
-            <span className={`holo-pill ${canHand(desc) ? "inside-bob" : "opacity-60"}`}>
-              <Icon name={canHand(desc) ? "arrow" : "prompt"} className="h-3.5 w-3.5" />
-              {canHand(desc) ? "Click the core to step inside" : "Write the job, then step inside"}
-            </span>
-            <div className="grid w-full max-w-[360px] grid-cols-3 gap-3">
-              <Stat icon="compass" value={String(counts.sources)} label={counts.sources === 1 ? "Source" : "Sources"} />
-              <Stat icon="eye" value={`${counts.ready}/${counts.sources}`} label="Ready" />
-              <Stat icon="warning" value={String(counts.trouble)} label="Couldn't" gold />
-            </div>
-            <svg viewBox="0 0 400 34" className="h-[34px] w-full max-w-[360px]" aria-hidden="true">
-              <path className="holo-flow" d="M0 17 Q 50 2 100 17 T 200 17 T 300 17 T 400 17" fill="none" stroke="var(--holo-neon)" strokeWidth="1.5" strokeDasharray="6 10" />
-            </svg>
-          </div>
-
-          {panel === "small" && canHand(desc) && (
-            <div className="flex max-w-[500px] min-w-0 flex-[1_1_380px] flex-col gap-[18px]">
-              <UnderstoodCard understanding={understanding} thinking={thinking} trouble={trouble} rows={rows} onAsk={onAsk} onRetry={onRetry} onSize={onPanel} />
-            </div>
-          )}
+          <Live activity={activity} />
         </div>
-
-        <Live activity={activity} />
-      </div>
       </div>
     </section>
   );

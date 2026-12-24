@@ -8,6 +8,7 @@ const paths = {
   maximize: "M3.5 3.5h9v9h-9z",
   restore: "M3.5 5.5h7v7h-7zM5.5 5.5v-2h7v7h-2",
   send: "M2.5 8h9M8 4.5L11.5 8 8 11.5",
+  plane: "M14 2L1.8 7.1l5 2.1L9 14.2z",
   back: "M13.5 8h-9M8 4.5L4.5 8 8 11.5",
   devices: "M2 3.5h9v6.5H2zM4.5 13h4M6.5 10v3M12.5 6h2v7h-2z",
   lock: "M4 7.5h8v6H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2",

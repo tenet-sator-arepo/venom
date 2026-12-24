@@ -1,5 +1,5 @@
 import { rowTone, searchesPerJob, shownRows, stateWords, tabs, type ExploreRow, type ExploreTab, type Tone } from "../explore-view.ts";
-import { button } from "../ui.ts";
+import { ForgeField } from "./Forge.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 
 export interface ExplorePanelProps {
@@ -68,9 +68,8 @@ export function ExplorePanel({ rows, entry, tab, web, searches, ready, onEntry, 
   const busy = rows.some((row) => row.state === "working");
   const left = Math.max(0, searchesPerJob - searches);
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-[13.5px] leading-snug text-ink-muted">Drop anything here: a folder, a file, a web page, a YouTube video or a course page. Or just say what to look for.</p>
-      <div className="flex items-center gap-2 rounded-[18px] border-[1.5px] border-[var(--holo-ring)] bg-[var(--holo-field)] py-1.5 pr-1.5 pl-4 shadow-[0_0_0_4px_var(--holo-bloom)]">
+    <>
+      <ForgeField icon="compass" action="arrow" label="Explore" busy={busy} disabled={!ready || entry.trim() === ""} onAction={onExplore}>
         <label className="sr-only" htmlFor="job-explore">
           What VENOM should explore
         </label>
@@ -83,14 +82,10 @@ export function ExplorePanel({ rows, entry, tab, web, searches, ready, onEntry, 
               onExplore();
             }
           }}
-          placeholder={ready ? "Paste a link, a path, or say what to look for…" : "Write the job first, then explore"}
-          className="h-[42px] min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted"
+          placeholder={ready ? "Link, folder, or words" : "Write the job first"}
+          className="h-11 min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-ink-muted"
         />
-        <button type="button" disabled={!ready || entry.trim() === ""} onClick={onExplore} className={`${button.primary} h-[42px] shrink-0`}>
-          <Icon name="compass" className="h-4 w-4" />
-          Explore
-        </button>
-      </div>
+      </ForgeField>
       {rows.length > 0 && (
         <div className="ux-tabs self-start" role="tablist" aria-label="Show">
           {tabs.map((each) => (
@@ -100,25 +95,19 @@ export function ExplorePanel({ rows, entry, tab, web, searches, ready, onEntry, 
           ))}
         </div>
       )}
-      {rows.length === 0 ? (
-        <p className="rounded-[14px] border-[1.5px] border-dashed border-[var(--holo-line)] px-4 py-5 text-center text-[13.5px] text-ink-muted">Nothing to explore yet. VENOM still reads every YouTube link you put in the job.</p>
-      ) : (
-        <ul className="flex max-h-[330px] flex-col gap-2 overflow-y-auto pr-1" aria-live="polite" aria-busy={busy}>
+      {rows.length > 0 && (
+        <ul className="flex max-h-[320px] min-h-[76px] flex-1 @min-[1040px]:max-h-none flex-col gap-2 overflow-y-auto pr-1 [&>*]:shrink-0" aria-live="polite" aria-busy={busy}>
           {shown.map((row) => (
             <Row key={row.id} row={row} onRemove={onRemove} />
           ))}
           {shown.length === 0 && <li className="px-2 py-3 text-[13px] text-ink-muted">Nothing of this kind yet.</li>}
         </ul>
       )}
-      <div className="flex items-center gap-3 border-t border-[var(--holo-line)] pt-3">
+      <div className="flex shrink-0 items-center gap-3 px-1.5">
         <button type="button" role="switch" aria-checked={web} aria-label="Let VENOM search the web for more on its own" onClick={() => onWeb(!web)} className="ux-switch" />
-        <span className="min-w-0 flex-1 text-[14px] text-ink">Let VENOM search the web when your words name no folder</span>
+        <span className="min-w-0 flex-1 text-[14px] text-ink">Search the web too</span>
         <span className="shrink-0 font-mono text-[11px] text-ink-muted">{web ? `${left} of ${searchesPerJob} left` : "off"}</span>
       </div>
-      <p className="flex gap-2 text-[12px] leading-normal text-ink-muted">
-        <Icon name="shield" className="holo-neon h-4 w-4 shrink-0" />
-        Seeing is not saving. VENOM reads on this computer and keeps only what the job needs. A web search costs about 0.01 to 0.02 USD, and each YouTube video it finds and watches about 0.015 USD for every 10 minutes.
-      </p>
-    </div>
+    </>
   );
 }

@@ -194,6 +194,8 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
       return;
     }
     setEntry("");
+    setOrigin({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    setPanel("full");
     void exploreAll(text, web && searches < searchesPerJob);
   }, [desc, entry, exploreAll, rows, searches, web]);
 
@@ -335,6 +337,13 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
           onPanel={setPanel}
           onAsk={(text) => send(text, "ask")}
           onRetry={() => void think(notes, talk)}
+          onThink={() => {
+            if (fresh) {
+              setPanel("full");
+              return;
+            }
+            void think(notes, talk);
+          }}
           onInside={enter}
           onBack={() => setView("home")}
           onSave={save}

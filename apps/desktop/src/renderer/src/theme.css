@@ -2412,3 +2412,195 @@ html[data-theme="light"] .jobcard {
     }
   }
 }
+
+@layer components {
+  .forge {
+    --forge-line: #17e03a;
+    --forge-deep: #0a5f1c;
+    --forge-glow: rgba(23, 240, 60, 0.55);
+    --forge-top: #0b1810;
+    --forge-low: #030805;
+    --forge-pale: rgba(45, 240, 106, 0.14);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border-radius: 34px;
+    border: 2px solid var(--forge-line);
+    background: var(--forge-low);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--forge-line) 35%, transparent), 0 0 22px -4px var(--forge-glow), 0 18px 36px -22px var(--forge-glow);
+  }
+
+  html[data-theme="light"] .forge {
+    --forge-line: #12cf34;
+    --forge-deep: #0b9a27;
+    --forge-glow: rgba(18, 207, 52, 0.5);
+    --forge-top: #ffffff;
+    --forge-low: #f3f8f5;
+    --forge-pale: rgba(20, 200, 60, 0.13);
+  }
+
+  .forge::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 26px;
+    width: 42%;
+    height: 9px;
+    background: linear-gradient(180deg, var(--forge-line) 0 2px, var(--forge-deep) 2px);
+    clip-path: shape(from 0 100%, curve to 26px 0 with 8px 40% / 14px 0, hline to calc(100% - 24px), curve to 100% 100% with calc(100% - 10px) 0 / calc(100% - 14px) 100%, close);
+  }
+
+  .forge-cut {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+    border-radius: 32px;
+    padding: 12px 14px 20px;
+    background: radial-gradient(70% 90% at 100% 0, var(--forge-pale), transparent 75%), linear-gradient(180deg, var(--forge-top), var(--forge-low));
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #ffffff 55%, transparent), inset 0 0 26px -8px var(--forge-glow);
+  }
+
+  html:not([data-theme="light"]) .forge-cut {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--forge-line) 22%, transparent), inset 0 0 30px -10px var(--forge-glow);
+  }
+
+  .forge-cut::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 24%;
+    height: 9px;
+    background: linear-gradient(180deg, var(--forge-line) 0 1.5px, var(--forge-deep) 1.5px);
+    clip-path: shape(from 0 0, hline to calc(100% - 28px), curve to 100% 100% with calc(100% - 12px) 0 / calc(100% - 16px) 100%, hline to 0, close);
+  }
+
+  .forge-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 13px;
+    padding-left: 6px;
+  }
+
+  .forge-title {
+    min-width: 0;
+    flex: 1 1 0;
+    font-family: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", var(--font-sans);
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--color-ink);
+  }
+
+  .forge-title > i,
+  .forge-title > em {
+    font-style: normal;
+  }
+
+  .forge-title > em,
+  .forge-hint > b {
+    color: var(--holo-ink-neon);
+  }
+
+  .forge-hint {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.28em;
+    font-size: 18px;
+    white-space: nowrap;
+    color: var(--color-ink);
+  }
+
+  .forge-disc {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 50%;
+    border: 2px solid var(--forge-line);
+    background: radial-gradient(90% 70% at 50% 0, #0d5a1f, #021006 62%, #000);
+    color: #f4fff7;
+    box-shadow: 0 0 14px -1px var(--forge-glow), inset 0 2px 5px rgba(140, 255, 165, 0.35);
+  }
+
+  .forge-rule {
+    width: 1.5px;
+    flex-shrink: 0;
+    border-radius: 2px;
+    background: linear-gradient(180deg, transparent, var(--forge-deep) 25% 75%, transparent);
+    opacity: 0.75;
+  }
+
+  .forge-field {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 11px;
+    border-radius: 34px;
+    border: 2px solid var(--forge-line);
+    background: linear-gradient(180deg, var(--forge-top), var(--forge-low));
+    padding: 8px 10px;
+    box-shadow: 0 0 16px -5px var(--forge-glow), 0 12px 20px -14px var(--forge-glow);
+    transition: box-shadow 0.25s var(--ease-ui);
+  }
+
+  .forge-field:focus-within {
+    box-shadow: 0 0 0 3px var(--forge-pale), 0 0 26px -4px var(--forge-glow);
+  }
+
+  .forge-tile {
+    display: grid;
+    height: 44px;
+    width: 44px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 14px;
+    background: var(--forge-pale);
+    color: var(--holo-ink-neon);
+  }
+
+  .forge-go {
+    transition: transform 0.2s var(--ease-ui), box-shadow 0.2s var(--ease-ui), opacity 0.2s;
+  }
+
+  .forge-go:hover:not(:disabled) {
+    transform: scale(1.07);
+    box-shadow: 0 0 24px 0 var(--forge-glow), inset 0 2px 5px rgba(140, 255, 165, 0.5);
+  }
+
+  .forge-go:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  .forge-disc path[d^="M14 2"] {
+    fill: currentColor;
+  }
+
+  .forge-busy {
+    animation: holo-breathe 1.6s ease-in-out infinite;
+  }
+
+  .job-stage {
+    container: job-stage / size;
+  }
+
+  .job-stage .inside-core {
+    width: min(330px, 100cqw, max(180px, calc(100cqh - 168px)));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .forge-busy {
+      animation: none;
+    }
+  }
+}

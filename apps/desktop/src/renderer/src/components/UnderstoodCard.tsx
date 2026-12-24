@@ -52,8 +52,8 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
     setText("");
   };
   return (
-    <section key={arrived} aria-label="What I understood" className={`ux-card ux-card-live flex flex-col gap-3.5 p-[18px] ux-arrive`}>
-      <header className="flex items-center gap-3">
+    <section key={arrived} aria-label="What I understood" className={`ux-card ux-card-live ux-arrive flex max-h-full min-h-0 flex-col gap-3.5 p-[18px]`}>
+      <header className="flex shrink-0 items-center gap-3">
         <Sure understanding={understanding} thinking={thinking} size="h-[52px] w-[52px]" />
         <div className="min-w-0 flex-1">
           <span className="holo-neon font-mono text-[11px] tracking-[0.3em] uppercase">Inside VENOM</span>
@@ -67,6 +67,7 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
         />
       </header>
 
+      <div className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1 [&>*]:shrink-0">
       {understanding === null ? (
         thinking || trouble === null ? (
           <div className="flex flex-col gap-2.5">
@@ -116,9 +117,9 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
             )}
           </ol>
           {ready.length > 0 && (
-            <span className="flex flex-wrap gap-2">
+            <span className="grid grid-cols-2 gap-2">
               {ready.slice(0, 4).map((row) => (
-                <span key={row.id} className={`ux-node tone-${rowTone(row)} max-w-[200px]`}>
+                <span key={row.id} className={`ux-node tone-${rowTone(row)} min-w-0`}>
                   <KindMark tone={rowTone(row)} round size="" />
                   <span className="truncate">{row.source?.title}</span>
                 </span>
@@ -152,7 +153,9 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
         </>
       )}
 
-      <div className="flex gap-2">
+      </div>
+
+      <div className="flex shrink-0 gap-2">
         <label htmlFor="understood-ask" className="sr-only">
           Ask VENOM, or add what it should keep in mind
         </label>

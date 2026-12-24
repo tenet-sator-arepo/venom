@@ -5,6 +5,7 @@ import type { ExploredSource } from "../../../shared/bridge.ts";
 import { momentPlace, orbits, rowTone, skillsInUse, sourceFor, stepsOfMoment, stepTags, toneOf, type ExploreRow, type Orbit, type Tone } from "../explore-view.ts";
 import type { TalkLine } from "../jobs-view.ts";
 import { button } from "../ui.ts";
+import { useCounted } from "../use-counted.ts";
 import { KindMark } from "./ExplorePanel.tsx";
 import { Icon } from "./Icon.tsx";
 import { WindowControls } from "./WindowControls.tsx";
@@ -47,7 +48,7 @@ const placesAround: readonly (readonly [number, number])[] = [
 ];
 
 function besideCore(x: number, y: number): CSSProperties {
-  const top = `${y}%`;
+  const top = y < 10 ? `max(26px, ${y}%)` : y < 50 ? `max(76px, ${y}%)` : y > 93 ? `min(100% - 26px, ${y}%)` : `min(100% - 76px, ${y}%)`;
   return x === 50 ? { left: "50%", top, translate: "-50% -50%" } : x < 50 ? { left: 0, top, translate: "0 -50%" } : { right: 0, top, translate: "0 -50%" };
 }
 
@@ -197,7 +198,7 @@ function Skills({ skills }: { readonly skills: readonly Skill[] }) {
 }
 
 function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAnswer }: { readonly understanding: Comprehension | null; readonly thinking: boolean; readonly orbiting: readonly Orbit[]; readonly picked: string | null; readonly onPick: (key: string) => void; readonly stats: readonly (readonly [string, string])[]; readonly onAnswer: (question: string, choice: string) => void }) {
-  const sure = understanding?.sure ?? 0;
+  const sure = useCounted(understanding?.sure ?? 0);
   const arc = 2 * Math.PI * 150;
   const band = 2 * Math.PI * 166;
   const share = orbiting.length === 0 ? 0 : band / orbiting.length;
@@ -270,7 +271,7 @@ function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAns
         <div className="absolute top-1/2 left-1/2 aspect-square w-[38%] -translate-x-1/2 -translate-y-1/2">
           <span className="ux-orb holo-breathe absolute inset-[8%]" role="img" aria-label={thinking ? "VENOM is thinking" : `${sure} percent understood`}>
             <span className="relative z-[1] flex flex-col items-center">
-              {thinking ? (
+              {thinking && understanding === null ? (
                 <span className="flex gap-1.5">
                   {[0, 1, 2].map((dot) => (
                     <span key={dot} className="inside-think h-3 w-3 rounded-full bg-[#03140a]" style={{ animationDelay: `${dot * 0.18}s` }} />
@@ -294,7 +295,7 @@ function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAns
           );
         })}
         {stats.map(([value, label], index) => (
-          <span key={label} className="absolute flex flex-col items-center font-mono text-[10.5px] tracking-[0.16em] text-ink-muted uppercase" style={{ ...(index % 2 === 0 ? { left: 0 } : { right: 0 }), top: index < 2 ? "42%" : "56%" }}>
+          <span key={label} className="absolute flex flex-col items-center font-mono text-[10.5px] tracking-[0.16em] text-ink-muted uppercase" style={{ ...(index % 2 === 0 ? { left: 0 } : { right: 0 }), top: index < 2 ? "calc(50% - 76px)" : "calc(50% + 14px)" }}>
             <b className="text-[26px] font-black tracking-normal text-ink italic">{value}</b>
             {label}
           </span>
@@ -309,13 +310,15 @@ function Stage({ understanding, thinking, orbiting, picked, onPick, stats, onAns
         ))}
       </div>
       {open !== undefined && (
-        <div className="ux-ask mx-auto mt-3 flex w-full max-w-[560px] items-center gap-3.5 px-4 py-3">
-          <span className="ux-ask-mark grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_srgb,var(--tone-folder)_22%,transparent)] text-[20px] font-black text-[var(--tone-folder)]">?</span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-mono text-[10.5px] tracking-[0.22em] text-[var(--tone-folder)] uppercase">One answer makes me surer</span>
-            <span className="text-[15.5px] font-bold text-ink">{open.question}</span>
+        <div className="ux-ask mx-auto mt-3 flex w-full max-w-[620px] shrink-0 flex-col gap-3 px-4 py-3.5">
+          <span className="flex items-center gap-3.5">
+            <span className="ux-ask-mark grid h-10 w-10 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_srgb,var(--tone-folder)_22%,transparent)] text-[20px] font-black text-[var(--tone-folder)]">?</span>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-mono text-[10.5px] tracking-[0.22em] text-[var(--tone-folder)] uppercase">One answer makes me surer</span>
+              <span className="text-[15.5px] font-bold text-ink">{open.question}</span>
+            </span>
           </span>
-          <span className="flex flex-wrap justify-end gap-1.5">
+          <span className="flex flex-wrap gap-2">
             {open.choices.map((choice) => (
               <button key={choice} type="button" disabled={thinking} onClick={() => onAnswer(open.question, choice)} className="holo-chip">
                 {choice}
@@ -420,6 +423,28 @@ function SourceView({ source, understanding }: { readonly source: ExploredSource
   );
 }
 
+function Exploring({ rows }: { readonly rows: readonly ExploreRow[] }) {
+  return (
+    <ul className="flex shrink-0 flex-col gap-2" aria-live="polite">
+      {rows.map((row) => (
+        <li key={row.id} className={`ux-row holo-rise tone-${rowTone(row)} ${row.state === "working" ? "ux-row-working" : ""}`}>
+          <KindMark tone={rowTone(row)} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[14.5px] font-bold text-ink">{row.source?.title ?? row.entry}</span>
+            {row.state === "working" ? (
+              <span className="ux-bar mt-1.5" role="status" aria-label="Exploring">
+                <i />
+              </span>
+            ) : (
+              <span className="holo-gold text-[13px] leading-snug">{row.reason ?? "I could not explore this."}</span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function TalkLines({ talk, thinking }: { readonly talk: readonly TalkLine[]; readonly thinking: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -513,7 +538,8 @@ export function InsideCore({ origin, understanding, thinking, trouble, rows, ski
   const [picked, setPicked] = useState<string | null>(() => (ready.find((row) => row.source?.kind === "video") ?? ready[0])?.source?.key ?? null);
   const using = useMemo(() => skillsInUse(skills, rows), [skills, rows]);
   const orbiting = orbits(rows, understanding);
-  const source = ready.find((row) => row.source?.key === picked)?.source ?? null;
+  const source = (ready.find((row) => row.source?.key === picked) ?? ready.find((row) => row.source?.kind === "video") ?? ready[0])?.source ?? null;
+  const pending = rows.filter((row) => row.state === "working" || row.state === "trouble");
   const moments = ready.reduce((total, row) => total + (row.source?.moments.length ?? 0), 0);
   const stats: (readonly [string, string])[] = [
     [String(moments), moments === 1 ? "Moment" : "Moments"],
@@ -628,7 +654,7 @@ export function InsideCore({ origin, understanding, thinking, trouble, rows, ski
         </section>
 
         <div className="flex min-h-0 lg:order-2">
-          <Stage understanding={understanding} thinking={thinking} orbiting={orbiting} picked={picked} onPick={pick} stats={stats} onAnswer={onAnswer} />
+          <Stage understanding={understanding} thinking={thinking} orbiting={orbiting} picked={source?.key ?? null} onPick={pick} stats={stats} onAnswer={onAnswer} />
         </div>
 
         <section aria-label="Sources and talk" className="ux-card flex min-h-[420px] flex-col gap-3 p-4 lg:order-3">
@@ -640,7 +666,8 @@ export function InsideCore({ origin, understanding, thinking, trouble, rows, ski
               Talk · {talk.length}
             </button>
           </div>
-          {right === "source" ? <SourceView source={source} understanding={understanding} /> : <TalkLines talk={talk} thinking={thinking} />}
+          {right === "source" && pending.length > 0 && <Exploring rows={pending} />}
+          {right === "source" ? (source !== null || pending.length === 0) ? <SourceView source={source} understanding={understanding} /> : <span className="flex-1" /> : <TalkLines talk={talk} thinking={thinking} />}
           <Say thinking={thinking} onSend={say} />
         </section>
       </div>
