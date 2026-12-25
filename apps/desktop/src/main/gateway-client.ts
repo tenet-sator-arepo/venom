@@ -67,6 +67,7 @@ import {
   type Skill,
   type WebFound,
   type SearchRequest,
+  type StartJob,
   type Watched,
   type WatchRequest,
   type ConfirmationStrictness,
@@ -765,6 +766,10 @@ export class GatewayClient {
 
   async tasks(): Promise<TasksResult> {
     return this.#call(this.#api.request("GET", "/v1/tasks", { schema: TaskList, token: this.#token }), (list) => ({ ok: true, list }));
+  }
+
+  async startJob(job: StartJob): Promise<TaskResult> {
+    return this.#call(this.#api.request("POST", "/v1/jobs/start", { schema: Task, body: job, token: this.#token }), (task) => ({ ok: true, task }));
   }
 
   async drill(kind: DrillKind): Promise<TaskResult> {

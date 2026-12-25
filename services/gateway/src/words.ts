@@ -313,8 +313,12 @@ export function keepGoingWords(task: Task, made: number, more: number): string {
   return `I have made ${moves(made)} on ${quoted(task.request_text)} and I am not done yet, so I paused. Shall I keep going? Say yes for ${more} more, or no to stop here.`;
 }
 
+function spent(minutes: number): string {
+  return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`;
+}
+
 export function timeUpWords(task: Task, minutes: number): string {
-  return `I have worked on ${quoted(task.request_text)} for ${minutes} minutes, so I stopped there after ${moves(task.moves)}. Ask me again if you want me to carry on.`;
+  return `I have worked on ${quoted(task.request_text)} for ${spent(minutes)}, so I stopped there after ${moves(task.moves)}. Ask me again if you want me to carry on.`;
 }
 
 export function goalDeclinedWords(task: Task): string {

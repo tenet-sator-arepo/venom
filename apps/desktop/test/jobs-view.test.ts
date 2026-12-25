@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Comprehension, Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, jobToCard, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, thinkWaits, wasPasted, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
+import { answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, thinkWaits, wasPasted, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -77,16 +77,6 @@ describe("jobs as the user sees them", () => {
     expect(talkWaiting.title).toContain("microphone");
   });
 
-  it("shows a saved job as a ready, idle card", () => {
-    const card = jobToCard({ id: "j1", title: "Sort the wallet", description: "Sort the wallet", folder: null, files: [], notes: [], understanding: null, created_at: "2026-12-18T00:00:00Z" });
-    expect(card).toEqual({ id: "j1", title: "Sort the wallet", status: "Ready", running: false, percent: 0, moves: 0 });
-  });
-
-  it("shows how sure VENOM is on a saved job it already understood", () => {
-    const understanding: Comprehension = { goal: "One page on the wallet.", steps: ["Read it all."], deliverable: "A page", sure: 72, files: [], open: [], reply: null, look: [], sources: [], missing: [], sureness: null };
-    const card = jobToCard({ id: "j2", title: "Sum up the wallet", description: "Sum up the wallet", folder: null, files: [], notes: [], understanding, created_at: "2026-12-19T00:00:00Z" });
-    expect(card.percent).toBe(72);
-  });
 
 });
 

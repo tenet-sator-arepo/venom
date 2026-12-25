@@ -481,6 +481,34 @@ type Page = Annotated[str, Field(max_length=260, min_length=1)]
 type IntentKind = Literal["question", "task"]
 
 
+type PlanItem = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+
+
+type Deliverable = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+
+
+type Note3 = Annotated[str, Field(max_length=600, min_length=1, pattern="\\S")]
+
+
+type Where = Annotated[str, Field(max_length=2048, min_length=1, pattern="\\S")]
+
+
+type About = Annotated[str, Field(max_length=600, min_length=1, pattern="\\S")]
+
+
+type Point1 = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
+
+
+class JobSource(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=260, min_length=1, pattern="\\S")]
+    where: Where | None
+    about: About | None
+    points: Annotated[list[Point1], Field(max_length=12)]
+
+
 type Question = Annotated[str, Field(max_length=500, min_length=1)]
 
 
@@ -2093,6 +2121,16 @@ class Intent(BaseModel):
     whole: bool = False
 
 
+class JobBrief(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    plan: Annotated[list[PlanItem], Field(max_length=8)]
+    deliverable: Deliverable | None
+    notes: Annotated[list[Note3], Field(max_length=20)]
+    sources: Annotated[list[JobSource], Field(max_length=16)]
+
+
 class JudgeDone(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2562,6 +2600,16 @@ class SpeakReply(BaseModel):
     ]
     model: ModelName
     usage: TokenUsage
+
+
+class StartJob(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    goal: MessageText
+    title: Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
+    brief: JobBrief
+    resumes: UUID | None
 
 
 type StopScope = Annotated[StopAll | StopTask | StopDevice, Field(discriminator="kind")]
@@ -3402,6 +3450,7 @@ class MoveRequest(BaseModel):
         list[SavedPlace], Field(max_length=80, validate_default=True)
     ] = []
     skills: Annotated[list[SkillDraft], Field(max_length=3, validate_default=True)] = []
+    brief: JobBrief | None = None
     observation: Observation
 
 

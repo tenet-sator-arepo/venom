@@ -22,7 +22,8 @@ import { openDigestMemory, openWatchMemory, type SavedDigests, type SavedWatches
 import { comprehendLooking, linkSource, readForJob, youtubeLinks, type ReadingTools, type SeenPage } from "./job-reading.ts";
 import { explore, exploredFiles, shareRoom, type ExploredFile } from "./explore.ts";
 import { videoFrames } from "./video-frames.ts";
-import { listJobs as readJobsFile, removeJob as removeJobFile, saveJob as saveJobFile } from "./jobs-store.ts";
+import { runOf, startOf } from "./job-start.ts";
+import { changeJob, changeRun, dropFromPlan, listJobs as readJobsFile, readPlan, removeJob as removeJobFile, saveJob as saveJobFile, savePlan } from "./jobs-store.ts";
 import type { FindResult, JobAsk, NewJob } from "../shared/bridge.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
@@ -497,6 +498,9 @@ function wire(): void {
     }
   };
 
+  const jobsFile = join(app.getPath("userData"), "jobs.json");
+  const planFile = join(app.getPath("userData"), "job-plan.json");
+
   sessions.onChange(follow);
   gateway.onEvent((event) => {
     broadcast(channels.event, event);
@@ -504,6 +508,9 @@ function wire(): void {
     beckon.follow(event);
     blocker.follow(event);
     attention.follow(event);
+    if (event.type === "task" && event.task.kind === "goal" && event.task.status !== "running" && event.task.status !== "awaiting_confirmation") {
+      void changeRun(jobsFile, runOf(event.task)).catch(() => undefined);
+    }
   });
   blocker.onChange((state) => {
     broadcast(channels.blockerChanged, state);
@@ -707,7 +714,6 @@ function wire(): void {
     return comprehendLooking({ job, files: [...read.files, ...chosen.files], notes, talk }, new Map([...read.parts, ...chosen.parts]), (asked) => gateway.comprehend(asked));
   });
   handle(channels.readFile, (path) => (typeof path === "string" ? understand(path, userPlaces()) : { ok: false as const, reason: "VENOM could not open that file." }));
-  const jobsFile = join(app.getPath("userData"), "jobs.json");
   let digestMemory: Promise<SavedDigests> | null = null;
   const digests = (): Promise<SavedDigests> => (digestMemory ??= openDigestMemory(join(app.getPath("userData"), "digests.json")));
   const learnSkill = async (taught: string, source: SkillSource): Promise<void> => {
@@ -725,10 +731,35 @@ function wire(): void {
       folder: typeof input.folder === "string" ? input.folder : null,
       files: Array.isArray(input.files) ? input.files : [],
       notes: Array.isArray(input.notes) ? input.notes.filter((note): note is string => typeof note === "string") : [],
+      links: Array.isArray(input.links) ? input.links : [],
       understanding: understanding.success ? understanding.data : null,
     });
   });
-  handle(channels.removeJob, (id) => removeJobFile(jobsFile, typeof id === "string" ? id : ""));
+  handle(channels.removeJob, async (id) => {
+    if (typeof id === "string") {
+      await removeJobFile(jobsFile, id);
+      await dropFromPlan(planFile, id, jobsFile);
+    }
+  });
+  handle(channels.understoodJob, async (id, understanding) => {
+    const read = Comprehension.safeParse(understanding);
+    if (typeof id === "string" && read.success) {
+      await changeJob(jobsFile, id, { understanding: read.data });
+    }
+  });
+  handle(channels.startJob, async (id) => {
+    const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
+    if (job === undefined) {
+      return { ok: false as const, code: "not_found" as const, reason: "That job is no longer saved." };
+    }
+    const started = await gateway.startJob(startOf(job));
+    if (started.ok) {
+      await changeJob(jobsFile, job.id, { last: runOf(started.task) });
+    }
+    return started;
+  });
+  handle(channels.jobPlan, () => readPlan(planFile, jobsFile));
+  handle(channels.saveJobPlan, (plan) => savePlan(planFile, plan, jobsFile));
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));

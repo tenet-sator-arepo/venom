@@ -1,5 +1,6 @@
 import type {
   Skill,
+  TaskStatus,
   WatchMoment,
   WebFound,
   Account,
@@ -48,6 +49,7 @@ import type {
   RemoteSpot,
   ScreenSignal,
 } from "@venom/contracts";
+import type { JobPlan } from "./job-plan.ts";
 
 export type ConnectionState = "connecting" | "online" | "offline";
 
@@ -135,6 +137,17 @@ export interface SavedFile {
   readonly kind: FoundFile["kind"];
 }
 
+export interface SavedLink {
+  readonly name: string;
+  readonly ref: string;
+}
+
+export interface JobRun {
+  readonly task_id: string;
+  readonly status: TaskStatus;
+  readonly percent: number;
+}
+
 export interface Job {
   readonly id: string;
   readonly title: string;
@@ -142,7 +155,10 @@ export interface Job {
   readonly folder: string | null;
   readonly files: readonly SavedFile[];
   readonly notes: readonly string[];
+  readonly links: readonly SavedLink[];
   readonly understanding: Comprehension | null;
+  readonly tone: number;
+  readonly last: JobRun | null;
   readonly created_at: string;
 }
 
@@ -151,6 +167,7 @@ export interface NewJob {
   readonly folder: string | null;
   readonly files: readonly SavedFile[];
   readonly notes: readonly string[];
+  readonly links: readonly SavedLink[];
   readonly understanding: Comprehension | null;
 }
 
@@ -342,6 +359,10 @@ export interface VenomBridge {
   listJobs(): Promise<readonly Job[]>;
   saveJob(job: NewJob): Promise<Job>;
   removeJob(id: string): Promise<void>;
+  understoodJob(id: string, understanding: Comprehension): Promise<void>;
+  startJob(id: string): Promise<TaskResult>;
+  jobPlan(): Promise<JobPlan>;
+  saveJobPlan(plan: JobPlan): Promise<JobPlan>;
   screenSignal(toDeviceId: string, sessionId: string, signal: ScreenSignal): Promise<StepResult>;
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
@@ -454,6 +475,10 @@ export const channels = {
   listJobs: "venom:list-jobs",
   saveJob: "venom:save-job",
   removeJob: "venom:remove-job",
+  understoodJob: "venom:understood-job",
+  startJob: "venom:start-job",
+  jobPlan: "venom:job-plan",
+  saveJobPlan: "venom:save-job-plan",
   screenSignal: "venom:screen-signal",
   remoteSession: "venom:remote-session",
   remote: "venom:remote",

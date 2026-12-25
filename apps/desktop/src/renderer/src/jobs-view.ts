@@ -1,5 +1,5 @@
 import type { Comprehension, Task, TaskStatus } from "@venom/contracts";
-import type { Job, JobLine } from "../../shared/bridge.ts";
+import type { JobLine } from "../../shared/bridge.ts";
 
 export interface JobCard {
   readonly id: string;
@@ -51,9 +51,6 @@ export function canHand(text: string): boolean {
   return text.trim().length > 0;
 }
 
-export function jobToCard(job: Job): JobCard {
-  return { id: job.id, title: job.title, status: "Ready", running: false, percent: job.understanding?.sure ?? 0, moves: 0 };
-}
 
 export const talkWaiting = {
   title: "Talk is waiting on your microphone",

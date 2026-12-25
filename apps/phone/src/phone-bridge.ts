@@ -6,6 +6,7 @@ import { HaltController } from "@desktop/main/halt.ts";
 import { Onboarding } from "@desktop/main/onboarding.ts";
 import { expiredNotice, removedNotice, SessionManager } from "@desktop/main/session-manager.ts";
 import type { AuthView, Failure, SaveResult, VenomBridge, WakeView } from "@desktop/shared/bridge.ts";
+import { emptyPlan } from "@desktop/shared/job-plan.ts";
 import { newPhoneKeys } from "./phone-keys.ts";
 import { phoneLink } from "./phone-link.ts";
 import { PhoneCredentialStore, type PhoneStorage } from "./phone-store.ts";
@@ -166,6 +167,10 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
       throw new Error("Jobs are saved on the computer, not from the phone yet.");
     },
     removeJob: async () => undefined,
+    understoodJob: async () => undefined,
+    startJob: async () => ({ ok: false, code: "invalid_request", reason: "VENOM starts saved jobs on the computer, not from the phone yet." }),
+    jobPlan: async () => emptyPlan(new Date()),
+    saveJobPlan: async (plan) => plan,
     screenSignal: (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal),
     remoteSession: (deviceId, on) => gateway.remoteSession(deviceId, on),
     remote: (deviceId, action) => gateway.remote(deviceId, action),

@@ -3470,6 +3470,112 @@
         "task"
       ]
     },
+    "JobBrief": {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "\\S"
+          }
+        },
+        "deliverable": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "\\S"
+          }
+        },
+        "sources": {
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JobSource"
+          }
+        }
+      },
+      "required": [
+        "plan",
+        "deliverable",
+        "notes",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "JobSource": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260,
+          "pattern": "\\S"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "about": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600,
+              "pattern": "\\S"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "points": {
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "where",
+        "about",
+        "points"
+      ],
+      "additionalProperties": false
+    },
     "JudgeDone": {
       "type": "object",
       "properties": {
@@ -4896,6 +5002,17 @@
           "items": {
             "$ref": "#/$defs/SkillDraft"
           }
+        },
+        "brief": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "observation": {
           "$ref": "#/$defs/Observation"
@@ -8287,6 +8404,41 @@
       "required": [
         "command_id",
         "spot"
+      ],
+      "additionalProperties": false
+    },
+    "StartJob": {
+      "type": "object",
+      "properties": {
+        "goal": {
+          "$ref": "#/$defs/MessageText"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "\\S"
+        },
+        "brief": {
+          "$ref": "#/$defs/JobBrief"
+        },
+        "resumes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "goal",
+        "title",
+        "brief",
+        "resumes"
       ],
       "additionalProperties": false
     },

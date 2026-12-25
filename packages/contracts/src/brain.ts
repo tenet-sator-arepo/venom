@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AdvisorBrief, advisorLimits } from "./advisors.ts";
 import { BlockerKind, MessageText } from "./gateway.ts";
 import { FollowHowTo, HowToChoice, howToLimits, HowToPick, TaughtHowTo, TaughtLine } from "./howtos.ts";
+import { JobBrief } from "./jobs.ts";
 import { MemoryContext } from "./memory.ts";
 import { EngineId, EngineLevel, ModelName, scoreLimits } from "./power.ts";
 import { Id } from "./primitives.ts";
@@ -295,6 +296,7 @@ export const MoveRequest = z
     rules: z.array(RuleWords).max(ruleLimits.rules).default([]),
     places: z.array(SavedPlace).max(screenLimits.places).default([]),
     skills: z.array(SkillDraft).max(skillLimits.briefs).default([]),
+    brief: JobBrief.nullable().default(null),
     observation: Observation,
   })
   .register(contracts, { id: "MoveRequest" });

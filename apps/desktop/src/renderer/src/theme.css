@@ -2604,3 +2604,549 @@ html[data-theme="light"] .jobcard {
     }
   }
 }
+
+@layer components {
+  .orbit {
+    --orbit-0: #ff5fa8;
+    --orbit-1: #4fb0ff;
+    --orbit-2: #ffb52e;
+    --orbit-3: #b57bff;
+    --orbit-4: #2de0c8;
+    --orbit-5: #ff7a59;
+    --orbit-on: #02100a;
+    --orbit-track: rgba(120, 255, 165, 0.08);
+    --orbit-hair: rgba(120, 255, 165, 0.17);
+    --orbit-night: rgba(0, 0, 0, 0.45);
+    --orbit-chip: rgba(8, 26, 15, 0.72);
+    --orbit-hub: radial-gradient(60% 70% at 52% 50%, #06210f, transparent);
+    position: relative;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1 1 0%;
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    container: orbit / inline-size;
+    color: var(--color-ink);
+  }
+
+  html[data-theme="light"] .orbit {
+    --orbit-0: #d42a7c;
+    --orbit-1: #1677d2;
+    --orbit-2: #bd7400;
+    --orbit-3: #7c3fd8;
+    --orbit-4: #07897c;
+    --orbit-5: #cc4a26;
+    --orbit-on: #ffffff;
+    --orbit-track: rgba(8, 110, 45, 0.08);
+    --orbit-hair: rgba(8, 110, 45, 0.22);
+    --orbit-night: rgba(10, 60, 35, 0.11);
+    --orbit-chip: rgba(255, 255, 255, 0.82);
+    --orbit-hub: radial-gradient(60% 70% at 52% 50%, #c6f5d5, transparent);
+  }
+
+  .orbit-page {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    flex: 1 1 0%;
+    grid-template: 48px minmax(0, 1fr) 66px / 272px minmax(0, 1fr) 196px;
+    gap: 8px 10px;
+    overflow: hidden;
+    padding: 14px 22px 16px;
+    background: var(--orbit-hub);
+  }
+
+  .orbit-top {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .orbit-top > h2 {
+    margin-right: auto;
+    font-size: 30px;
+    font-weight: 800;
+    font-style: italic;
+    line-height: 1;
+  }
+
+  .orbit-planets {
+    z-index: 2;
+    align-self: center;
+    max-height: 100%;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    padding: 4px 4px 4px 14px;
+  }
+
+  .orbit-planet {
+    display: flex;
+    width: 100%;
+    height: 66px;
+    margin-bottom: 9px;
+    align-items: center;
+    gap: 14px;
+    border-radius: 40px;
+    padding: 5px;
+    text-align: left;
+    touch-action: pan-y;
+    user-select: none;
+  }
+
+  .orbit-planet[aria-pressed="true"] {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 28%, transparent), transparent);
+  }
+
+  .orbit-planet b,
+  .orbit-day b {
+    display: block;
+    overflow: hidden;
+    font-size: 15.5px;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .orbit-planet b {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .orbit-planet small,
+  .orbit-day small {
+    font-size: 13.5px;
+    color: var(--color-ink-muted);
+  }
+
+  .orbit .orbit-gold {
+    font-weight: 600;
+    color: var(--holo-gold);
+  }
+
+  .orbit-ball {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    flex: none;
+    border-radius: 50%;
+    background: radial-gradient(circle at 34% 26%, #fff, color-mix(in srgb, var(--tone) 78%, #fff) 22%, var(--tone) 50%, color-mix(in srgb, var(--tone) 35%, #000));
+    box-shadow: 0 0 26px -6px var(--tone);
+    transition: transform 0.2s var(--ease-ui);
+  }
+
+  .orbit-ball::after {
+    content: "";
+    position: absolute;
+    inset: 27% -18%;
+    border: 2px solid var(--tone);
+    border-radius: 50%;
+    opacity: 0.75;
+    transform: rotate(-20deg);
+  }
+
+  .orbit-planet:hover .orbit-ball {
+    transform: scale(1.07);
+  }
+
+  .orbit-ball-live {
+    animation: holo-breathe 1.6s ease-in-out infinite;
+  }
+
+  .orbit-ball-small {
+    width: 34px;
+    height: 34px;
+    margin: 0 8px;
+  }
+
+  .orbit-ghost {
+    position: fixed;
+    z-index: 60;
+    margin: -27px;
+    pointer-events: none;
+  }
+
+  .orbit-dial {
+    position: relative;
+    min-height: 0;
+  }
+
+  .orbit-dial > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    user-select: none;
+  }
+
+  .orbit-dial text {
+    fill: var(--color-ink);
+    font-family: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", var(--font-sans);
+  }
+
+  .orbit-dial .orbit-soft {
+    fill: var(--color-ink-muted);
+  }
+
+  .orbit-turn,
+  .orbit-turn-back {
+    transform-origin: 310px 310px;
+    animation: holo-spin 70s linear infinite;
+  }
+
+  .orbit-turn-back {
+    animation: holo-spin 46s linear infinite reverse;
+  }
+
+  .orbit-live .orbit-turn {
+    animation-duration: 16s;
+  }
+
+  .orbit-live .orbit-turn-back {
+    animation-duration: 9s;
+  }
+
+  .orbit-comet {
+    fill: var(--holo-neon);
+    filter: drop-shadow(0 0 7px var(--holo-neon));
+  }
+
+  .orbit-track,
+  .orbit-night {
+    fill: none;
+    stroke: var(--orbit-track);
+    stroke-width: 54;
+  }
+
+  .orbit-night {
+    stroke: var(--orbit-night);
+  }
+
+  .orbit-hair {
+    fill: none;
+    stroke: var(--orbit-hair);
+  }
+
+  .orbit-tick {
+    stroke: var(--color-ink-muted);
+  }
+
+  .orbit-sun {
+    fill: var(--holo-gold);
+    stroke: var(--holo-gold);
+  }
+
+  .orbit-moon {
+    fill: var(--color-ink-muted);
+  }
+
+  .orbit-dots {
+    fill: none;
+    stroke: url(#orbit-rim);
+    stroke-width: 2;
+    stroke-dasharray: 3 10;
+  }
+
+  .orbit-break {
+    fill: none;
+    stroke: var(--holo-ink-neon);
+    stroke-width: 2.5;
+    stroke-dasharray: 1 9;
+    stroke-linecap: round;
+  }
+
+  .orbit-block {
+    cursor: grab;
+    outline: none;
+    touch-action: none;
+  }
+
+  .orbit-block:active {
+    cursor: grabbing;
+  }
+
+  .orbit-block > path {
+    fill: none;
+  }
+
+  .orbit-block-glow {
+    stroke: var(--tone);
+    stroke-width: 54;
+    opacity: 0.22;
+  }
+
+  .orbit-block:hover .orbit-block-glow,
+  .orbit-block:focus-visible .orbit-block-glow {
+    opacity: 0.5;
+  }
+
+  .orbit-block-body {
+    stroke: var(--tone);
+    stroke-width: 42;
+  }
+
+  .orbit-block-shine {
+    stroke: #fff;
+    stroke-width: 4;
+    opacity: 0.45;
+  }
+
+  .orbit-dial .orbit-block-name {
+    fill: var(--orbit-on);
+    font-size: 15.5px;
+    font-weight: 800;
+    pointer-events: none;
+  }
+
+  .orbit-block-end {
+    fill: #fff;
+    stroke: var(--tone);
+    stroke-width: 4;
+    cursor: ew-resize;
+  }
+
+  .orbit-cell {
+    fill: none;
+    stroke: var(--orbit-track);
+    stroke-width: 13;
+    stroke-linecap: round;
+  }
+
+  .orbit-cell-full {
+    stroke: var(--holo-ink-neon);
+    filter: drop-shadow(0 0 7px var(--holo-ink-neon));
+  }
+
+  .orbit-cell-warn {
+    stroke: var(--holo-gold);
+    filter: drop-shadow(0 0 9px var(--holo-gold));
+  }
+
+  .orbit-hand {
+    fill: var(--color-ink);
+    stroke: var(--color-ink);
+    stroke-width: 3;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px var(--holo-neon));
+    pointer-events: none;
+  }
+
+  .orbit-core {
+    cursor: pointer;
+    outline: none;
+    transform-origin: 310px 310px;
+  }
+
+  .orbit-core-ball {
+    filter: drop-shadow(0 0 26px rgba(34, 229, 95, 0.55));
+  }
+
+  .orbit-core:hover .orbit-core-ball {
+    filter: drop-shadow(0 0 40px rgba(34, 229, 95, 0.9));
+  }
+
+  .orbit-core:focus-visible .orbit-core-ball {
+    stroke: var(--color-ink);
+    stroke-width: 4;
+  }
+
+  .orbit-dial .orbit-core > text {
+    fill: #02180a;
+  }
+
+  .orbit-play,
+  .orbit-pulse {
+    fill: #02180a;
+    stroke: #02180a;
+    stroke-width: 6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .orbit-pulse {
+    fill: none;
+  }
+
+  .orbit-done {
+    fill: none;
+    stroke: var(--tone);
+    stroke-width: 7;
+    transition: stroke-dasharray 0.6s var(--ease-ui);
+  }
+
+  .orbit-week {
+    z-index: 2;
+    display: grid;
+    align-self: center;
+    gap: 4px;
+  }
+
+  .orbit-day {
+    display: flex;
+    height: 54px;
+    align-items: center;
+    gap: 12px;
+    border-radius: 40px;
+    padding: 3px 6px;
+    text-align: left;
+  }
+
+  .orbit-day[aria-pressed="true"] {
+    background: linear-gradient(270deg, color-mix(in srgb, var(--holo-neon) 26%, transparent), transparent);
+  }
+
+  .orbit-day > svg {
+    width: 46px;
+    height: 46px;
+    flex: none;
+    overflow: visible;
+  }
+
+  .orbit-day-track {
+    fill: var(--orbit-chip);
+    stroke: var(--orbit-hair);
+    stroke-width: 7;
+  }
+
+  .orbit-foot {
+    grid-column: 1 / -1;
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .orbit-bar {
+    display: flex;
+    height: 58px;
+    min-width: 0;
+    flex: 1 1 0%;
+    align-items: center;
+    gap: 9px;
+    border: 2px solid #17d84a;
+    border-radius: 40px;
+    background: var(--orbit-chip);
+    padding: 0 8px;
+    box-shadow: 0 0 26px -8px #22e55f;
+  }
+
+  .orbit-bar > p {
+    min-width: 0;
+    flex: 1 1 0%;
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .orbit-loop {
+    position: relative;
+    display: grid;
+    width: 210px;
+    height: 74px;
+    flex: none;
+    grid-template-columns: 1fr 1fr;
+    place-items: center;
+  }
+
+  .orbit-loop > svg {
+    position: absolute;
+    inset: 0;
+    overflow: visible;
+    fill: none;
+  }
+
+  .orbit-loop > button {
+    position: relative;
+    border-radius: 99px;
+    padding: 3px 9px;
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  .orbit-loop > button[aria-pressed="true"] {
+    background: #1fc557;
+    color: #02180a;
+  }
+
+  .orbit-loop-track {
+    stroke: var(--orbit-track);
+    stroke-width: 13;
+  }
+
+  .orbit-loop-line {
+    stroke: #1fc557;
+    stroke-width: 3;
+  }
+
+  .orbit-loop-spark {
+    offset-path: path("M105 37C125 6 190 2 194 37S125 68 105 37 20 2 16 37 85 68 105 37");
+    animation: orbit-loop 6s linear infinite;
+  }
+
+  @container orbit (max-width: 940px) {
+    .orbit-page {
+      grid-template: none / minmax(0, 1fr);
+      grid-auto-rows: max-content;
+      align-content: start;
+      overflow-y: auto;
+      padding: 14px;
+    }
+
+    .orbit-top,
+    .orbit-foot {
+      flex-wrap: wrap;
+    }
+
+    .orbit-dial {
+      aspect-ratio: 1;
+      max-height: 620px;
+      order: 1;
+    }
+
+    .orbit-planets {
+      max-height: none;
+      overflow: visible;
+    }
+
+    .orbit-planets,
+    .orbit-week,
+    .orbit-foot {
+      order: 2;
+    }
+
+    .orbit-planets > li,
+    .orbit-day {
+      margin-left: 0 !important;
+    }
+
+    .orbit-week {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .orbit-bar {
+      flex-basis: 100%;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .orbit-turn,
+    .orbit-turn-back,
+    .orbit-ball-live,
+    .orbit-loop-spark {
+      animation: none;
+    }
+  }
+}
+
+@keyframes orbit-loop {
+  to {
+    offset-distance: 100%;
+  }
+}

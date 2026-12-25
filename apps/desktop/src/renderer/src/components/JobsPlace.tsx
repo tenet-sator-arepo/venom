@@ -1,95 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Comprehension, Skill } from "@venom/contracts";
-import type { Explored, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
+import type { Comprehension, Skill, Task } from "@venom/contracts";
+import type { Explored, Job, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
+import type { JobPlan } from "../../../shared/job-plan.ts";
 import { readyKeys, readyPaths, sameEntry, searchesPerJob, withoutFailed, type ExploreRow, type ExploreTab } from "../explore-view.ts";
-import { answerWords, canHand, clockWords, jobStamp, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, wasPasted, type JobActivity, type JobCard, type TalkLine } from "../jobs-view.ts";
-import { button, mark } from "../ui.ts";
-import { Icon } from "./Icon.tsx";
+import { answerWords, canHand, clockWords, jobStamp, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, wasPasted, type JobActivity, type TalkLine } from "../jobs-view.ts";
+import { button } from "../ui.ts";
 import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
+import { JobsOrbit } from "./JobsOrbit.tsx";
 import { JobWrite } from "./JobWrite.tsx";
-import { Place } from "./Place.tsx";
 import { UnderstoodPill, type PanelSize } from "./UnderstoodCard.tsx";
 
 export interface JobsPlaceProps {
-  readonly jobs: readonly JobCard[];
-  readonly onSave: (job: NewJob) => void;
+  readonly jobs: readonly Job[];
+  readonly tasks: ReadonlyMap<string, Task>;
+  readonly plan: JobPlan;
+  readonly doing: (taskId: string) => string | null;
+  readonly asking: (taskId: string) => boolean;
+  readonly onPlan: (plan: JobPlan) => void;
+  readonly onStart: (id: string) => Promise<string | null>;
+  readonly onStop: (taskId: string) => void;
+  readonly onWatch: () => void;
+  readonly onRemove: (id: string) => void;
+  readonly onSave: (job: NewJob) => Promise<Job | null>;
+  readonly onUnderstood: (id: string, understanding: Comprehension) => Promise<void>;
   readonly onExplore: (entry: string, job: string, web: boolean) => Promise<Explored>;
   readonly onSkills: () => Promise<readonly Skill[]>;
   readonly onComprehend: (ask: JobAsk) => Promise<JobUnderstanding>;
 }
 
 const notesLimit = 20;
-
-function Ring({ percent }: { readonly percent: number }) {
-  const span = 138;
-  const off = span - (span * Math.max(0, Math.min(100, percent))) / 100;
-  return (
-    <span className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
-      <svg width="52" height="52" className="-rotate-90">
-        <circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="5" />
-        <circle cx="26" cy="26" r="22" fill="none" stroke="var(--color-green-500)" strokeWidth="5" strokeLinecap="round" strokeDasharray={span} strokeDashoffset={off} />
-      </svg>
-      <span className="absolute font-mono text-[12px] font-bold text-green-300">{percent}%</span>
-    </span>
-  );
-}
-
-function Home({ jobs, onWrite, onTalk }: { readonly jobs: readonly JobCard[]; readonly onWrite: () => void; readonly onTalk: () => void }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <button type="button" onClick={onWrite} className="glass group relative flex min-h-[220px] flex-col overflow-hidden rounded-panel p-6 text-left transition-[transform,border-color,box-shadow] duration-300 ease-ui hover:-translate-y-0.5 hover:border-green-400/50 hover:shadow-glow">
-          <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_80%_0%,rgba(34,229,95,0.16),transparent_70%)]" />
-          <span className="tile-green relative mb-4 grid h-11 w-11 place-items-center rounded-[13px]">
-            <Icon name="prompt" className="h-[21px] w-[21px]" />
-          </span>
-          <h2 className="relative text-[26px] font-bold text-ink">Write the job</h2>
-          <p className="relative mt-2 max-w-[34ch] text-[14px] text-ink-muted">Type it in your own words. Point VENOM at your files and let it read them.</p>
-          <span className="relative mt-auto inline-flex items-center gap-2 self-start rounded-full bg-linear-to-b from-green-300 to-green-600 px-5 py-2.5 text-[15px] font-bold text-on-accent shadow-glow">
-            Write
-            <Icon name="arrow" className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />
-          </span>
-        </button>
-
-        <button type="button" onClick={onTalk} className="glass group relative flex min-h-[220px] flex-col overflow-hidden rounded-panel p-6 text-left transition-[transform,border-color,box-shadow] duration-300 ease-ui hover:-translate-y-0.5 hover:border-green-400/50">
-          <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_60%_at_80%_0%,rgba(125,166,255,0.16),transparent_70%)]" />
-          <span className="absolute top-5 right-6 h-[70px] w-[70px] animate-pulse rounded-full bg-[radial-gradient(circle_at_40%_35%,#bfe0ff,#5aa0ff_55%,#1665e0)] shadow-[0_0_30px_-4px_rgba(90,160,255,0.8)] motion-reduce:animate-none" />
-          <span className="mb-4 h-11" aria-hidden="true" />
-          <h2 className="relative text-[26px] font-bold text-ink">Talk the job</h2>
-          <p className="relative mt-2 max-w-[34ch] text-[14px] text-ink-muted">Just speak. Show VENOM things on your screen while it watches, listens and takes notes.</p>
-          <span className="glass relative mt-auto inline-flex items-center gap-2 self-start rounded-full px-5 py-2.5 text-[15px] font-semibold text-ink">
-            Talk
-            <Icon name="mic" className="h-4 w-4" />
-          </span>
-        </button>
-      </div>
-
-      <section aria-label="Your jobs" className="flex flex-col gap-2.5">
-        <div className="hud mx-1 text-green-300">Your jobs</div>
-        {jobs.length === 0 ? (
-          <div className="glass rounded-panel px-5 py-10 text-center text-[14px] text-ink-muted">No jobs yet. Write one above and VENOM keeps it here.</div>
-        ) : (
-          jobs.map((job) => (
-            <div key={job.id} className="glass flex items-center gap-4 rounded-panel px-5 py-4">
-              <Ring percent={job.percent} />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <h3 className="truncate text-[16px] font-bold text-ink">{job.title}</h3>
-                <span className="mt-0.5 font-mono text-[12px] text-ink-muted">
-                  {job.moves} {job.moves === 1 ? "move" : "moves"}
-                </span>
-              </div>
-              <span className={job.running ? mark.tag : "font-mono text-[11px] tracking-[0.12em] text-ink-muted uppercase"}>
-                {job.running && <span className="led h-1.5 w-1.5" />}
-                {job.status}
-              </span>
-            </div>
-          ))
-        )}
-      </section>
-    </div>
-  );
-}
+const notSaved = "VENOM could not save this job. Your words are still here, try again.";
 
 function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   return createPortal(
@@ -107,7 +48,10 @@ function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
+export function JobsPlace({ jobs, tasks, plan, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [reading, setReading] = useState<ReadonlySet<string>>(new Set());
+  const [saving, setSaving] = useState(false);
   const [view, setView] = useState<"home" | "write">("home");
   const [desc, setDesc] = useState("");
   const [entry, setEntry] = useState("");
@@ -132,6 +76,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
   const said = useRef(0);
   const made = useRef(0);
   const session = useRef(0);
+  const going = useRef<{ readonly stamp: string; readonly answer: Promise<JobUnderstanding> } | null>(null);
 
   const paths = readyPaths(rows);
   const explored = readyKeys(rows);
@@ -212,7 +157,9 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
       const mine = session.current;
       const stamped = jobStamp(desc, [...paths, ...explored]);
       setTried(stamped);
-      const result = await onComprehend({ job: desc, paths, explored, notes: nextNotes, talk: talkToSend(nextTalk) });
+      const answer = onComprehend({ job: desc, paths, explored, notes: nextNotes, talk: talkToSend(nextTalk) });
+      going.current = { stamp: stamped, answer };
+      const result = await answer;
       if (mine !== session.current) {
         return;
       }
@@ -284,14 +231,40 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     [line, notes, talk, think, thinking],
   );
 
-  const save = useCallback(() => {
-    if (!canHand(desc)) {
+  const finishReading = useCallback(
+    async (id: string, answer: Promise<JobUnderstanding>) => {
+      setReading((ids) => new Set(ids).add(id));
+      const result = await answer.catch(() => null);
+      if (result?.ok === true) {
+        await onUnderstood(id, result.understanding);
+      }
+      setReading((ids) => new Set([...ids].filter((other) => other !== id)));
+    },
+    [onUnderstood],
+  );
+
+  const save = useCallback(async () => {
+    if (!canHand(desc) || saving) {
       return;
     }
     const files = paths.map((path) => ({ name: path.split(/[\\/]/u).pop() ?? path, path, kind: "other" as const }));
     const folder = rows.find((row) => row.source?.kind === "folder")?.source?.ref ?? null;
-    const links = rows.flatMap((row) => (row.state === "ready" && row.source !== null && (row.source.kind === "video" || row.source.kind === "page") ? [`Explored: ${row.source.ref}`] : []));
-    onSave({ description: desc, folder, files, notes: [...notes, ...links].slice(-notesLimit), understanding: fresh ? understanding : null });
+    const links = rows.flatMap((row) => (row.state === "ready" && row.source !== null && (row.source.kind === "video" || row.source.kind === "page") ? [{ name: row.source.name, ref: row.source.ref }] : []));
+    const known = thought.current?.job === desc.trim() ? understanding : null;
+    const asked = { job: desc, paths, explored, notes, talk: talkToSend(talk) };
+    const underway = thinking && going.current?.stamp === current ? going.current.answer : null;
+    setSaving(true);
+    const saved = await onSave({ description: desc, folder, files, notes, links, understanding: known });
+    setSaving(false);
+    if (saved === null) {
+      setTrouble(notSaved);
+      note(notSaved, "trouble");
+      return;
+    }
+    if (!fresh) {
+      void finishReading(saved.id, underway ?? onComprehend(asked));
+    }
+    setPicked(saved.id);
     setDesc("");
     setEntry("");
     setRows([]);
@@ -308,7 +281,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
     setTrouble(null);
     setPanel("small");
     setView("home");
-  }, [desc, fresh, notes, onSave, paths, rows, understanding]);
+  }, [current, desc, explored, finishReading, fresh, note, notes, onComprehend, onSave, paths, rows, saving, talk, thinking, understanding]);
 
   if (view === "write") {
     return (
@@ -346,7 +319,7 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
           }}
           onInside={enter}
           onBack={() => setView("home")}
-          onSave={save}
+          onSave={() => void save()}
         />
         {panel === "min" && <UnderstoodPill understanding={canHand(desc) ? understanding : null} thinking={thinking} onOpen={() => setPanel("small")} />}
         {panel === "full" && (
@@ -371,9 +344,23 @@ export function JobsPlace({ jobs, onSave, onExplore, onSkills, onComprehend }: J
 
   return (
     <>
-      <Place title="Jobs" icon="list" eyebrow="VENOM" width="wide">
-        <Home jobs={jobs} onWrite={() => setView("write")} onTalk={() => setTalking(true)} />
-      </Place>
+      <JobsOrbit
+        jobs={jobs}
+        tasks={tasks}
+        plan={plan}
+        picked={picked}
+        reading={reading}
+        doing={doing}
+        asking={asking}
+        onPick={setPicked}
+        onPlan={onPlan}
+        onStart={onStart}
+        onStop={onStop}
+        onWatch={onWatch}
+        onRemove={onRemove}
+        onWrite={() => setView("write")}
+        onTalk={() => setTalking(true)}
+      />
       {talking && <TalkWaiting onClose={() => setTalking(false)} />}
     </>
   );

@@ -1,11 +1,11 @@
-import type { Account, ChatDocument, Device, SkippableEffect, Task } from "@venom/contracts";
+import type { Account, ChatDocument, Comprehension, Device, SkippableEffect, Task } from "@venom/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import type { Job, NewJob, VenomBridge } from "../../../shared/bridge.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { isAnswering } from "../conversation.ts";
 import { isOpen, liveOutput, moveOf, movesOf, taskCount, type TasksState } from "../tasks-state.ts";
-import { jobToCard } from "../jobs-view.ts";
+import { emptyPlan, type JobPlan } from "../../../shared/job-plan.ts";
 import { unseenCount } from "../later-state.ts";
 import { awakeFor, controllerWords, watcherWords } from "../live-screen.ts";
 import { useDevices } from "../use-devices.ts";
@@ -132,13 +132,51 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   useEffect(() => {
     loadJobs();
   }, [loadJobs]);
-  const placeJobs = useMemo(() => savedJobs.map(jobToCard), [savedJobs]);
   const saveJob = useCallback(
-    (input: NewJob) => {
-      void bridge.saveJob(input).then(loadJobs).catch(() => undefined);
+    async (input: NewJob): Promise<Job | null> => {
+      const saved = await bridge.saveJob(input).catch(() => null);
+      loadJobs();
+      return saved;
     },
     [bridge, loadJobs],
   );
+  const understoodJob = useCallback(
+    async (id: string, understanding: Comprehension) => {
+      await bridge.understoodJob(id, understanding).catch(() => undefined);
+      loadJobs();
+    },
+    [bridge, loadJobs],
+  );
+  const startJob = useCallback(
+    async (id: string): Promise<string | null> => {
+      const started = await bridge.startJob(id).catch(() => null);
+      loadJobs();
+      return started === null ? "VENOM could not start this job. Try again in a moment." : started.ok ? null : started.reason;
+    },
+    [bridge, loadJobs],
+  );
+  const [jobPlan, setJobPlan] = useState<JobPlan>(() => emptyPlan(new Date()));
+  useEffect(() => {
+    void bridge.jobPlan().then(setJobPlan).catch(() => undefined);
+  }, [bridge]);
+  const saveJobPlan = useCallback(
+    (plan: JobPlan) => {
+      setJobPlan(plan);
+      void bridge.saveJobPlan(plan).catch(() => bridge.jobPlan().then(setJobPlan).catch(() => undefined));
+    },
+    [bridge],
+  );
+  const removeJob = useCallback(
+    async (id: string) => {
+      await bridge.removeJob(id).catch(() => undefined);
+      loadJobs();
+      void bridge.jobPlan().then(setJobPlan).catch(() => undefined);
+    },
+    [bridge, loadJobs],
+  );
+  const lastMove = useCallback((taskId: string) => movesOf(state, taskId).at(-1) ?? null, [state]);
+  const doingNow = useCallback((taskId: string) => lastMove(taskId)?.intent ?? null, [lastMove]);
+  const askingNow = useCallback((taskId: string) => lastMove(taskId)?.status === "asking", [lastMove]);
   const signals = useMemo(() => ({ waiting: taskCount(state).needsYou, working: goalsOf(state).some(isOpen), later: unseenCount(later.items) }), [state, later.items]);
   const engine = power.power === null ? null : engineName(power.engines, power.power);
   const live = useLiveScreen(bridge, devices.devices, device.id, connection, place === "screen");
@@ -238,7 +276,25 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             {place === "devices" && <DevicesPlace state={devices} />}
             {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
-            {place === "jobs" && <JobsPlace jobs={placeJobs} onSave={saveJob} onExplore={(entry, job, web) => bridge.explore(entry, job, web)} onSkills={skillsOf} onComprehend={(ask) => bridge.comprehendJob(ask)} />}
+            {place === "jobs" && (
+              <JobsPlace
+                jobs={savedJobs}
+                tasks={state.tasks}
+                plan={jobPlan}
+                doing={doingNow}
+                asking={askingNow}
+                onPlan={saveJobPlan}
+                onStart={startJob}
+                onStop={(taskId) => void stopTask(taskId)}
+                onWatch={() => setPlace("screen")}
+                onRemove={(id) => void removeJob(id)}
+                onSave={saveJob}
+                onUnderstood={understoodJob}
+                onExplore={(entry, job, web) => bridge.explore(entry, job, web)}
+                onSkills={skillsOf}
+                onComprehend={(ask) => bridge.comprehendJob(ask)}
+              />
+            )}
           </main>
         )}
       </div>

@@ -3,6 +3,7 @@ import {
   MoveRequest,
   nothingChanged,
   guardLimits,
+  jobLimits,
   pauseLimits,
   screenLimits,
   unsealedWords,
@@ -30,6 +31,7 @@ import {
   type NextMove,
   type ChecklistStep,
   type GoalQuestion,
+  type JobBrief,
   type Observation,
   type ObservationReport,
   type PauseStage,
@@ -126,6 +128,8 @@ import {
 export interface LoopLimits {
   readonly moves: number;
   readonly totalMs: number;
+  readonly jobMoves: number;
+  readonly jobMs: number;
   readonly failuresInARow: number;
   readonly retryMs: number;
   readonly graceMs: number;
@@ -181,7 +185,14 @@ interface Heard {
   readonly text: string;
 }
 
+interface Work {
+  readonly brief: JobBrief | null;
+  readonly moves: number;
+  readonly totalMs: number;
+}
+
 interface Driving {
+  readonly work: Work;
   readonly accountId: string;
   readonly taskId: string;
   readonly targetId: string;
@@ -285,6 +296,8 @@ type Looked = { readonly kind: "seen"; readonly observation: Observation } | { r
 const defaults: LoopLimits = {
   moves: screenLimits.moves,
   totalMs: 20 * 60_000,
+  jobMoves: jobLimits.moves,
+  jobMs: jobLimits.hoursADay * 60 * 60_000,
   failuresInARow: 3,
   retryMs: 3000,
   graceMs: 15_000,
@@ -303,6 +316,8 @@ interface Diagnosis {
 }
 
 const longestThinkingWaitMs = 30_000;
+
+const rememberedBriefs = 50;
 
 export const settleLooks = 2;
 export const glancesPerMove = 2;
@@ -556,6 +571,7 @@ export class GoalLoop {
   readonly #awaiting = new Map<string, Awaiting>();
   readonly #driving = new Map<string, Driving>();
   readonly #resuming = new Map<string, string>();
+  readonly #briefs = new Map<string, JobBrief>();
   readonly #locked = new Set<string>();
 
   constructor(options: LoopOptions) {
@@ -587,23 +603,35 @@ export class GoalLoop {
     return this.#options.goals.resumable(accountId);
   }
 
-  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null, whole = false, page: string | null = null): void {
+  run(task: Task, target: Device, requestId: string, needs: EngineLevel | null = null, start: ScreenOpen | null = null, whole = false, page: string | null = null, brief: JobBrief | null = null): void {
     if (this.#driving.has(task.id)) {
       return;
     }
     const resumes = this.#resuming.get(task.id) ?? null;
     this.#resuming.delete(task.id);
-    const driving: Driving = { accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, direct: task.direct, below: null, above: null, parked: false, backFrom: null, leave: () => undefined, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), thinking: null, glances: 0, blocked: false, carryOn: false };
+    const work = this.#work(task.id, brief ?? (resumes === null ? null : (this.#briefs.get(resumes) ?? null)));
+    const driving: Driving = { work, accountId: task.account_id, taskId: task.id, targetId: target.id, resumes, direct: task.direct, below: null, above: null, parked: false, backFrom: null, leave: () => undefined, goal: task.request_text, resumed: null, abort: new AbortController(), guidance: [], listening: false, pause: null, interrupted: false, heard: null, wake: null, woken: false, clicked: null, fetched: new Set(), made: null, still: new Set(), orders: new Map(), thinking: null, glances: 0, blocked: false, carryOn: false };
     this.#putOnTop(driving);
     this.#driving.set(task.id, driving);
-    const work = this.#drive(driving, task, target, requestId, needs, start, whole, page)
+    const driven = this.#drive(driving, task, target, requestId, needs, start, whole, page)
       .catch((error: unknown) => this.#crashed(driving, error, requestId))
       .finally(() => {
         this.#unblock(driving);
         this.#driving.delete(task.id);
         this.#takeOut(driving);
       });
-    this.#options.track(work);
+    this.#options.track(driven);
+  }
+
+  #work(taskId: string, brief: JobBrief | null): Work {
+    if (brief === null) {
+      return { brief, moves: this.#limits.moves, totalMs: this.#limits.totalMs };
+    }
+    this.#briefs.set(taskId, brief);
+    for (const oldest of [...this.#briefs.keys()].slice(0, -rememberedBriefs)) {
+      this.#briefs.delete(oldest);
+    }
+    return { brief, moves: this.#limits.jobMoves, totalMs: this.#limits.jobMs };
   }
 
   async inHand(targetId: string): Promise<string | null> {
@@ -779,9 +807,9 @@ export class GoalLoop {
       sure: [],
       sureOf: 0,
       finish: null,
-      deadline: Date.now() + this.#limits.totalMs,
+      deadline: Date.now() + driving.work.totalMs,
       spent: addUsage(recalled.usage, known.usage),
-      budget: this.#limits.moves,
+      budget: driving.work.moves,
       failures: 0,
       held: null,
       hiccups: 0,
@@ -799,7 +827,7 @@ export class GoalLoop {
       ready: null,
     };
     await this.#room(driving);
-    turn.deadline = Date.now() + this.#limits.totalMs;
+    turn.deadline = Date.now() + driving.work.totalMs;
     const named = task.title === null && howto !== null ? await goals.track(task.account_id, task.id, task.checklist, howto.name).catch(() => null) : null;
     if (named !== null) {
       turn.task = named;
@@ -810,7 +838,7 @@ export class GoalLoop {
     }
     while (await this.#open(driving, turn)) {
       if (Date.now() > turn.deadline) {
-        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)), endBriefs.time);
+        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(driving.work.totalMs / 60_000)), endBriefs.time);
         return;
       }
       if (turn.task.moves >= turn.budget) {
@@ -1033,6 +1061,7 @@ export class GoalLoop {
       advisors: [...turn.advisors],
       lessons: [...turn.lessons],
       skills: [...turn.skills],
+      brief: driving.work.brief,
       rules: [...turn.rules],
       places: [...turn.places],
       observation,
@@ -1281,7 +1310,7 @@ export class GoalLoop {
         return false;
       }
       if (!(await this.#pause(driving, turn.deadline - Date.now()))) {
-        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)), endBriefs.time);
+        await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(driving.work.totalMs / 60_000)), endBriefs.time);
         return false;
       }
     }
@@ -1439,7 +1468,7 @@ export class GoalLoop {
           continue;
         }
         if (Date.now() >= turn.deadline) {
-          await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(this.#limits.totalMs / 60_000)), endBriefs.time);
+          await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(driving.work.totalMs / 60_000)), endBriefs.time);
           return false;
         }
         alone = quietMs !== null && !driving.interrupted;
@@ -1614,7 +1643,7 @@ export class GoalLoop {
   }
 
   async #keepGoing(driving: Driving, turn: Turn): Promise<boolean> {
-    const more = this.#limits.moves;
+    const more = driving.work.moves;
     const carry = await this.#listen(driving, turn, keepGoingWords(turn.task, turn.task.moves, more));
     if (carry) {
       turn.budget = turn.task.moves + more;

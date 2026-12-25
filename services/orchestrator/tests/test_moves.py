@@ -13,6 +13,8 @@ from venom_contracts.models import (
     Lesson,
     GoalDone,
     HowToStep,
+    JobBrief,
+    JobSource,
     MakeMove,
     MoveChosen,
     MoveFailed,
@@ -35,7 +37,7 @@ from venom_contracts.models import (
     SkillDraft,
 )
 from venom_orchestrator.engines import EngineCatalogue
-from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, MoveChooser, briefing, preferred
+from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, PREPARED, SOURCES, MoveChooser, briefing, preferred
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.provider import TextChunk, Thinking
@@ -555,6 +557,18 @@ def test_shows_the_thinker_what_worked_and_what_failed_in_recent_jobs() -> None:
 
     assert "What you learned from the user's recent jobs, newest first:\n- \"count the P2P failures\" worked by: Count with a script. Ways that failed: Scroll in Excel.\n- \"push Engram\" did not finish. Ways that failed: Push with git." in thought
     assert all("What you learned" not in text for text in acting)
+
+
+def test_keeps_what_venom_understood_of_a_saved_job_in_front_of_every_move() -> None:
+    source = JobSource(name="Chords", where="https://example.com/chords", about="Warm chords.", points=["Use seventh chords"])
+    brief = JobBrief(plan=["Set the tempo", "Add drums"], deliverable="lofi.wav in Downloads", notes=["Keep it slow."], sources=[source])
+    texts = [entry.text for entry in briefing(asked().model_copy(update={"brief": brief}))]
+    told = next(text for text in texts if text.startswith(PREPARED))
+    assert "What the user gets at the end: lofi.wav in Downloads" in told
+    assert "Your plan: 1) Set the tempo 2) Add drums" in told
+    assert "- Keep it slow." in told
+    assert f"{SOURCES}\n1. Chords (https://example.com/chords): Warm chords.\n   - Use seventh chords" in told
+    assert not any(text.startswith(PREPARED) for text in (entry.text for entry in briefing(asked())))
 
 
 def test_hands_the_thinker_the_skills_that_fit_while_it_starts_or_is_stuck() -> None:
