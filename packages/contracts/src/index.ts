@@ -1,5 +1,6 @@
 export * from "./advisors.ts";
 export * from "./brain.ts";
+export * from "./builds.ts";
 export * from "./gateway.ts";
 export * from "./howtos.ts";
 export * from "./identity.ts";

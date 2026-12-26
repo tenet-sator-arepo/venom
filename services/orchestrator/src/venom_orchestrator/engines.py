@@ -16,9 +16,11 @@ TEST_DRIVE_POOL = 4
 
 
 class EngineCatalogue:
-    def __init__(self, understand: Sequence[str], *, watch: Sequence[str] = (), test_drive: bool = False) -> None:
+    def __init__(self, understand: Sequence[str], *, watch: Sequence[str] = (), build: Sequence[str] = (), check: Sequence[str] = (), test_drive: bool = False) -> None:
         self._understand = tuple(understand)
         self._watch = tuple(watch)
+        self._build = tuple(build)
+        self._check = tuple(check)
         self._test_drive = test_drive
         self._listed: Mapping[str, ListedModel] | None = None
 
@@ -68,6 +70,18 @@ class EngineCatalogue:
         if self._listed is None:
             return self._watch
         return tuple(model for model in self._watch if (traits := self._listed.get(model)) is not None and traits.tools and traits.watches)
+
+    def build_models(self) -> tuple[str, ...]:
+        return self._offered(self._build)
+
+    def check_models(self) -> tuple[str, ...]:
+        return self._offered(self._check)
+
+    def _offered(self, wanted: Sequence[str]) -> tuple[str, ...]:
+        if self._test_drive:
+            return self.free_models()
+        strong = tuple(model for model in wanted if self._listed is None or ((traits := self._listed.get(model)) is not None and traits.tools))
+        return strong or self.understand_models()
 
     def available(self) -> list[EngineId]:
         return [engine for engine in load_engines() if self.models(engine)]

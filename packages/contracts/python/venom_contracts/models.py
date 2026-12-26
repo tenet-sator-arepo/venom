@@ -95,6 +95,31 @@ type Balance = Annotated[float, Field(ge=0.0)]
 type BlockerKind = Literal["offline", "company", "key", "credit", "models", "brain"]
 
 
+class BuildFact(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    says: Annotated[str, Field(max_length=300, min_length=1)]
+    source: Annotated[str, Field(max_length=260, min_length=1)]
+    quote: Annotated[str, Field(max_length=300, min_length=1)]
+
+
+class BuildRemark(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    what: Annotated[str, Field(max_length=300, min_length=1)]
+    why: Annotated[str, Field(max_length=300, min_length=1)]
+
+
+class BuildSource(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=260, min_length=1)]
+    text: Annotated[str, Field(max_length=15000, min_length=1)]
+
+
 class Capabilities(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -229,6 +254,38 @@ class ConnectorTarget(BaseModel):
     connector_id: UUID
 
 
+type Done = Annotated[str, Field(max_length=600, min_length=1)]
+
+
+type Fact = Annotated[str, Field(max_length=300, min_length=1)]
+
+
+type FinishedItem = Annotated[str, Field(max_length=300, min_length=1)]
+
+
+type Feedback = Annotated[str, Field(max_length=6000)]
+
+
+class CraftStep(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    say: Annotated[str, Field(max_length=300, min_length=1)]
+    results: Annotated[str, Field(max_length=12000, min_length=1)]
+
+
+type Fix = Annotated[str, Field(max_length=400, min_length=1)]
+
+
+class CraftVerdict(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    passed: bool
+    found: Annotated[str, Field(max_length=1200, min_length=1)]
+    fixes: Annotated[list[Fix], Field(max_length=8)]
+
+
 type DeviceStatus = Literal["registered", "active", "offline", "revoked"]
 
 
@@ -287,6 +344,16 @@ type DrillKind = Literal["wait", "sensitive", "progress"]
 
 
 type Title = Annotated[str, Field(max_length=60, min_length=1)]
+
+
+class EditAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["edit"]
+    path: Annotated[str, Field(max_length=260, min_length=1)]
+    find: Annotated[str, Field(max_length=60000, min_length=1)]
+    replace: Annotated[str, Field(max_length=60000)]
 
 
 type Effect = Literal["deletes", "pays", "posts", "uses_credential", "reaches_outside"]
@@ -512,6 +579,9 @@ class JobSource(BaseModel):
 type Question = Annotated[str, Field(max_length=500, min_length=1)]
 
 
+type KeyName = Annotated[str, Field(pattern="^[A-Z][A-Z0-9_]{2,59}$")]
+
+
 class LaterItem(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -626,6 +696,14 @@ type Name = Annotated[str, Field(max_length=120)]
 
 
 type Window = Annotated[str, Field(max_length=300)]
+
+
+class NeedStep(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    say: Annotated[str, Field(max_length=300, min_length=1)]
+    personal: bool
 
 
 type Step1 = Annotated[str, Field(max_length=40, min_length=1, pattern="\\S")]
@@ -783,7 +861,7 @@ class PowerStatus(BaseModel):
 type ProficiencyLevel = Annotated[int, Field(ge=1, le=5)]
 
 
-type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn", "search"]
+type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn", "search", "blueprint", "craft"]
 
 
 type PublicKey = Annotated[str, Field(pattern="^[A-Za-z0-9_-]{43}$")]
@@ -795,6 +873,15 @@ class QuestionRef(BaseModel):
     )
     request_id: UUID
     message_id: UUID
+
+
+class ReadAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["read"]
+    path: Annotated[str, Field(max_length=260, min_length=1)]
+    line: Annotated[int, Field(ge=1, le=1000000)]
 
 
 class ReasoningDelta(BaseModel):
@@ -827,6 +914,14 @@ class RecentJob(BaseModel):
     goal: MessageText
     result: Annotated[str, Field(max_length=240, min_length=1)]
     did: Annotated[list[DidItem], Field(max_length=3)] = []
+
+
+class RefusedAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    action: Annotated[int, Field(ge=0, le=12)]
+    because: Annotated[str, Field(max_length=400, min_length=1)]
 
 
 class RemoteEvent(BaseModel):
@@ -957,6 +1052,15 @@ type Risk = Literal["low", "medium", "high"]
 type RouteMethod = Literal["device_action", "connector", "script"]
 
 
+class RunAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["run"]
+    command: Annotated[str, Field(max_length=6000, min_length=1)]
+    seconds: Annotated[int, Field(ge=1, le=900)]
+
+
 class RunPlan(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1026,7 +1130,7 @@ class ScreenCandidate(BaseModel):
 type Mark = Annotated[int, Field(ge=1, le=60)]
 
 
-type FinishedItem = Annotated[str, Field(max_length=260, min_length=1)]
+type FinishedItem1 = Annotated[str, Field(max_length=260, min_length=1)]
 
 
 class ScreenDownloads(BaseModel):
@@ -1035,7 +1139,7 @@ class ScreenDownloads(BaseModel):
     )
     started: Annotated[int, Field(ge=0, le=10)]
     going: Annotated[int, Field(ge=0, le=10)]
-    finished: Annotated[list[FinishedItem], Field(max_length=10)]
+    finished: Annotated[list[FinishedItem1], Field(max_length=10)]
 
 
 type ScreenKey = Literal["enter", "tab", "escape", "backspace", "delete", "up", "down", "left", "right", "page_up", "page_down", "home", "end", "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+f", "ctrl+l", "ctrl+t", "ctrl+w", "ctrl+home", "ctrl+end", "alt+left", "alt+tab", "win", "win+d", "f5", "win+up", "win+down", "shift+tab", "ctrl+tab", "space"]
@@ -1403,7 +1507,7 @@ class StructuredOutput(BaseModel):
         extra="forbid",
     )
     kind: Literal["structured"]
-    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched"]
+    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched", "Blueprint", "Craft"]
 
 
 class StuckEngine(BaseModel):
@@ -1641,6 +1745,15 @@ class WorkingJob(BaseModel):
     minutes: Annotated[int, Field(ge=0, le=1440)]
 
 
+class WriteAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["write"]
+    path: Annotated[str, Field(max_length=260, min_length=1)]
+    content: Annotated[str, Field(max_length=60000)]
+
+
 type YouTubeLink = Annotated[
     str,
     Field(
@@ -1793,6 +1906,37 @@ class BlockerEvent(BaseModel):
     blocker: Blocker | None
 
 
+class BlueprintRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    job: Annotated[str, Field(max_length=4000, min_length=1)]
+    notes: Annotated[str, Field(max_length=6000)]
+    sources: Annotated[list[BuildSource], Field(max_length=30)]
+
+
+class BuildNeed(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    key: KeyName
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    why: Annotated[str, Field(max_length=300, min_length=1)]
+    page: Annotated[str, Field(max_length=2048, pattern="^https:\\/\\/\\S+$")]
+    steps: Annotated[list[NeedStep], Field(max_length=10, min_length=1)]
+
+
+class BuildPiece(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    task: Annotated[str, Field(max_length=1200, min_length=1)]
+    proof: Annotated[str, Field(max_length=600, min_length=1)]
+    needs: Annotated[list[KeyName], Field(max_length=12)]
+
+
 class CallConnectorAction(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1914,6 +2058,34 @@ class ConversationEntry(BaseModel):
     )
     speaker: Speaker
     text: Annotated[str, Field(max_length=16000, min_length=1)]
+
+
+class CraftKey(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    key: KeyName
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    ready: bool
+
+
+class CraftRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    role: Literal["builder", "checker"]
+    job: Annotated[str, Field(max_length=4000, min_length=1)]
+    stack: Annotated[str, Field(max_length=1200, min_length=1)]
+    run: Annotated[str, Field(max_length=600, min_length=1)]
+    facts: Annotated[list[Fact], Field(max_length=60)]
+    part: Annotated[str, Field(max_length=100, min_length=1)]
+    piece: BuildPiece
+    finished: Annotated[list[FinishedItem], Field(max_length=160)]
+    tree: Annotated[str, Field(max_length=12000)]
+    keys: Annotated[list[CraftKey], Field(max_length=24)]
+    feedback: Feedback | None
+    history: Annotated[list[CraftStep], Field(max_length=24)]
 
 
 class Device(BaseModel):
@@ -2317,6 +2489,14 @@ class MoveTarget(BaseModel):
     kind: ScreenMarkKind | None
     name: Name | None
     window: Window | None
+
+
+class NeedAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["need"]
+    need: BuildNeed
 
 
 type Places = Annotated[list[SavedPlace], Field(max_length=80)]
@@ -2746,6 +2926,15 @@ class AttachConfirm(BaseModel):
     device: DeviceInfo
 
 
+class BuildPart(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    result: Annotated[str, Field(max_length=300, min_length=1)]
+    pieces: Annotated[list[BuildPiece], Field(max_length=10, min_length=1)]
+
+
 class ComprehendDone(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2771,6 +2960,12 @@ class ConfirmationEvent(BaseModel):
     emitted_at: AwareDatetime
     request: ConfirmRequest
     answered: ConfirmationAnswered | None
+
+
+type CraftAction = Annotated[
+    WriteAction | EditAction | ReadAction | RunAction | NeedAction,
+    Field(discriminator="kind"),
+]
 
 
 type DeviceAction = Annotated[
@@ -3016,7 +3211,7 @@ class ReasoningRequest(BaseModel):
     video: WatchVideo | None = None
     web: Web | None = None
     output: ReasoningOutput
-    max_output_tokens: Annotated[int, Field(ge=1, le=8192)]
+    max_output_tokens: Annotated[int, Field(ge=1, le=32000)]
 
 
 type RemoteAction = Annotated[
@@ -3271,6 +3466,35 @@ class WatchRequest(BaseModel):
     video: WatchVideo
 
 
+class Blueprint(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["build", "errand"]
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    stack: Annotated[str, Field(max_length=1200, min_length=1)]
+    run: Annotated[str, Field(max_length=600, min_length=1)]
+    facts: Annotated[list[BuildFact], Field(max_length=60)]
+    parts: Annotated[list[BuildPart], Field(max_length=16)]
+    needs: Annotated[list[BuildNeed], Field(max_length=12)]
+    remains: Annotated[list[BuildRemark], Field(max_length=12)]
+
+
+class BlueprintDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["planned"]
+    blueprint: Blueprint
+    model: Annotated[str, Field(min_length=1)]
+    usage: TokenUsage
+
+
+type BlueprintReply = Annotated[
+    BlueprintDone | ReasoningFailed, Field(discriminator="type")
+]
+
+
 class CommandReport(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -3280,6 +3504,34 @@ class CommandReport(BaseModel):
     detail: Detail | None
     output: Output | None
     observation: Observation | None = None
+
+
+class Craft(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    say: Annotated[str, Field(max_length=300, min_length=1)]
+    actions: Annotated[
+        list[CraftAction], Field(max_length=12, validate_default=True)
+    ] = []
+    done: Done | None = None
+    verdict: CraftVerdict | None = None
+
+
+class CraftDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["crafted"]
+    craft: Craft
+    refused: Annotated[
+        list[RefusedAction], Field(max_length=12, validate_default=True)
+    ] = []
+    model: Annotated[str, Field(min_length=1)]
+    usage: TokenUsage
+
+
+type CraftReply = Annotated[CraftDone | ReasoningFailed, Field(discriminator="type")]
 
 
 class HaltEvent(BaseModel):

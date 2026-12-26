@@ -43,7 +43,7 @@ def main() -> None:
 
     configure_logging(settings.log_level)
     client = create_client(settings.api_key, settings.openrouter_url)
-    catalogue = EngineCatalogue(settings.understand_models, watch=settings.watch_models, test_drive=settings.test_drive)
+    catalogue = EngineCatalogue(settings.understand_models, watch=settings.watch_models, build=settings.build_models, check=settings.check_models, test_drive=settings.test_drive)
     provider = OpenRouterProvider(client)
     reasoner = Reasoner(provider)
     orchestrator = Orchestrator(reasoner, catalogue)

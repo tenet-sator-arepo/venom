@@ -1,0 +1,124 @@
+import asyncio
+import json
+from uuid import UUID
+
+import pytest
+
+from venom_contracts.models import BlueprintDone, BlueprintRequest, BuildPiece, BuildSource, CraftDone, CraftKey, CraftRequest, CraftStep, ReasoningFailed
+from venom_orchestrator.engines import EngineCatalogue
+from venom_orchestrator.server import heartbeat
+from venom_orchestrator.workshop import Workshop
+from venom_reasoning.openrouter_provider import ListedModel
+from venom_reasoning.reasoner import Limits, Reasoner
+from venom_reasoning.testing import ScriptedProvider, structured
+
+pytestmark = pytest.mark.anyio
+
+REQUEST = UUID("0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e0a")
+PLAN = json.dumps(
+    {
+        "kind": "build",
+        "name": "Wallet",
+        "stack": "TypeScript",
+        "run": "pnpm start",
+        "facts": [{"says": "Fees are 1 percent.", "source": "wallet.pdf", "quote": "1 percent"}],
+        "parts": [{"name": "Core", "result": "Works", "pieces": [{"name": "Setup", "task": "Set up", "proof": "Tests pass", "needs": []}]}],
+        "needs": [],
+        "remains": [],
+    }
+)
+CRAFT = json.dumps({"say": "Writing the ledger", "actions": [{"kind": "write", "path": "a.ts", "content": "x"}], "done": None, "verdict": None})
+
+
+def workshop(provider: ScriptedProvider, catalogue: EngineCatalogue | None = None) -> Workshop:
+    return Workshop(Reasoner(provider, Limits(first_output=0.5, idle=0.5, total=2.0)), catalogue or EngineCatalogue(("quick",), build=("maker",), check=("checker",)))
+
+
+def craft_request(role: str, **more: object) -> CraftRequest:
+    return CraftRequest.model_validate(
+        {
+            "request_id": REQUEST,
+            "role": role,
+            "job": "Build the wallet.",
+            "stack": "TypeScript",
+            "run": "pnpm start",
+            "facts": ["Fees are 1 percent."],
+            "part": "Core",
+            "piece": BuildPiece(name="Ledger", task="Count fees", proof="Tests pass", needs=[]),
+            "finished": ["Core / Setup: works"],
+            "tree": "a.ts (1 bytes)",
+            "keys": [CraftKey(key="STRIPE_SECRET_KEY", name="Stripe test key", ready=False)],
+            "feedback": None,
+            "history": [],
+            **more,
+        }
+    )
+
+
+async def test_plans_from_the_job_and_every_source_with_the_careful_model() -> None:
+    provider = ScriptedProvider({"checker": [structured(PLAN, "checker")]})
+    sources = [BuildSource(name=f"wallet.pdf (part {number} of 30)", text="x" * 15_000) for number in range(1, 31)]
+    reply = await workshop(provider).blueprint(BlueprintRequest(request_id=REQUEST, job="Build the wallet.", notes="Kinyarwanda first", sources=sources))
+    assert isinstance(reply, BlueprintDone)
+    assert reply.blueprint.parts[0].pieces[0].name == "Setup"
+    sent = provider.calls[0]
+    text = "\n".join(turn.text for turn in sent.turns)
+    assert "planning stage of VENOM's workshop" in sent.system
+    assert sent.max_output_tokens == 24_000
+    assert all(source.name in text for source in sources)
+    assert "Kinyarwanda first" in text
+
+
+async def test_builds_with_one_model_and_checks_with_another() -> None:
+    provider = ScriptedProvider({"maker": [structured(CRAFT, "maker")], "checker": [structured(CRAFT, "checker")]})
+    shop = workshop(provider)
+    built = await shop.craft(craft_request("builder", feedback="The fee is a stub.", history=[CraftStep(say="Looked", results="a.ts")]))
+    await shop.craft(craft_request("checker"))
+    assert isinstance(built, CraftDone)
+    assert built.craft.actions[0].kind == "write"
+    assert [call.model for call in provider.calls] == ["maker", "checker"]
+    said = "\n".join(turn.text for turn in provider.calls[0].turns)
+    order = [said.index(part) for part in ("Fees are 1 percent.", "Core / Setup: works", "a.ts (1 bytes)", "STRIPE_SECRET_KEY (Stripe test key): still empty", "You are the builder", "The fee is a stub.", "Your step 1: Looked")]
+    assert order == sorted(order)
+    assert "You are the checker" in provider.calls[1].turns[-1].text
+
+
+async def test_fits_the_fullest_step_in_what_one_thought_may_hold() -> None:
+    provider = ScriptedProvider({"maker": [structured(CRAFT, "maker")]})
+    full = craft_request("builder", facts=["f" * 300] * 60, finished=["d" * 300] * 160, tree="t" * 12_000, feedback="b" * 6000, history=[CraftStep(say="s" * 300, results="r" * 12_000)] * 24)
+    assert isinstance(await workshop(provider).craft(full), CraftDone)
+
+
+async def test_says_plainly_when_it_could_not_think() -> None:
+    provider = ScriptedProvider({"maker": [structured("no", "maker"), structured("still no", "maker")]})
+    assert isinstance(await workshop(provider).craft(craft_request("builder")), ReasoningFailed)
+
+
+async def test_falls_back_to_the_understanding_models_when_no_strong_one_is_offered() -> None:
+    catalogue = EngineCatalogue(("quick",), build=("maker",), check=("checker",))
+    assert catalogue.build_models() == ("maker",)
+    catalogue.update({"quick": ListedModel(tools=True, sees=False, watches=False), "checker": ListedModel(tools=True, sees=False, watches=False)})
+    assert catalogue.build_models() == ("quick",)
+    assert catalogue.check_models() == ("checker",)
+
+
+async def test_keeps_the_line_alive_and_stops_when_nobody_listens() -> None:
+    stopped = asyncio.Event()
+
+    async def slow() -> BuildSource:
+        try:
+            await asyncio.sleep(0.05)
+        except asyncio.CancelledError:
+            stopped.set()
+            raise
+        return BuildSource(name="a", text="b")
+
+    said = [part async for part in heartbeat(slow(), 0.01)]
+    assert len(said) > 3
+    assert json.loads("".join(said)) == {"name": "a", "text": "b"}
+
+    leaving = heartbeat(slow(), 0.01)
+    await anext(leaving)
+    await anext(leaving)
+    await leaving.aclose()
+    await asyncio.wait_for(stopped.wait(), 1)

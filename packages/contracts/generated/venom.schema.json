@@ -736,6 +736,311 @@
         "brain"
       ]
     },
+    "Blueprint": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "build",
+            "errand"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "facts": {
+          "maxItems": 60,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildFact"
+          }
+        },
+        "parts": {
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildPart"
+          }
+        },
+        "needs": {
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildNeed"
+          }
+        },
+        "remains": {
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildRemark"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "stack",
+        "run",
+        "facts",
+        "parts",
+        "needs",
+        "remains"
+      ],
+      "additionalProperties": false
+    },
+    "BlueprintDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "planned"
+        },
+        "blueprint": {
+          "$ref": "#/$defs/Blueprint"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "blueprint",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "BlueprintReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/BlueprintDone"
+        },
+        {
+          "$ref": "#/$defs/ReasoningFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "BlueprintRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "sources": {
+          "maxItems": 30,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildSource"
+          }
+        }
+      },
+      "required": [
+        "request_id",
+        "job",
+        "notes",
+        "sources"
+      ],
+      "additionalProperties": false
+    },
+    "BuildFact": {
+      "type": "object",
+      "properties": {
+        "says": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "says",
+        "source",
+        "quote"
+      ],
+      "additionalProperties": false
+    },
+    "BuildNeed": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/KeyName"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "page": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^https:\\/\\/\\S+$"
+        },
+        "steps": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NeedStep"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "why",
+        "page",
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "BuildPart": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "result": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "pieces": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildPiece"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "result",
+        "pieces"
+      ],
+      "additionalProperties": false
+    },
+    "BuildPiece": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "proof": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "needs": {
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyName"
+          }
+        }
+      },
+      "required": [
+        "name",
+        "task",
+        "proof",
+        "needs"
+      ],
+      "additionalProperties": false
+    },
+    "BuildRemark": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "what",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "BuildSource": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15000
+        }
+      },
+      "required": [
+        "name",
+        "text"
+      ],
+      "additionalProperties": false
+    },
     "CallConnectorAction": {
       "type": "object",
       "properties": {
@@ -1620,6 +1925,293 @@
       ],
       "additionalProperties": false
     },
+    "Craft": {
+      "type": "object",
+      "properties": {
+        "say": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "actions": {
+          "default": [],
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CraftAction"
+          }
+        },
+        "done": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verdict": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CraftVerdict"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "say"
+      ],
+      "additionalProperties": false
+    },
+    "CraftAction": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WriteAction"
+        },
+        {
+          "$ref": "#/$defs/EditAction"
+        },
+        {
+          "$ref": "#/$defs/ReadAction"
+        },
+        {
+          "$ref": "#/$defs/RunAction"
+        },
+        {
+          "$ref": "#/$defs/NeedAction"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "kind"
+      }
+    },
+    "CraftDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "crafted"
+        },
+        "craft": {
+          "$ref": "#/$defs/Craft"
+        },
+        "refused": {
+          "default": [],
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RefusedAction"
+          }
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "craft",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "CraftKey": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/KeyName"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "ready"
+      ],
+      "additionalProperties": false
+    },
+    "CraftReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/CraftDone"
+        },
+        {
+          "$ref": "#/$defs/ReasoningFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "CraftRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "builder",
+            "checker"
+          ]
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "facts": {
+          "maxItems": 60,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "part": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "piece": {
+          "$ref": "#/$defs/BuildPiece"
+        },
+        "finished": {
+          "maxItems": 160,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "tree": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "keys": {
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CraftKey"
+          }
+        },
+        "feedback": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 6000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "history": {
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CraftStep"
+          }
+        }
+      },
+      "required": [
+        "request_id",
+        "role",
+        "job",
+        "stack",
+        "run",
+        "facts",
+        "part",
+        "piece",
+        "finished",
+        "tree",
+        "keys",
+        "feedback",
+        "history"
+      ],
+      "additionalProperties": false
+    },
+    "CraftStep": {
+      "type": "object",
+      "properties": {
+        "say": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "results": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000
+        }
+      },
+      "required": [
+        "say",
+        "results"
+      ],
+      "additionalProperties": false
+    },
+    "CraftVerdict": {
+      "type": "object",
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "found": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "fixes": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        }
+      },
+      "required": [
+        "passed",
+        "found",
+        "fixes"
+      ],
+      "additionalProperties": false
+    },
     "Device": {
       "type": "object",
       "properties": {
@@ -2115,6 +2707,36 @@
       "required": [
         "goal",
         "result"
+      ],
+      "additionalProperties": false
+    },
+    "EditAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "edit"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "find": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60000
+        },
+        "replace": {
+          "type": "string",
+          "maxLength": 60000
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "find",
+        "replace"
       ],
       "additionalProperties": false
     },
@@ -3726,6 +4348,10 @@
       ],
       "additionalProperties": false
     },
+    "KeyName": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]{2,59}$"
+    },
     "LaterEvent": {
       "type": "object",
       "properties": {
@@ -5103,6 +5729,41 @@
       ],
       "additionalProperties": false
     },
+    "NeedAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "need"
+        },
+        "need": {
+          "$ref": "#/$defs/BuildNeed"
+        }
+      },
+      "required": [
+        "kind",
+        "need"
+      ],
+      "additionalProperties": false
+    },
+    "NeedStep": {
+      "type": "object",
+      "properties": {
+        "say": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "personal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "say",
+        "personal"
+      ],
+      "additionalProperties": false
+    },
     "NextMove": {
       "type": "object",
       "properties": {
@@ -5969,7 +6630,9 @@
         "digest",
         "watch",
         "learn",
-        "search"
+        "search",
+        "blueprint",
+        "craft"
       ]
     },
     "PublicKey": {
@@ -5991,6 +6654,31 @@
       "required": [
         "request_id",
         "message_id"
+      ],
+      "additionalProperties": false
+    },
+    "ReadAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "read"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "line"
       ],
       "additionalProperties": false
     },
@@ -6213,7 +6901,7 @@
         "max_output_tokens": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 8192
+          "maximum": 32000
         }
       },
       "required": [
@@ -6255,6 +6943,26 @@
       "required": [
         "goal",
         "result"
+      ],
+      "additionalProperties": false
+    },
+    "RefusedAction": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "because": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      },
+      "required": [
+        "action",
+        "because"
       ],
       "additionalProperties": false
     },
@@ -6840,6 +7548,31 @@
         "connector",
         "script"
       ]
+    },
+    "RunAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "run"
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        }
+      },
+      "required": [
+        "kind",
+        "command",
+        "seconds"
+      ],
+      "additionalProperties": false
     },
     "RunPlan": {
       "type": "object",
@@ -8895,7 +9628,9 @@
             "Digest",
             "Watched",
             "LearnVerdict",
-            "Searched"
+            "Searched",
+            "Blueprint",
+            "Craft"
           ]
         }
       },
@@ -10378,6 +11113,30 @@
         "held",
         "moves",
         "minutes"
+      ],
+      "additionalProperties": false
+    },
+    "WriteAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "write"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 260
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 60000
+        }
+      },
+      "required": [
+        "kind",
+        "path",
+        "content"
       ],
       "additionalProperties": false
     },

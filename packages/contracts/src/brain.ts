@@ -99,7 +99,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched", "Blueprint", "Craft"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z
@@ -136,7 +136,7 @@ export const ReasoningRequest = z
     video: WatchVideo.nullable().default(null),
     web: z.int().min(1).max(10).nullable().default(null),
     output: ReasoningOutput,
-    max_output_tokens: z.int().min(1).max(8192),
+    max_output_tokens: z.int().min(1).max(32_000),
   })
   .register(contracts, { id: "ReasoningRequest" });
 

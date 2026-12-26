@@ -10,6 +10,8 @@ from typing import cast
 from pydantic import BaseModel, ValidationError
 
 from venom_contracts.models import (
+    Blueprint,
+    Craft,
     AnswerJudgement,
     AskUser,
     Comprehension,
@@ -40,12 +42,15 @@ from venom_contracts.models import (
 )
 from venom_contracts.prompts import get_prompt
 from venom_reasoning.errors import ReasoningError
+from venom_reasoning.fitting import fit
 from venom_reasoning.opening import Draft
 from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEvent, TextChunk, Thinking, Turn
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched, "LearnVerdict": LearnVerdict, "Searched": Searched}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched, "LearnVerdict": LearnVerdict, "Searched": Searched, "Blueprint": Blueprint, "Craft": Craft}
+
+FITTED: frozenset[type[BaseModel]] = frozenset({Blueprint, Craft})
 
 SHAPE_TRIES = 2
 
@@ -80,7 +85,9 @@ class Limits:
     total: float = 120.0
 
 
-ROLE_LIMITS: Mapping[str, Limits] = {"watch": Limits(first_output=900.0, first_words=900.0, idle=180.0, total=1200.0)}
+WORKSHOP_LIMITS = Limits(first_output=240.0, first_words=240.0, idle=120.0, total=900.0)
+
+ROLE_LIMITS: Mapping[str, Limits] = {"watch": Limits(first_output=900.0, first_words=900.0, idle=180.0, total=1200.0), "blueprint": WORKSHOP_LIMITS, "craft": WORKSHOP_LIMITS}
 
 
 class Reasoner:
@@ -296,6 +303,8 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
         return shape.model_validate_json(json.dumps(value))
     except ValidationError as error:
         first = error
+    if shape in FITTED and (fitted := fit(value, shape)) is not None:
+        return fitted
     if shape is NextMove and settled(value):
         try:
             return shape.model_validate_json(json.dumps(value))

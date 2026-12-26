@@ -1,0 +1,122 @@
+import logging
+from collections.abc import Sequence
+from contextlib import aclosing
+
+from venom_contracts.models import Blueprint, BlueprintDone, BlueprintRequest, ConversationEntry, Craft, CraftDone, CraftRequest, ReasoningDelta, ReasoningDone, ReasoningFailed, ReasoningRequest, StructuredOutput, TokenUsage
+from venom_contracts.prompts import get_prompt
+from venom_reasoning.reasoner import Reasoner
+
+from venom_orchestrator.engines import EngineCatalogue
+
+log = logging.getLogger("venom.workshop")
+
+ENTRY_ROOM = 16_000
+BLUEPRINT_TOKENS = 24_000
+CRAFT_TOKENS = 32_000
+FACTS_IN_ONE = 40
+
+
+def said(text: str) -> ConversationEntry:
+    return ConversationEntry(speaker="user", text=text[:ENTRY_ROOM])
+
+
+def cost(usage: TokenUsage) -> str:
+    return f"{usage.cost_micro_usd / 1_000_000:.4f} USD"
+
+
+def blueprint_messages(asked: BlueprintRequest) -> list[ConversationEntry]:
+    entries = [said(f"The job she wrote:\n{asked.job}\n\nHer notes and what VENOM already understood:\n{asked.notes or 'None.'}")]
+    entries.extend(said(f"Source: {source.name}\n\n{source.text}") for source in asked.sources)
+    return entries
+
+
+def craft_messages(asked: CraftRequest) -> list[ConversationEntry]:
+    entries = [said(f"The job she wrote:\n{asked.job}\n\nThe stack: {asked.stack}\n\nHow it is started: {asked.run}")]
+    for first in range(0, len(asked.facts), FACTS_IN_ONE):
+        lines = [f"{first + number}. {fact}" for number, fact in enumerate(asked.facts[first : first + FACTS_IN_ONE], 1)]
+        entries.append(said("Facts the product must answer:\n" + "\n".join(lines)))
+    if asked.finished:
+        entries.append(said("Already finished and checked:\n" + newest([f"- {line}" for line in asked.finished], ENTRY_ROOM - 100)))
+    entries.append(said(f"The files in the project folder:\n{asked.tree or 'The folder is empty.'}"))
+    if asked.keys:
+        entries.append(said("Keys in .env, by name only:\n" + "\n".join(f"- {key.key} ({key.name}): {'filled in' if key.ready else 'still empty'}" for key in asked.keys)))
+    you = "You are the builder of this piece." if asked.role == "builder" else "You are the checker of this piece. Change nothing."
+    entries.append(said(f"{you}\nPart: {asked.part}\nPiece: {asked.piece.name}\n\nTask: {asked.piece.task}\n\nProof: {asked.piece.proof}"))
+    if asked.feedback:
+        entries.append(said(f"The checker did not accept your last work on this piece. Fix every point, then prove it again:\n{asked.feedback}"))
+    for number, step in enumerate(asked.history, 1):
+        entries.append(said(f"Your step {number}: {step.say}\nResults:\n{step.results}"))
+    return entries
+
+
+def newest(lines: Sequence[str], room: int) -> str:
+    kept: list[str] = []
+    used = 0
+    for line in reversed(lines):
+        used += len(line) + 1
+        if used > room:
+            break
+        kept.append(line)
+    return "\n".join(reversed(kept))
+
+
+class Workshop:
+    def __init__(self, reasoner: Reasoner, catalogue: EngineCatalogue) -> None:
+        self._reasoner = reasoner
+        self._catalogue = catalogue
+
+    async def blueprint(self, asked: BlueprintRequest) -> BlueprintDone | ReasoningFailed:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="blueprint",
+            prompt_version=get_prompt("blueprint").version,
+            messages=blueprint_messages(asked),
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="Blueprint"),
+            max_output_tokens=BLUEPRINT_TOKENS,
+        )
+        ended = await self._ask(request, self._catalogue.check_models())
+        if isinstance(ended, ReasoningFailed):
+            log.warning("could not plan the job: %s", ended.reason, extra=context)
+            return ended
+        blueprint = Blueprint.model_validate_json(ended.text)
+        pieces = sum(len(part.pieces) for part in blueprint.parts)
+        log.info("%s planned the job as a %s: %d facts, %d parts, %d pieces, %d keys, %d things left for the user, cost %s", ended.model, blueprint.kind, len(blueprint.facts), len(blueprint.parts), pieces, len(blueprint.needs), len(blueprint.remains), cost(ended.usage), extra=context)
+        return BlueprintDone(type="planned", blueprint=blueprint, model=ended.model, usage=ended.usage)
+
+    async def craft(self, asked: CraftRequest) -> CraftDone | ReasoningFailed:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="craft",
+            prompt_version=get_prompt("craft").version,
+            messages=craft_messages(asked),
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="Craft"),
+            max_output_tokens=CRAFT_TOKENS,
+        )
+        ended = await self._ask(request, self._catalogue.build_models() if asked.role == "builder" else self._catalogue.check_models())
+        if isinstance(ended, ReasoningFailed):
+            log.warning("the %s could not think: %s", asked.role, ended.reason, extra=context)
+            return ended
+        craft = Craft.model_validate_json(ended.text)
+        verdict = "" if craft.verdict is None else ", passed" if craft.verdict.passed else f", {len(craft.verdict.fixes)} things to fix"
+        log.info('%s as the %s of "%s": %s (%d actions%s%s), cost %s', ended.model, asked.role, asked.piece.name, craft.say, len(craft.actions), ", says done" if craft.done else "", verdict, cost(ended.usage), extra=context)
+        return CraftDone(type="crafted", craft=craft, model=ended.model, usage=ended.usage)
+
+    async def _ask(self, request: ReasoningRequest, models: Sequence[str]) -> ReasoningDone | ReasoningFailed:
+        async with aclosing(self._reasoner.reason(request, models)) as events:
+            async for event in events:
+                match event:
+                    case ReasoningDone() | ReasoningFailed():
+                        return event
+                    case ReasoningDelta():
+                        continue
+        return ReasoningFailed(type="failed", reason="internal", detail="The workshop's thought ended without a result.")

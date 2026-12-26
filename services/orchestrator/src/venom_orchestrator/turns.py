@@ -73,6 +73,7 @@ from venom_contracts.models import (
 from venom_contracts.prompts import get_prompt
 from venom_orchestrator.documents import DocumentStream, split
 from venom_orchestrator.engines import EngineCatalogue
+from venom_orchestrator.workshop import Workshop
 from venom_reasoning.reasoner import Reasoner
 
 log = logging.getLogger("venom.orchestrator")
@@ -167,6 +168,7 @@ class Orchestrator:
     def __init__(self, reasoner: Reasoner, catalogue: EngineCatalogue) -> None:
         self._reasoner = reasoner
         self._catalogue = catalogue
+        self.workshop = Workshop(reasoner, catalogue)
 
     @property
     def catalogue(self) -> EngineCatalogue:

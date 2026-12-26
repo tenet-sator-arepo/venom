@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, ComprehendRequest, DigestRequest, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, LearnRequest, MoveRequest, MoveStarted, NextMove, ResolveRequest, SearchRequest, SpeakRequest, TeachRequest, TurnRequest, WatchRequest
+from venom_contracts.models import AvailableEngines, BlueprintRequest, ComprehendRequest, CraftRequest, DigestRequest, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, LearnRequest, MoveRequest, MoveStarted, NextMove, ResolveRequest, SearchRequest, SpeakRequest, TeachRequest, TurnRequest, WatchRequest
 from venom_orchestrator.embedding import EmbeddingService
 from venom_orchestrator.moves import MoveChooser, MoveReply
 from venom_orchestrator.teach import Teacher
@@ -18,6 +18,7 @@ from venom_reasoning.errors import ReasoningError
 from venom_reasoning.voice import Voice
 
 NDJSON = "application/x-ndjson"
+HEARTBEAT_SECONDS = 15.0
 
 type Background = Callable[[], Coroutine[object, object, None]]
 type Diagnose = Callable[[], Awaitable[DoctorReply]]
@@ -77,6 +78,20 @@ def create_app(
             return invalid(error)
         reply = await orchestrator.comprehend(asked)
         return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
+
+    async def blueprint(request: Request) -> Response:
+        try:
+            asked = BlueprintRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        return patient(orchestrator.workshop.blueprint(asked))
+
+    async def craft(request: Request) -> Response:
+        try:
+            asked = CraftRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        return patient(orchestrator.workshop.craft(asked))
 
     async def digest(request: Request) -> Response:
         try:
@@ -175,6 +190,8 @@ def create_app(
             Route("/v1/guard", guard, methods=["POST"]),
             Route("/v1/resolve", resolve, methods=["POST"]),
             Route("/v1/comprehend", comprehend, methods=["POST"]),
+            Route("/v1/blueprint", blueprint, methods=["POST"]),
+            Route("/v1/craft", craft, methods=["POST"]),
             Route("/v1/watch", watch, methods=["POST"]),
             Route("/v1/learn", learn, methods=["POST"]),
             Route("/v1/search", search, methods=["POST"]),
@@ -224,3 +241,18 @@ async def lines(orchestrator: Orchestrator, turn: TurnRequest) -> AsyncGenerator
     async with aclosing(orchestrator.run(turn)) as events:
         async for event in events:
             yield event.model_dump_json() + "\n"
+
+
+def patient(work: Coroutine[object, object, BaseModel]) -> StreamingResponse:
+    return StreamingResponse(heartbeat(work), media_type="application/json", headers={"cache-control": "no-store"})
+
+
+async def heartbeat(work: Coroutine[object, object, BaseModel], every: float = HEARTBEAT_SECONDS) -> AsyncGenerator[str]:
+    thinking = asyncio.ensure_future(work)
+    try:
+        yield " "
+        while not (await asyncio.wait({thinking}, timeout=every))[0]:
+            yield " "
+        yield (await thinking).model_dump_json()
+    finally:
+        thinking.cancel()

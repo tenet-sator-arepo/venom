@@ -23,6 +23,8 @@ class BrainSettings:
     log_level: LogLevel
     understand_models: tuple[str, ...]
     watch_models: tuple[str, ...]
+    build_models: tuple[str, ...]
+    check_models: tuple[str, ...]
     embed_model: str
     test_drive: bool
 
@@ -58,6 +60,14 @@ class BrainSettings:
             watch_models=(
                 source.get("VENOM_WATCH_MODEL", "google/gemini-3.1-flash-lite"),
                 source.get("VENOM_WATCH_FALLBACK", "google/gemini-3.5-flash-lite"),
+            ),
+            build_models=(
+                source.get("VENOM_BUILD_MODEL", "anthropic/claude-sonnet-5.5"),
+                source.get("VENOM_BUILD_FALLBACK", "openai/gpt-6.1-sol"),
+            ),
+            check_models=(
+                source.get("VENOM_CHECK_MODEL", "anthropic/claude-opus-5.5"),
+                source.get("VENOM_CHECK_FALLBACK", "openai/gpt-6.1-sol"),
             ),
             embed_model=source.get("VENOM_EMBED_MODEL", "openai/text-embedding-3-small"),
             test_drive=test_drive in {"1", "true", "on"},
