@@ -15,6 +15,10 @@ export interface FolderKeys {
   readonly secrets: readonly string[];
 }
 
+export function projectsPlace(placeOf: (name: "home") => string): string {
+  return join(placeOf("home"), "VENOM Projects");
+}
+
 function secretFile(path: string): boolean {
   return basename(path).toLowerCase().replace(/[. ]+$/u, "") === ".env";
 }

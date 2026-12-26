@@ -2,13 +2,14 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { screenLimits } from "@venom/contracts";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runCommand, type RunOptions } from "../src/main/commands.ts";
 
 const standIn = `
 const script = Buffer.from(process.argv[process.argv.indexOf("-EncodedCommand") + 1], "base64").toString("utf16le");
 if (script.includes("say-hello")) { process.stdout.write("hello\\r\\n\\u001b[32mworld\\u001b[0m\\r\\n"); process.exit(0); }
 if (script.includes("break-it")) { process.stderr.write("break-it : The term 'break-it' is not recognized\\n"); process.exit(1); }
+if (script.includes("say-names")) { process.stdout.write(Object.keys(process.env).join(" ")); process.exit(0); }
 if (script.includes("say-where")) { process.stdout.write(process.cwd()); process.exit(0); }
 if (script.includes("leave-server")) { require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 9000)"], { stdio: "inherit" }).unref(); process.stdout.write("started"); process.exit(0); }
 if (script.includes("say-lots")) { process.stdout.write("x".repeat(70000)); process.exit(0); }
@@ -86,6 +87,19 @@ describe("commands for a project VENOM builds", () => {
     expect(shown.kind === "ran" && shown.ran.output).toContain("GetEnvironmentVariable('Path', 'User')");
     expect(shown.kind === "ran" && shown.ran.output).toContain("NativeCommandError*");
     await rm(inside, { recursive: true, force: true });
+  });
+
+  it("never hands her own keys and passwords on this computer to a project's commands", async () => {
+    const hers = ["OPENROUTER_API_KEY", "GITHUB_TOKEN", "DB_PASSWORD", "AWS_SECRET_ACCESS_KEY", "OPENAI_APIKEY"];
+    const harmless = ["VENOM_KEYBOARD", "NODE_USE_SYSTEM_CA"];
+    for (const name of [...hers, ...harmless]) {
+      vi.stubEnv(name, "private");
+    }
+    const done = await run("say-names", { folder });
+    vi.unstubAllEnvs();
+    const names = done.kind === "ran" ? done.ran.output.split(" ") : [];
+    expect(names.filter((name) => hers.includes(name))).toEqual([]);
+    expect(names).toEqual(expect.arrayContaining(harmless));
   });
 
   it("keeps the end of a long output, where the errors stand", async () => {

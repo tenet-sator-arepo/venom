@@ -20,6 +20,7 @@ const detailLimit = 300;
 const lingerMs = 1500;
 const toolErrors = 'if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -like "NativeCommandError*") { $_.Exception.Message } else { $venomShown = $true; $_ } } else { $_ }';
 const freshPath = "$env:PATH = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:PATH) | Where-Object { $_ }) -join [IO.Path]::PathSeparator";
+const privateName = /(?:^|_)(?:\w*KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS?)(?:_|$)/iu;
 const escapes = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
 function clip(text: string, limit = detailLimit): string {
@@ -38,6 +39,10 @@ function script(command: string, fresh: boolean): string {
     "if ($venomShown) { exit 1 }",
     "exit 0",
   ].join("\n");
+}
+
+function withoutHers(all: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(all).filter(([name]) => !privateName.test(name)));
 }
 
 function stopTree(pid: number | undefined): void {
@@ -80,7 +85,7 @@ export function runCommand(command: string, signal: AbortSignal, options: RunOpt
   }
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(shell, [...(options.before ?? []), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], ...(options.folder === undefined ? {} : { cwd: options.folder }) });
+    const child = spawn(shell, [...(options.before ?? []), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], ...(options.folder === undefined ? {} : { cwd: options.folder, env: withoutHers(process.env) }) });
     const newest = options.newest;
     let text = "";
     let cut = false;

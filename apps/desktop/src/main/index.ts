@@ -30,6 +30,7 @@ import type { FindResult, Job, JobAsk, NewJob } from "../shared/bridge.ts";
 import { runCommand } from "./commands.ts";
 import { JobClock, type ClockState } from "./job-clock.ts";
 import { Workshop } from "./workshop.ts";
+import { projectsPlace } from "./workshop-folder.ts";
 import { gatherSources } from "./workshop-sources.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
@@ -801,7 +802,7 @@ function wire(): void {
   };
   const builder = new Workshop({
     kept: join(app.getPath("userData"), "builds"),
-    projects: join(app.getPath("documents"), "VENOM Projects"),
+    projects: projectsPlace((name) => app.getPath(name)),
     plan: (asked, signal) => gateway.planBuild(asked, signal),
     craft: (asked, signal) => gateway.craft(asked, signal),
     run: runCommand,

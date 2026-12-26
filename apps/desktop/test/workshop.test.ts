@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuildView } from "../src/shared/build-view.ts";
 import type { Job } from "../src/shared/bridge.ts";
 import { Workshop, workshopLimits, type WorkshopOptions } from "../src/main/workshop.ts";
-import { WorkshopFolder, withoutSecrets } from "../src/main/workshop-folder.ts";
+import { projectsPlace, WorkshopFolder, withoutSecrets } from "../src/main/workshop-folder.ts";
 import { proveFacts, shelve } from "../src/main/workshop-papers.ts";
 
 const usage = { input_tokens: 1, output_tokens: 1, cost_micro_usd: 1 };
@@ -247,6 +247,12 @@ describe("building a whole job in the workshop", () => {
 });
 
 describe("the project folder", () => {
+  it("stands in her own home folder, never in the Documents a company cloud copies", () => {
+    const cloud = join(home, "OneDrive - Company");
+    const places = { home, documents: join(cloud, "Documents"), desktop: join(cloud, "Desktop") };
+    expect(projectsPlace((name) => places[name])).toBe(join(home, "VENOM Projects"));
+  });
+
   it("lets nothing be written or read outside it, by any road", async () => {
     const folder = new WorkshopFolder(join(home, "project"));
     await folder.prepare();
