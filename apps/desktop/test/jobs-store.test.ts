@@ -6,7 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import type { Comprehension, Task } from "@venom/contracts";
 import { runOf, startOf } from "../src/main/job-start.ts";
 import { changeJob, changeRun, dropFromPlan, jobTones, listJobs, readPlan, removeJob, saveJob, savePlan } from "../src/main/jobs-store.ts";
-import { emptyPlan, withDay } from "../src/shared/job-plan.ts";
+import { dayPlan, emptyCalendar, withDay } from "../src/shared/job-calendar.ts";
 
 describe("jobs-store", () => {
   let dir: string;
@@ -139,11 +139,14 @@ describe("jobs-store", () => {
     const planFile = join(dir, "nested", "job-plan.json");
     const beat = await saveJob(file, fresh("Beat"));
     const poster = await saveJob(file, fresh("Poster"));
-    const day = [{ job: beat.id, start: 9, hours: 2 }, { job: poster.id, start: 15, hours: 3 }];
-    await savePlan(planFile, withDay(emptyPlan(new Date()), { week: 0, day: 4 }, day), file);
-    expect((await readPlan(planFile, file)).weeks[0][4]).toEqual(day);
+    const day = [{ job: beat.id, start: 540, minutes: 120 }, { job: poster.id, start: 900, minutes: 180 }];
+    const today = new Date();
+    await savePlan(planFile, { ...withDay(emptyCalendar, today, day), queue: [{ job: beat.id, minutes: 15 }] }, file);
+    expect(dayPlan(await readPlan(planFile, file), today)).toEqual(day);
     await removeJob(file, beat.id);
     await dropFromPlan(planFile, beat.id, file);
-    expect((await readPlan(planFile, file)).weeks[0][4]).toEqual([day[1]]);
+    const left = await readPlan(planFile, file);
+    expect(dayPlan(left, today)).toEqual([day[1]]);
+    expect(left.queue).toEqual([]);
   });
 });

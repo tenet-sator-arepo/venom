@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { GatewayEvent } from "@venom/contracts";
 import { channels, type AuthView, type BlockerState, type ConnectionState, type HaltView, type SealedAsk, type VenomBridge, type Vision, type VoiceCall, type WakeView } from "../shared/bridge.ts";
+import type { BuildView } from "../shared/build-view.ts";
+import type { JobCalendar } from "../shared/job-calendar.ts";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_event: IpcRendererEvent, payload: T) => listener(payload);
@@ -90,7 +92,17 @@ const bridge: VenomBridge = {
   removeJob: (id) => ipcRenderer.invoke(channels.removeJob, id),
   understoodJob: (id, understanding) => ipcRenderer.invoke(channels.understoodJob, id, understanding),
   startJob: (id) => ipcRenderer.invoke(channels.startJob, id),
+  builds: () => ipcRenderer.invoke(channels.builds),
+  onBuild: (listener) => subscribe<BuildView>(channels.buildChanged, listener),
+  stopBuild: (id) => ipcRenderer.invoke(channels.stopBuild, id),
+  buildKey: (id, key, step) => ipcRenderer.invoke(channels.buildKey, id, key, step),
+  openBuild: (id, what) => ipcRenderer.invoke(channels.openBuild, id, what),
   jobPlan: () => ipcRenderer.invoke(channels.jobPlan),
+  onJobPlan: (listener) => subscribe<JobCalendar>(channels.jobPlanChanged, listener),
+  openGuide: (id) => ipcRenderer.invoke(channels.openGuide, id),
+  closeGuide: (back) => ipcRenderer.invoke(channels.closeGuide, back),
+  guided: () => ipcRenderer.invoke(channels.guided),
+  onGuided: (listener) => subscribe<string | null>(channels.guidedChanged, listener),
   saveJobPlan: (plan) => ipcRenderer.invoke(channels.saveJobPlan, plan),
   screenSignal: (toDeviceId, sessionId, signal) => ipcRenderer.invoke(channels.screenSignal, toDeviceId, sessionId, signal),
   remoteSession: (deviceId, on) => ipcRenderer.invoke(channels.remoteSession, deviceId, on),

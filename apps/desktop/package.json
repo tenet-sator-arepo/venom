@@ -34,6 +34,7 @@
     "@tailwindcss/vite": "4.3.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.170.0",
     "@venom/db": "workspace:*",
     "@venom/gateway": "workspace:*",
     "@venom/memory": "workspace:*",
@@ -49,6 +50,7 @@
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
     "tailwindcss": "4.3.3",
+    "three": "0.170.0",
     "uuid": "14.0.2",
     "vite": "7.3.7",
     "zustand": "5.0.16"

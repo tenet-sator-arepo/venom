@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { setTimeout as rest } from "node:timers/promises";
 import { Comprehension } from "@venom/contracts";
 import type { Job, JobRun, NewJob, SavedLink } from "../shared/bridge.ts";
-import { soundPlan, withoutJob, type JobPlan } from "../shared/job-plan.ts";
+import { soundCalendar, withoutJob, type JobCalendar } from "../shared/job-calendar.ts";
 
 const jobsLimit = 200;
 const titleLimit = 70;
@@ -62,7 +62,7 @@ async function readJson(file: string): Promise<unknown> {
   }
 }
 
-async function writeJson(file: string, value: unknown): Promise<void> {
+export async function writeJson(file: string, value: unknown): Promise<void> {
   const fresh = `${file}.new`;
   await mkdir(dirname(file), { recursive: true });
   await writeFile(fresh, JSON.stringify(value, null, 2), "utf8");
@@ -139,21 +139,21 @@ export function removeJob(file: string, id: string): Promise<void> {
   });
 }
 
-export async function readPlan(file: string, jobsFile: string): Promise<JobPlan> {
+export async function readPlan(file: string, jobsFile: string): Promise<JobCalendar> {
   const [plan, jobs] = await Promise.all([readJson(file), listJobs(jobsFile)]);
-  return soundPlan(plan, new Set(jobs.map((job) => job.id)), new Date());
+  return soundCalendar(plan, new Set(jobs.map((job) => job.id)));
 }
 
-export function savePlan(file: string, plan: unknown, jobsFile: string): Promise<JobPlan> {
+export function savePlan(file: string, plan: unknown, jobsFile: string): Promise<JobCalendar> {
   return inTurn(file, async () => {
     const jobs = await listJobs(jobsFile);
-    const kept = soundPlan(plan, new Set(jobs.map((job) => job.id)), new Date());
+    const kept = soundCalendar(plan, new Set(jobs.map((job) => job.id)));
     await writeJson(file, kept);
     return kept;
   });
 }
 
-export function dropFromPlan(file: string, id: string, jobsFile: string): Promise<JobPlan> {
+export function dropFromPlan(file: string, id: string, jobsFile: string): Promise<JobCalendar> {
   return inTurn(file, async () => {
     const kept = withoutJob(await readPlan(file, jobsFile), id);
     await writeJson(file, kept);

@@ -77,6 +77,7 @@ import {
   type Digest,
   type DigestRequest,
 } from "@venom/contracts";
+import { BlueprintReply, CraftReply, type BlueprintRequest, type CraftRequest, type ReasoningFailed } from "@venom/contracts";
 import { liveChallengeText } from "@venom/safety/texts";
 import type {
   AnswerResult,
@@ -135,6 +136,7 @@ export type Revocation = "removed" | "unauthorized";
 export type HaltResult = { readonly ok: true; readonly receipt: StopReceipt } | Exclude<Result<never>, { ok: true }>;
 export type FolderPick = { readonly ok: true; readonly choice: number | null } | Exclude<Result<never>, { ok: true }>;
 export const thinkingMs = 100_000;
+export const workshopMs = 1_900_000;
 export const partMs = 70_000;
 export const watchMs = 1_320_000;
 export const learnMs = 70_000;
@@ -770,6 +772,21 @@ export class GatewayClient {
 
   async startJob(job: StartJob): Promise<TaskResult> {
     return this.#call(this.#api.request("POST", "/v1/jobs/start", { schema: Task, body: job, token: this.#token }), (task) => ({ ok: true, task }));
+  }
+
+  async planBuild(asked: Omit<BlueprintRequest, "request_id">, signal: AbortSignal): Promise<BlueprintReply> {
+    const result = await this.#api.request("POST", "/v1/builds/plan", { schema: BlueprintReply, body: asked, token: this.#token, timeoutMs: workshopMs, signal });
+    return result.ok ? result.value : this.#unthought(result);
+  }
+
+  async craft(asked: Omit<CraftRequest, "request_id">, signal: AbortSignal): Promise<CraftReply> {
+    const result = await this.#api.request("POST", "/v1/builds/craft", { schema: CraftReply, body: asked, token: this.#token, timeoutMs: workshopMs, signal });
+    return result.ok ? result.value : this.#unthought(result);
+  }
+
+  #unthought(failure: Exclude<Result<never>, { ok: true }>): ReasoningFailed {
+    this.#watch(failure.code);
+    return { type: "failed", reason: "internal", detail: failure.reason };
   }
 
   async drill(kind: DrillKind): Promise<TaskResult> {

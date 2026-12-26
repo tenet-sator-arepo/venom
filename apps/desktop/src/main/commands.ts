@@ -12,22 +12,28 @@ export interface RunOptions {
   readonly shell?: string;
   readonly before?: readonly string[];
   readonly seconds?: number;
+  readonly folder?: string;
+  readonly newest?: number;
 }
 
 const detailLimit = 300;
+const lingerMs = 1500;
+const toolErrors = 'if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -like "NativeCommandError*") { $_.Exception.Message } else { $venomShown = $true; $_ } } else { $_ }';
+const freshPath = "$env:PATH = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:PATH) | Where-Object { $_ }) -join [IO.Path]::PathSeparator";
 const escapes = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
 function clip(text: string, limit = detailLimit): string {
   return text.length > limit ? `${text.slice(0, limit - 3)}...` : text;
 }
 
-function script(command: string): string {
+function script(command: string, fresh: boolean): string {
   return [
+    ...(fresh ? [freshPath] : []),
     "$ProgressPreference = 'SilentlyContinue'",
     "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
     "$global:LASTEXITCODE = 0",
     "$venomShown = $false",
-    `& {\n${command}\n} 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $venomShown = $true }; $_ } | Out-String -Width 200 -Stream`,
+    `& {\n${command}\n} 2>&1 | ForEach-Object { ${fresh ? toolErrors : "if ($_ -is [System.Management.Automation.ErrorRecord]) { $venomShown = $true }; $_"} } | Out-String -Width 200 -Stream`,
     "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }",
     "if ($venomShown) { exit 1 }",
     "exit 0",
@@ -68,17 +74,24 @@ function told(output: string, code: number | null, seconds: string, limit: numbe
 export function runCommand(command: string, signal: AbortSignal, options: RunOptions = {}): Promise<CommandRan> {
   const allowed = options.seconds ?? screenLimits.runSeconds;
   const shell = options.shell ?? "powershell.exe";
-  const encoded = Buffer.from(script(command), "utf16le").toString("base64");
+  const encoded = Buffer.from(script(command, options.folder !== undefined), "utf16le").toString("base64");
   if (signal.aborted) {
     return Promise.resolve({ kind: "stopped" });
   }
   return new Promise((resolve) => {
     const started = Date.now();
-    const child = spawn(shell, [...(options.before ?? []), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(shell, [...(options.before ?? []), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], ...(options.folder === undefined ? {} : { cwd: options.folder }) });
+    const newest = options.newest;
     let text = "";
     let cut = false;
     let ended: "time" | "stopped" | null = null;
     const take = (chunk: Buffer) => {
+      if (newest !== undefined) {
+        text += chunk.toString("utf8");
+        cut ||= text.length > newest;
+        text = text.slice(-newest);
+        return;
+      }
       if (cut) {
         return;
       }
@@ -103,7 +116,7 @@ export function runCommand(command: string, signal: AbortSignal, options: RunOpt
     child.stdout.on("data", take);
     child.stderr.on("data", take);
     child.on("error", (error) => settle({ kind: "unrun", detail: clip(`I could not start PowerShell to run it: ${error.message}`) }));
-    child.on("close", (code) => {
+    const close = (code: number | null) => {
       if (ended === "stopped") {
         settle({ kind: "stopped" });
         return;
@@ -113,6 +126,16 @@ export function runCommand(command: string, signal: AbortSignal, options: RunOpt
       const exitCode = ended === "time" ? null : code;
       const { worked, summary } = told(output, exitCode, seconds, ended === "time" ? allowed : null);
       settle({ kind: "ran", ran: { command: clip(command, screenLimits.command), output, code: exitCode, cut }, worked, summary });
-    });
+    };
+    child.on("close", close);
+    if (newest !== undefined) {
+      child.on("exit", (code) => {
+        setTimeout(() => {
+          close(code);
+          child.stdout.destroy();
+          child.stderr.destroy();
+        }, lingerMs);
+      });
+    }
   });
 }

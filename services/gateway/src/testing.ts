@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { EngineId, NextMove, TurnEvent, type Comprehension, type ComprehendReply, type ComprehendRequest, type Digest, type DigestReply, type DigestRequest, type EmbeddingRequest, type AnswerKind, type DoctorReply, type EngineLevel, type GuardReply, type GuardRequest, type HearRequest, type JudgeReply, type JudgeRequest, type MoveReply, type MoveRequest, type PlanDraft, type ResolveReply, type ResolveRequest, type ScreenOpen, type SpeakRequest, type TaughtHowTo, type TeachReply, type TeachRequest, type TokenUsage, type TurnRequest, type LearnReply, type LearnRequest, type LearnVerdict, type Searched, type SearchReply, type SearchRequest, type Watched, type WatchReply, type WatchRequest } from "@venom/contracts";
+import type { BlueprintReply, BlueprintRequest, CraftReply, CraftRequest } from "@venom/contracts";
 import type { z } from "zod";
 import { wordVector } from "@venom/memory/testing";
 import { BrainError, type Brain, type BrainProblem } from "./brain.ts";
@@ -32,6 +33,8 @@ export interface ScriptedBrain extends Brain {
   readonly guarded: GuardRequest[];
   readonly resolved: ResolveRequest[];
   readonly comprehended: ComprehendRequest[];
+  readonly blueprinted: BlueprintRequest[];
+  readonly crafted: CraftRequest[];
   readonly digested: DigestRequest[];
   readonly watched: WatchRequest[];
   readonly taught: LearnRequest[];
@@ -46,6 +49,8 @@ export interface ScriptedBrain extends Brain {
   guardian: GuardScript;
   resolver: ResolveScript;
   comprehender: ComprehendScript;
+  planner: (request: BlueprintRequest) => BlueprintReply;
+  crafter: (request: CraftRequest) => CraftReply;
   digester: DigestScript;
   watcher: WatchScript;
   learner: LearnScript;
@@ -161,6 +166,8 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     guarded: [],
     resolved: [],
     comprehended: [],
+    blueprinted: [],
+    crafted: [],
     digested: [],
     watched: [],
     taught: [],
@@ -174,6 +181,8 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
     hearing: () => ({ type: "failed", reason: "not_configured", detail: "No judgement was scripted." }),
     guardian: guardAs(null),
     resolver: resolveAs(null),
+    planner: () => ({ type: "failed", reason: "not_configured", detail: "No plan was scripted." }),
+    crafter: () => ({ type: "failed", reason: "not_configured", detail: "No work was scripted." }),
     comprehender: () => ({ type: "failed", reason: "not_configured", detail: "No understanding was scripted." }),
     digester: () => ({ type: "failed", reason: "not_configured", detail: "No reading was scripted." }),
     watcher: () => ({ type: "failed", reason: "not_configured", detail: "No watching was scripted." }),
@@ -207,6 +216,16 @@ export function scriptedBrain(script: BrainScript = echoAnswers): ScriptedBrain 
       brain.resolved.push(request);
       return brain.resolver(request);
     },
+    async blueprint(request) {
+      brain.blueprinted.push(request);
+      return brain.planner(request);
+    },
+
+    async craft(request) {
+      brain.crafted.push(request);
+      return brain.crafter(request);
+    },
+
     async comprehend(request) {
       brain.comprehended.push(request);
       return brain.comprehender(request);

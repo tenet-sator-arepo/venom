@@ -5,7 +5,8 @@ import type { Job, NewJob, VenomBridge } from "../../../shared/bridge.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { isAnswering } from "../conversation.ts";
 import { isOpen, liveOutput, moveOf, movesOf, taskCount, type TasksState } from "../tasks-state.ts";
-import { emptyPlan, type JobPlan } from "../../../shared/job-plan.ts";
+import { withBuild, type BuildView } from "../../../shared/build-view.ts";
+import { emptyCalendar, type JobCalendar } from "../../../shared/job-calendar.ts";
 import { unseenCount } from "../later-state.ts";
 import { awakeFor, controllerWords, watcherWords } from "../live-screen.ts";
 import { useDevices } from "../use-devices.ts";
@@ -155,12 +156,23 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
     },
     [bridge, loadJobs],
   );
-  const [jobPlan, setJobPlan] = useState<JobPlan>(() => emptyPlan(new Date()));
+  const [builds, setBuilds] = useState<readonly BuildView[]>([]);
+  useEffect(() => {
+    let seen = false;
+    const leave = bridge.onBuild((view) => {
+      seen = true;
+      setBuilds((views) => withBuild(views, view));
+    });
+    void bridge.builds().then((views) => setBuilds((now) => (seen ? now.reduce(withBuild, [...views]) : views))).catch(() => undefined);
+    return leave;
+  }, [bridge]);
+  const [jobPlan, setJobPlan] = useState<JobCalendar>(emptyCalendar);
   useEffect(() => {
     void bridge.jobPlan().then(setJobPlan).catch(() => undefined);
+    return bridge.onJobPlan(setJobPlan);
   }, [bridge]);
   const saveJobPlan = useCallback(
-    (plan: JobPlan) => {
+    (plan: JobCalendar) => {
       setJobPlan(plan);
       void bridge.saveJobPlan(plan).catch(() => bridge.jobPlan().then(setJobPlan).catch(() => undefined));
     },
@@ -281,6 +293,10 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
                 jobs={savedJobs}
                 tasks={state.tasks}
                 plan={jobPlan}
+                builds={builds}
+                onBuildStop={(id) => void bridge.stopBuild(id)}
+                onGuide={(id) => void bridge.openGuide(id)}
+                onBuildOpen={(id, what) => void bridge.openBuild(id, what)}
                 doing={doingNow}
                 asking={askingNow}
                 onPlan={saveJobPlan}

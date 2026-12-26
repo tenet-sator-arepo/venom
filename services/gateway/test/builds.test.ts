@@ -1,0 +1,84 @@
+import { BlueprintReply, CraftReply, PowerStatus, type Blueprint, type CraftAction } from "@venom/contracts";
+import Fastify from "fastify";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BrainError } from "../src/brain.ts";
+import { answerPatiently } from "../src/patient.ts";
+import { scriptedUsage } from "../src/testing.ts";
+import { call, createEnvironment, destroyEnvironment, signUpOverHttp, startGateway, type Environment } from "./harness.ts";
+
+let environment: Environment;
+
+beforeAll(async () => {
+  environment = await createEnvironment();
+});
+
+afterAll(async () => {
+  await destroyEnvironment(environment);
+});
+
+const blueprint: Blueprint = { kind: "build", name: "Wallet", stack: "TypeScript", run: "pnpm start", facts: [], parts: [{ name: "Core", result: "Works", pieces: [{ name: "Setup", task: "Set up", proof: "Tests pass", needs: [] }] }], needs: [], remains: [] };
+const plan = { job: "Build the wallet.", notes: "", sources: [{ name: "wallet.pdf", text: "Fees are 1 percent." }] };
+const work = { role: "builder", job: "Build the wallet.", stack: "TypeScript", run: "pnpm start", facts: [], part: "Core", piece: blueprint.parts[0]?.pieces[0], finished: [], tree: "", keys: [], feedback: null, history: [] };
+const run = (command: string): CraftAction => ({ kind: "run", command, seconds: 5 });
+
+describe("the workshop's thinking through the gateway", () => {
+  it("plans with every source and spends power only with a paid engine", async () => {
+    const gateway = await startGateway(environment);
+    gateway.brain.available = ["dove", "utopia"];
+    gateway.brain.planner = () => ({ type: "planned", blueprint, model: "scripted", usage: scriptedUsage });
+    const email = "builds-1@venom.test";
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, email, "builds secret word");
+    const reply = await call(gateway.base, "POST", "/v1/builds/plan", { token, body: plan });
+    expect(BlueprintReply.parse(await reply.json())).toMatchObject({ type: "planned", blueprint: { name: "Wallet" } });
+    expect(gateway.brain.blueprinted).toMatchObject([plan]);
+
+    await gateway.power.grant({ email, units: 1000, note: "Test grant" });
+    await call(gateway.base, "PUT", "/v1/engines/current", { token, body: { engine: "utopia" } });
+    await (await call(gateway.base, "POST", "/v1/builds/plan", { token, body: plan })).json();
+    expect(PowerStatus.parse(await (await call(gateway.base, "GET", "/v1/power", { token })).json()).balance).toBeLessThan(1000);
+    await gateway.stop();
+  });
+
+  it("refuses a ruinous command and one against her own rule, and lets the rest through", async () => {
+    const gateway = await startGateway(environment);
+    gateway.brain.crafter = () => ({ type: "crafted", craft: { say: "Working", actions: [run("Remove-Item -Recurse C:\\"), run("npm test"), run("git push"), { kind: "write", path: "a.ts", content: "" }], done: null, verdict: null }, refused: [], model: "scripted", usage: scriptedUsage });
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, "builds-2@venom.test", "builds secret word");
+    const craft = async () => CraftReply.parse(await (await call(gateway.base, "POST", "/v1/builds/craft", { token, body: work })).json());
+    expect(await craft()).toMatchObject({ type: "crafted", refused: [{ action: 0 }] });
+    expect(gateway.brain.guarded).toHaveLength(0);
+
+    await call(gateway.base, "POST", "/v1/rules", { token, body: { words: "Never push my code anywhere." } });
+    gateway.brain.guardian = (asked) => ({ type: "guarded", rule: asked.move.includes("git push") ? 1 : null, model: "scripted", usage: scriptedUsage });
+    expect(await craft()).toMatchObject({ refused: [{ action: 0 }, { action: 2, because: "Her own rule says: Never push my code anywhere." }] });
+
+    gateway.brain.guardian = () => ({ type: "failed", reason: "internal", detail: "no" });
+    const unsure = await craft();
+    expect(unsure.type === "crafted" && unsure.refused.map((no) => no.action)).toEqual([0, 1, 2]);
+    await gateway.stop();
+  });
+
+  it("answers a failed thought plainly, and lets nobody in without signing in", async () => {
+    const gateway = await startGateway(environment);
+    gateway.brain.crafter = () => {
+      throw new BrainError("timeout");
+    };
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, "builds-3@venom.test", "builds secret word");
+    expect(CraftReply.parse(await (await call(gateway.base, "POST", "/v1/builds/craft", { token, body: work })).json())).toMatchObject({ type: "failed" });
+    expect((await call(gateway.base, "POST", "/v1/builds/craft", { body: work })).status).toBe(401);
+    expect((await call(gateway.base, "POST", "/v1/builds/craft", { token, body: { ...work, role: "owner" } })).status).toBe(400);
+    await gateway.stop();
+  });
+
+  it("keeps the line alive during a long thought, and stops thinking when she leaves", async () => {
+    const app = Fastify();
+    let left = false;
+    app.get("/slow", (_request, reply) => answerPatiently(reply, () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 120)), 25));
+    app.get("/gone", (_request, reply) => answerPatiently(reply, (signal) => new Promise((resolve) => signal.addEventListener("abort", () => resolve((left = true)))), 10));
+    const base = await app.listen({ port: 0, host: "127.0.0.1" });
+    const text = await (await fetch(`${base}/slow`)).text();
+    expect(text).toMatch(/^ {3,}\{"ok":true\}$/u);
+    await fetch(`${base}/gone`, { signal: AbortSignal.timeout(60) }).then((reply) => reply.text()).catch(() => undefined);
+    await expect.poll(() => left).toBe(true);
+    await app.close();
+  });
+});

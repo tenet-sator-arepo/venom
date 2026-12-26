@@ -9,6 +9,8 @@ const standIn = `
 const script = Buffer.from(process.argv[process.argv.indexOf("-EncodedCommand") + 1], "base64").toString("utf16le");
 if (script.includes("say-hello")) { process.stdout.write("hello\\r\\n\\u001b[32mworld\\u001b[0m\\r\\n"); process.exit(0); }
 if (script.includes("break-it")) { process.stderr.write("break-it : The term 'break-it' is not recognized\\n"); process.exit(1); }
+if (script.includes("say-where")) { process.stdout.write(process.cwd()); process.exit(0); }
+if (script.includes("leave-server")) { require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 9000)"], { stdio: "inherit" }).unref(); process.stdout.write("started"); process.exit(0); }
 if (script.includes("say-lots")) { process.stdout.write("x".repeat(70000)); process.exit(0); }
 if (script.includes("say-nothing")) { process.exit(0); }
 if (script.includes("show-script")) { process.stdout.write(script); process.exit(0); }
@@ -72,5 +74,30 @@ describe("VENOM runs a command itself and reads what it printed", () => {
   it("says so in plain words when PowerShell cannot start", async () => {
     const done = await runCommand("Get-Date", new AbortController().signal, { shell: join(folder, "missing-shell") });
     expect(done).toMatchObject({ kind: "unrun", detail: expect.stringContaining("I could not start PowerShell to run it") });
+  });
+});
+
+describe("commands for a project VENOM builds", () => {
+  it("runs inside the project folder, with tools it installed a moment ago already found", async () => {
+    const inside = await mkdtemp(join(tmpdir(), "venom-inside-"));
+    const done = await run("say-where", { folder: inside });
+    expect(done.kind === "ran" && done.ran.output.endsWith(inside.split(/[\\/]/u).pop() ?? "")).toBe(true);
+    const shown = await run("show-script", { folder: inside });
+    expect(shown.kind === "ran" && shown.ran.output).toContain("GetEnvironmentVariable('Path', 'User')");
+    expect(shown.kind === "ran" && shown.ran.output).toContain("NativeCommandError*");
+    await rm(inside, { recursive: true, force: true });
+  });
+
+  it("keeps the end of a long output, where the errors stand", async () => {
+    const done = await run("say-lots", { newest: 500 });
+    expect(done).toMatchObject({ kind: "ran", ran: { cut: true, code: 0 } });
+    expect(done.kind === "ran" && done.ran.output.length).toBe(500);
+  });
+
+  it("does not wait for a server the command left running", async () => {
+    const started = Date.now();
+    const done = await run("leave-server", { newest: 500, seconds: 8 });
+    expect(done).toMatchObject({ kind: "ran", ran: { output: "started", code: 0 } });
+    expect(Date.now() - started).toBeLessThan(6000);
   });
 });

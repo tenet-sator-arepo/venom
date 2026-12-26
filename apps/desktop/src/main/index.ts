@@ -1,6 +1,7 @@
 import { ChatDocument, Comprehension, comprehendLimits, ConfirmDecision, DrillKind, Id, SafetySettings, screenLimits, type BlockerKind, type RemoteSpot, type SkillSource } from "@venom/contracts";
 import { newKeyPair } from "@venom/safety/device";
 import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen as displays, session, shell, type IpcMainInvokeEvent, type NativeImage } from "electron";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { stat, writeFile } from "node:fs/promises";
@@ -24,7 +25,12 @@ import { explore, exploredFiles, shareRoom, type ExploredFile } from "./explore.
 import { videoFrames } from "./video-frames.ts";
 import { runOf, startOf } from "./job-start.ts";
 import { changeJob, changeRun, dropFromPlan, listJobs as readJobsFile, readPlan, removeJob as removeJobFile, saveJob as saveJobFile, savePlan } from "./jobs-store.ts";
-import type { FindResult, JobAsk, NewJob } from "../shared/bridge.ts";
+import type { BuildAnswer } from "../shared/build-view.ts";
+import type { FindResult, Job, JobAsk, NewJob } from "../shared/bridge.ts";
+import { runCommand } from "./commands.ts";
+import { JobClock, type ClockState } from "./job-clock.ts";
+import { Workshop } from "./workshop.ts";
+import { gatherSources } from "./workshop-sources.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
 import { HaltController } from "./halt.ts";
@@ -129,6 +135,14 @@ async function openLink(url: unknown): Promise<void> {
   if (target.protocol === "https:" || target.protocol === "http:") {
     await shell.openExternal(target.href);
   }
+}
+
+function openInNotepad(path: string): void {
+  if (process.platform === "win32") {
+    spawn("notepad.exe", [path], { detached: true, stdio: "ignore" }).on("error", () => void shell.openPath(path)).unref();
+    return;
+  }
+  void shell.openPath(path);
 }
 
 async function saveDocument(document: unknown): Promise<SaveResult> {
@@ -245,6 +259,57 @@ function createCompanion(): BrowserWindow {
   companionWindow = window;
   loadRenderer(window, "companion");
   return window;
+}
+
+let guideWindow: BrowserWindow | null = null;
+let guidedJob: string | null = null;
+
+function openGuide(job: string): void {
+  guidedJob = job;
+  if (guideWindow !== null) {
+    guideWindow.webContents.send(channels.guidedChanged, job);
+    guideWindow.show();
+    return;
+  }
+  const { x, y, width, height } = displays.getDisplayMatching(mainWindow?.getBounds() ?? displays.getPrimaryDisplay().bounds).workArea;
+  const size = { width: 640, height: 220 };
+  const window = new BrowserWindow({
+    ...size,
+    title: "VENOM",
+    x: Math.round(x + (width - size.width) / 2),
+    y: y + height - size.height - 24,
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    icon: appIcon,
+    webPreferences: securePreferences,
+  });
+  guideWindow = window;
+  window.setAlwaysOnTop(true, "floating");
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.once("ready-to-show", () => window.show());
+  window.on("closed", () => {
+    guideWindow = null;
+    guidedJob = null;
+  });
+  loadRenderer(window, "guide");
+}
+
+function closeGuide(back: boolean): void {
+  guideWindow?.close();
+  if (back && mainWindow !== null) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+    }
+    mainWindow.show();
+    mainWindow.focus();
+  }
 }
 
 const creditsPage = "https://openrouter.ai/settings/credits";
@@ -402,8 +467,13 @@ function wire(): void {
     stirred: (taskId) => void gateway.stirred(taskId),
     places: () => savedPlaces(browserHomes(process.env["LOCALAPPDATA"])),
   });
-  const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => hands.haltAll() });
+  const halt = new HaltController({ send: (stopId) => gateway.halt(stopId), haltLocally: () => {
+      workshop?.stop();
+      return hands.haltAll();
+    } });
+  let workshop: Workshop | null = null;
   const awake = new Awake(powerSaveBlocker);
+  const workshopAwake = new Awake(powerSaveBlocker);
   const device = () => describeThisComputer(config.profile, screen);
   let tray: VenomTray | null = null;
   const companion = new CompanionController({
@@ -499,7 +569,7 @@ function wire(): void {
   };
 
   const jobsFile = join(app.getPath("userData"), "jobs.json");
-  const planFile = join(app.getPath("userData"), "job-plan.json");
+  const planFile = join(app.getPath("userData"), "job-calendar.json");
 
   sessions.onChange(follow);
   gateway.onEvent((event) => {
@@ -722,6 +792,65 @@ function wire(): void {
   };
   let watchMemory: Promise<SavedWatches> | null = null;
   const watches = (): Promise<SavedWatches> => (watchMemory ??= openWatchMemory(join(app.getPath("userData"), "watched.json")));
+  const onScreen = async (job: Job): Promise<BuildAnswer> => {
+    const started = await gateway.startJob(startOf(job));
+    if (started.ok) {
+      await changeJob(jobsFile, job.id, { last: runOf(started.task) });
+    }
+    return started.ok ? { ok: true } : { ok: false, reason: started.reason };
+  };
+  const builder = new Workshop({
+    kept: join(app.getPath("userData"), "builds"),
+    projects: join(app.getPath("documents"), "VENOM Projects"),
+    plan: (asked, signal) => gateway.planBuild(asked, signal),
+    craft: (asked, signal) => gateway.craft(asked, signal),
+    run: runCommand,
+    gather: async (job) => {
+      const { tools, save } = await readingTools(job.description.slice(0, comprehendLimits.job));
+      const gathered = await gatherSources(job, { reading: tools, file: (path) => jobSource(path, userPlaces()), page: (address) => readPage(address, AbortSignal.timeout(20_000)) });
+      await save();
+      return gathered;
+    },
+    errand: onScreen,
+    openPage: (address) => void openLink(address),
+    openText: (path) => void openInNotepad(path),
+    openFolder: (path) => void shell.openPath(path),
+    changed: (view) => broadcast(channels.buildChanged, view),
+    working: (on) => workshopAwake.set(on ? "system" : "none"),
+  });
+  workshop = builder;
+  const beginJob = (job: Job): Promise<BuildAnswer> => (job.last === null ? builder.start(job) : onScreen(job));
+  const jobOf = async (id: string): Promise<Job | undefined> => (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
+  const stateOf = async (id: string): Promise<ClockState> => {
+    const job = await jobOf(id);
+    if (job === undefined) {
+      return "gone";
+    }
+    if (job.last !== null) {
+      const { status } = job.last;
+      return status === "completed" ? "done" : status === "running" || status === "awaiting_confirmation" ? "working" : "idle";
+    }
+    const state = await builder.state(id);
+    return state === null || state === "stopped" ? "idle" : state === "planning" || state === "building" ? "working" : state === "done" ? "done" : "waiting";
+  };
+  const clock = new JobClock({
+    calendar: () => readPlan(planFile, jobsFile),
+    change: async (calendar) => broadcast(channels.jobPlanChanged, await savePlan(planFile, calendar, jobsFile)),
+    state: stateOf,
+    begin: async (id) => {
+      const job = sessions.view.kind === "signed_in" ? await jobOf(id) : undefined;
+      return job === undefined ? { ok: false, reason: "That job cannot start now." } : beginJob(job);
+    },
+    stop: async (id) => {
+      const job = await jobOf(id);
+      if (job?.last == null) {
+        builder.stop(id);
+      } else {
+        await gateway.stopTask(job.last.task_id, randomUUID());
+      }
+    },
+  });
+  clock.start();
   handle(channels.listJobs, () => readJobsFile(jobsFile));
   handle(channels.saveJob, (job) => {
     const input = (job ?? {}) as Partial<NewJob>;
@@ -739,6 +868,7 @@ function wire(): void {
     if (typeof id === "string") {
       await removeJobFile(jobsFile, id);
       await dropFromPlan(planFile, id, jobsFile);
+      await builder.forget(id);
     }
   });
   handle(channels.understoodJob, async (id, understanding) => {
@@ -750,16 +880,26 @@ function wire(): void {
   handle(channels.startJob, async (id) => {
     const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
     if (job === undefined) {
-      return { ok: false as const, code: "not_found" as const, reason: "That job is no longer saved." };
+      return { ok: false as const, reason: "That job is no longer saved." };
     }
-    const started = await gateway.startJob(startOf(job));
-    if (started.ok) {
-      await changeJob(jobsFile, job.id, { last: runOf(started.task) });
-    }
-    return started;
+    return beginJob(job);
   });
+  handle(channels.builds, () => builder.views());
+  handle(channels.stopBuild, (id) => (typeof id === "string" ? builder.stop(id) : undefined));
+  handle(channels.buildKey, async (id, key, step) => {
+    const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
+    return job === undefined || typeof key !== "string" || (step !== "page" && step !== "place" && step !== "finished") ? { ok: false as const, reason: "That job is no longer saved." } : builder.key(job, key, step);
+  });
+  handle(channels.openBuild, (id, what) => (typeof id === "string" && (what === "folder" || what === "plan" || what === "remarks") ? builder.open(id, what) : undefined));
   handle(channels.jobPlan, () => readPlan(planFile, jobsFile));
-  handle(channels.saveJobPlan, (plan) => savePlan(planFile, plan, jobsFile));
+  handle(channels.saveJobPlan, async (plan) => {
+    const kept = await savePlan(planFile, plan, jobsFile);
+    void clock.tick().catch(() => undefined);
+    return kept;
+  });
+  handle(channels.openGuide, (id) => (typeof id === "string" ? openGuide(id) : undefined));
+  handle(channels.closeGuide, (back) => closeGuide(back === true));
+  handle(channels.guided, () => guidedJob);
   handle(channels.screenSignal, (toDeviceId, sessionId, signal) => gateway.screenSignal(toDeviceId, sessionId, signal));
   handle(channels.remoteSession, (deviceId, on) => gateway.remoteSession(deviceId, on));
   handle(channels.remote, (deviceId, action) => gateway.remote(deviceId, action));
@@ -804,6 +944,9 @@ function wire(): void {
     blocker.close();
     tray?.destroy();
     awake.set("none");
+    clock.close();
+    builder.stop();
+    workshopAwake.set("none");
     attention.stop();
     halt.close();
     sealer.close();

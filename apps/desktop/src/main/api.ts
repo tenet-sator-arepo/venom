@@ -10,6 +10,7 @@ export interface RequestOptions<T> {
   readonly body?: unknown;
   readonly token?: string | null;
   readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
 }
 
 export const unreachable: Failure = {
@@ -43,7 +44,7 @@ export class Api {
     return new URL(path, this.#base);
   }
 
-  async request<T = undefined>(method: string, path: string, { schema, body, token, timeoutMs }: RequestOptions<T> = {}): Promise<Result<T>> {
+  async request<T = undefined>(method: string, path: string, { schema, body, token, timeoutMs, signal }: RequestOptions<T> = {}): Promise<Result<T>> {
     let response: Response;
     try {
       response = await fetch(this.url(path), {
@@ -53,7 +54,7 @@ export class Api {
           ...(token == null ? {} : { authorization: `Bearer ${token}` }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(timeoutMs ?? this.#timeoutMs),
+        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs ?? this.#timeoutMs), ...(signal === undefined ? [] : [signal])]),
       });
     } catch {
       return unreachable;

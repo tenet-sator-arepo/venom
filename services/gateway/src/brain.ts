@@ -1,4 +1,5 @@
 import { AvailableEngines, ComprehendReply, DigestReply, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, LearnReply, MoveLine, ResolveReply, SearchReply, SpeakReply, TeachReply, TurnEvent, WatchReply, type ComprehendRequest, type DigestRequest, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type LearnRequest, type MoveReply, type MoveRequest, type NextMove, type ResolveRequest, type SearchRequest, type SpeakRequest, type TeachRequest, type TurnRequest, type WatchRequest } from "@venom/contracts";
+import { BlueprintReply, CraftReply, type BlueprintRequest, type CraftRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
 
@@ -13,6 +14,8 @@ export interface Brain {
   guard(request: GuardRequest, signal: AbortSignal): Promise<GuardReply>;
   resolve(request: ResolveRequest, signal: AbortSignal): Promise<ResolveReply>;
   comprehend(request: ComprehendRequest, signal: AbortSignal): Promise<ComprehendReply>;
+  blueprint(request: BlueprintRequest, signal: AbortSignal): Promise<BlueprintReply>;
+  craft(request: CraftRequest, signal: AbortSignal): Promise<CraftReply>;
   digest(request: DigestRequest, signal: AbortSignal): Promise<DigestReply>;
   watch(request: WatchRequest, signal: AbortSignal): Promise<WatchReply>;
   learn(request: LearnRequest, signal: AbortSignal): Promise<LearnReply>;
@@ -55,13 +58,14 @@ export interface BrainClientOptions {
   readonly guardMs?: number;
   readonly resolveMs?: number;
   readonly comprehendMs?: number;
+  readonly workshopMs?: number;
   readonly digestMs?: number;
   readonly watchMs?: number;
   readonly learnMs?: number;
   readonly searchMs?: number;
 }
 
-export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000, judgeMs = 15_000, guardMs = 15_000, resolveMs = 15_000, comprehendMs = 90_000, digestMs = 60_000, watchMs = 1_260_000, learnMs = 60_000, searchMs = 90_000 }: BrainClientOptions): Brain {
+export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, embedMs = 20_000, moveMs = 150_000, teachMs = 150_000, judgeMs = 15_000, guardMs = 15_000, resolveMs = 15_000, comprehendMs = 90_000, workshopMs = 1_860_000, digestMs = 60_000, watchMs = 1_260_000, learnMs = 60_000, searchMs = 90_000 }: BrainClientOptions): Brain {
   const endpoint = new URL("/v1/turns", url);
   const movesEndpoint = new URL("/v1/moves", url);
   const teachEndpoint = new URL("/v1/teach", url);
@@ -69,6 +73,8 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
   const guardEndpoint = new URL("/v1/guard", url);
   const resolveEndpoint = new URL("/v1/resolve", url);
   const comprehendEndpoint = new URL("/v1/comprehend", url);
+  const blueprintEndpoint = new URL("/v1/blueprint", url);
+  const craftEndpoint = new URL("/v1/craft", url);
   const digestEndpoint = new URL("/v1/digest", url);
   const watchEndpoint = new URL("/v1/watch", url);
   const learnEndpoint = new URL("/v1/learn", url);
@@ -144,6 +150,14 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
 
     async resolve(request, signal) {
       return posted(resolveEndpoint, request, signal, resolveMs, ResolveReply);
+    },
+
+    async blueprint(request, signal) {
+      return posted(blueprintEndpoint, request, signal, workshopMs, BlueprintReply);
+    },
+
+    async craft(request, signal) {
+      return posted(craftEndpoint, request, signal, workshopMs, CraftReply);
     },
 
     async comprehend(request, signal) {

@@ -49,7 +49,8 @@ import type {
   RemoteSpot,
   ScreenSignal,
 } from "@venom/contracts";
-import type { JobPlan } from "./job-plan.ts";
+import type { BuildAnswer, BuildPaper, BuildView, KeyStep } from "./build-view.ts";
+import type { JobCalendar } from "./job-calendar.ts";
 
 export type ConnectionState = "connecting" | "online" | "offline";
 
@@ -360,9 +361,19 @@ export interface VenomBridge {
   saveJob(job: NewJob): Promise<Job>;
   removeJob(id: string): Promise<void>;
   understoodJob(id: string, understanding: Comprehension): Promise<void>;
-  startJob(id: string): Promise<TaskResult>;
-  jobPlan(): Promise<JobPlan>;
-  saveJobPlan(plan: JobPlan): Promise<JobPlan>;
+  startJob(id: string): Promise<BuildAnswer>;
+  builds(): Promise<readonly BuildView[]>;
+  onBuild(listener: (view: BuildView) => void): () => void;
+  stopBuild(id: string): Promise<void>;
+  buildKey(id: string, key: string, step: KeyStep): Promise<BuildAnswer>;
+  openBuild(id: string, what: BuildPaper): Promise<void>;
+  jobPlan(): Promise<JobCalendar>;
+  saveJobPlan(plan: JobCalendar): Promise<JobCalendar>;
+  onJobPlan(listener: (plan: JobCalendar) => void): () => void;
+  openGuide(id: string): Promise<void>;
+  closeGuide(back: boolean): Promise<void>;
+  guided(): Promise<string | null>;
+  onGuided(listener: (id: string | null) => void): () => void;
   screenSignal(toDeviceId: string, sessionId: string, signal: ScreenSignal): Promise<StepResult>;
   remoteSession(deviceId: string, on: boolean): Promise<StepResult>;
   remote(deviceId: string, action: RemoteAction): Promise<StepResult>;
@@ -477,7 +488,17 @@ export const channels = {
   removeJob: "venom:remove-job",
   understoodJob: "venom:understood-job",
   startJob: "venom:start-job",
+  builds: "venom:builds",
+  buildChanged: "venom:build-changed",
+  stopBuild: "venom:stop-build",
+  buildKey: "venom:build-key",
+  openBuild: "venom:open-build",
   jobPlan: "venom:job-plan",
+  jobPlanChanged: "venom:job-plan-changed",
+  openGuide: "venom:open-guide",
+  closeGuide: "venom:close-guide",
+  guided: "venom:guided",
+  guidedChanged: "venom:guided-changed",
   saveJobPlan: "venom:save-job-plan",
   screenSignal: "venom:screen-signal",
   remoteSession: "venom:remote-session",

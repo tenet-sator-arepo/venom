@@ -2,22 +2,27 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Comprehension, Skill, Task } from "@venom/contracts";
 import type { Explored, Job, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
-import type { JobPlan } from "../../../shared/job-plan.ts";
+import type { JobCalendar } from "../../../shared/job-calendar.ts";
 import { readyKeys, readyPaths, sameEntry, searchesPerJob, withoutFailed, type ExploreRow, type ExploreTab } from "../explore-view.ts";
 import { answerWords, canHand, clockWords, jobStamp, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, wasPasted, type JobActivity, type TalkLine } from "../jobs-view.ts";
+import type { BuildPaper, BuildView } from "../../../shared/build-view.ts";
 import { button } from "../ui.ts";
 import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
-import { JobsOrbit } from "./JobsOrbit.tsx";
+import { JobsWorld } from "./JobsWorld.tsx";
 import { JobWrite } from "./JobWrite.tsx";
 import { UnderstoodPill, type PanelSize } from "./UnderstoodCard.tsx";
 
 export interface JobsPlaceProps {
   readonly jobs: readonly Job[];
   readonly tasks: ReadonlyMap<string, Task>;
-  readonly plan: JobPlan;
+  readonly plan: JobCalendar;
+  readonly builds: readonly BuildView[];
+  readonly onBuildStop: (id: string) => void;
+  readonly onGuide: (id: string) => void;
+  readonly onBuildOpen: (id: string, what: BuildPaper) => void;
   readonly doing: (taskId: string) => string | null;
   readonly asking: (taskId: string) => boolean;
-  readonly onPlan: (plan: JobPlan) => void;
+  readonly onPlan: (plan: JobCalendar) => void;
   readonly onStart: (id: string) => Promise<string | null>;
   readonly onStop: (taskId: string) => void;
   readonly onWatch: () => void;
@@ -48,7 +53,7 @@ function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-export function JobsPlace({ jobs, tasks, plan, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
+export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onBuildOpen, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [reading, setReading] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -344,16 +349,20 @@ export function JobsPlace({ jobs, tasks, plan, doing, asking, onPlan, onStart, o
 
   return (
     <>
-      <JobsOrbit
+      <JobsWorld
         jobs={jobs}
         tasks={tasks}
-        plan={plan}
+        builds={builds}
+        calendar={plan}
         picked={picked}
         reading={reading}
         doing={doing}
         asking={asking}
         onPick={setPicked}
-        onPlan={onPlan}
+        onCalendar={onPlan}
+        onBuildStop={onBuildStop}
+        onBuildOpen={onBuildOpen}
+        onGuide={onGuide}
         onStart={onStart}
         onStop={onStop}
         onWatch={onWatch}

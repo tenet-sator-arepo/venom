@@ -1,0 +1,128 @@
+import type { BuildNeed, BuildRemark, Task } from "@venom/contracts";
+import type { Job } from "../../shared/bridge.ts";
+import type { BuildPartView, BuildView } from "../../shared/build-view.ts";
+import { nextTime, type JobCalendar } from "../../shared/job-calendar.ts";
+
+export type WorldState = "ready" | "reading" | "working" | "held" | "waiting" | "done" | "unfinished";
+export type WorldShape = "twist" | "disc" | "box" | "hex";
+export type WorldPlace = "city" | "queue" | "week" | "month";
+
+export interface WorldJob {
+  readonly id: string;
+  readonly title: string;
+  readonly color: string;
+  readonly shape: WorldShape;
+  readonly floors: number;
+  readonly built: number;
+  readonly percent: number;
+  readonly state: WorldState;
+  readonly when: string;
+  readonly line: string;
+  readonly parts: readonly BuildPartView[];
+  readonly need: BuildNeed | null;
+  readonly remarks: readonly BuildRemark[];
+  readonly papers: boolean;
+  readonly taskId: string | null;
+}
+
+export interface WorldSight {
+  readonly tasks: ReadonlyMap<string, Task>;
+  readonly builds: readonly BuildView[];
+  readonly calendar: JobCalendar;
+  readonly reading: ReadonlySet<string>;
+  readonly now: Date;
+  readonly doing: (taskId: string) => string | null;
+  readonly asking: (taskId: string) => boolean;
+}
+
+export const worldColors = ["#2ee6a8", "#ff5fa8", "#4fb0ff", "#ffb52e", "#b07bff", "#ff7a59"] as const;
+
+const shapes: readonly WorldShape[] = ["twist", "disc", "box", "hex"];
+const mostFloors = 44;
+const usualFloors = 8;
+const cityJobs = 9;
+
+const stateWords: Record<WorldState, string> = { ready: "Ready to start", reading: "Reading it", working: "Working now", held: "On hold", waiting: "Waiting for you", done: "Done", unfinished: "Not finished" };
+
+export function isActive(state: WorldState): boolean {
+  return state === "working" || state === "held" || state === "waiting";
+}
+
+export function startWords(state: WorldState): string {
+  return state === "unfinished" ? "Go on" : state === "done" ? "Do it again" : "Start";
+}
+
+export function shortName(title: string, letters = 24): string {
+  return title.length <= letters ? title : `${title.slice(0, letters - 1).trimEnd()}…`;
+}
+
+function screenState(job: Job, task: Task | undefined, sight: WorldSight): WorldState {
+  const status = task?.status ?? job.last?.status ?? null;
+  if (task?.status === "running") {
+    return "working";
+  }
+  if (task?.status === "awaiting_confirmation") {
+    return task.asking !== null || sight.asking(task.id) ? "waiting" : "held";
+  }
+  if (sight.reading.has(job.id)) {
+    return "reading";
+  }
+  return status === null ? "ready" : status === "completed" ? "done" : "unfinished";
+}
+
+const buildStates: Record<BuildView["state"], WorldState> = { planning: "working", building: "working", needs: "waiting", resting: "unfinished", stopped: "unfinished", done: "done" };
+
+function screenLine(job: Job, state: WorldState, task: Task | undefined, sight: WorldSight): string {
+  if (state === "working" && task !== undefined) {
+    return sight.doing(task.id) ?? "Looking at the screen";
+  }
+  if (state === "waiting") {
+    return task?.asking?.question ?? "VENOM waits for your answer";
+  }
+  if (state === "held") {
+    return "On hold. VENOM goes back to it by itself.";
+  }
+  return state === "reading" ? "VENOM is still reading this job" : (task?.brief ?? job.understanding?.deliverable ?? job.description);
+}
+
+export function worldJobs(jobs: readonly Job[], sight: WorldSight): readonly WorldJob[] {
+  return jobs.map((job) => {
+    const task = job.last === null ? undefined : sight.tasks.get(job.last.task_id);
+    const build = job.last === null ? sight.builds.find((view) => view.job === job.id) : undefined;
+    const state = build === undefined ? screenState(job, task, sight) : buildStates[build.state];
+    const pieces = build?.parts.reduce((total, part) => total + part.total, 0) ?? 0;
+    const floors = pieces === 0 ? usualFloors : Math.max(3, Math.min(mostFloors, pieces));
+    const percent = state === "done" ? 100 : (build?.percent ?? checked(task) ?? job.last?.percent ?? 0);
+    const next = nextTime(sight.calendar, job.id, sight.now);
+    return {
+      id: job.id,
+      title: build === undefined || build.parts.length === 0 ? job.title : build.name,
+      color: worldColors[job.tone % worldColors.length] ?? worldColors[0],
+      shape: shapes[job.tone % shapes.length] ?? "box",
+      floors,
+      built: state === "done" ? floors : Math.min(floors - 1, Math.floor((percent / 100) * floors)),
+      percent,
+      state,
+      when: !isActive(state) && state !== "done" && next !== null ? next : state === "working" && percent > 0 ? `${percent}% built` : stateWords[state],
+      line: build?.line ?? screenLine(job, state, task, sight),
+      parts: build?.parts ?? [],
+      need: build?.need ?? null,
+      remarks: build?.remarks ?? [],
+      papers: (build?.parts.length ?? 0) > 0,
+      taskId: job.last?.task_id ?? null,
+    };
+  });
+}
+
+function checked(task: Task | undefined): number | null {
+  if (task === undefined || task.checklist.length === 0) {
+    return null;
+  }
+  return Math.round((task.checklist.filter((step) => step.state === "done").length / task.checklist.length) * 100);
+}
+
+export function cityOf(jobs: readonly WorldJob[], picked: string | null): readonly WorldJob[] {
+  const first = jobs.slice(0, cityJobs);
+  const chosen = jobs.find((job) => job.id === picked);
+  return chosen === undefined || first.includes(chosen) ? first : [...first.slice(0, cityJobs - 1), chosen];
+}
