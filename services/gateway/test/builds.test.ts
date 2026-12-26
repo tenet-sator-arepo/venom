@@ -70,7 +70,7 @@ describe("the workshop's thinking through the gateway", () => {
   });
 
   it("keeps the line alive during a long thought, and stops thinking when she leaves", async () => {
-    const app = Fastify();
+    const app = Fastify({ forceCloseConnections: true });
     let left = false;
     app.get("/slow", (_request, reply) => answerPatiently(reply, () => new Promise((resolve) => setTimeout(() => resolve({ ok: true }), 120)), 25));
     app.get("/gone", (_request, reply) => answerPatiently(reply, (signal) => new Promise((resolve) => signal.addEventListener("abort", () => resolve((left = true)))), 10));
