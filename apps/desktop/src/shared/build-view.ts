@@ -1,4 +1,4 @@
-import type { BuildNeed, BuildRemark } from "@venom/contracts";
+import type { BuildIdea, BuildNeed, BuildRemark } from "@venom/contracts";
 
 export type BuildState = "planning" | "building" | "needs" | "resting" | "stopped" | "done";
 
@@ -22,6 +22,7 @@ export interface BuildView {
   readonly need: BuildNeed | null;
   readonly remarks: readonly BuildRemark[];
   readonly trouble: string | null;
+  readonly ideas: readonly BuildIdea[];
 }
 
 export type BuildPaper = "folder" | "plan" | "remarks";

@@ -16,9 +16,9 @@ afterAll(async () => {
   await destroyEnvironment(environment);
 });
 
-const blueprint: Blueprint = { kind: "build", name: "Wallet", stack: "TypeScript", run: "pnpm start", facts: [], parts: [{ name: "Core", result: "Works", pieces: [{ name: "Setup", task: "Set up", proof: "Tests pass", needs: [] }] }], needs: [], remains: [] };
-const plan = { job: "Build the wallet.", notes: "", sources: [{ name: "wallet.pdf", text: "Fees are 1 percent." }] };
-const work = { role: "builder", job: "Build the wallet.", stack: "TypeScript", run: "pnpm start", facts: [], part: "Core", piece: blueprint.parts[0]?.pieces[0], finished: [], tree: "", keys: [], feedback: null, history: [] };
+const blueprint: Blueprint = { kind: "build", name: "Wallet", stack: "TypeScript", run: "pnpm start", facts: [], parts: [{ name: "Core", result: "Works", pieces: [{ name: "Setup", task: "Set up", proof: "Tests pass", needs: [] }] }], needs: [], remains: [], ideas: [], drop: [] };
+const plan = { job: "Build the wallet.", notes: "", sources: [{ name: "wallet.pdf", text: "Fees are 1 percent." }], adding: { words: "Add receipts", plan: "1.1 [finished] Setup" } };
+const work = { role: "builder", job: "Build the wallet.", stack: "TypeScript", run: "pnpm start", facts: [], part: "Core", piece: blueprint.parts[0]?.pieces[0], finished: [], tree: "", keys: [], feedback: null, history: [], pictures: ["A".repeat(700_000), "B".repeat(700_000), "C".repeat(700_000), "D".repeat(700_000), "E".repeat(700_000), "F".repeat(700_000), "G".repeat(700_000), "H".repeat(700_000)] };
 const run = (command: string): CraftAction => ({ kind: "run", command, seconds: 5 });
 
 describe("the workshop's thinking through the gateway", () => {

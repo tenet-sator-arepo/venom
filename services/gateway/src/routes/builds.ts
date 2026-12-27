@@ -10,7 +10,7 @@ import { answerPatiently } from "../patient.ts";
 
 const PlanBody = BlueprintRequest.omit({ request_id: true });
 const CraftBody = CraftRequest.omit({ request_id: true });
-const bodyLimit = 4 * 1024 * 1024;
+const bodyLimit = 10 * 1024 * 1024;
 const uncheckedWords = "VENOM could not check this command against her own rules, so it did not run. Try it again.";
 
 function ruinous(action: CraftAction): string | null {

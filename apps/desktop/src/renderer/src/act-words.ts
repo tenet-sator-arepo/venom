@@ -27,6 +27,10 @@ function making(move: TaskMove, vision: Vision | null): Pick<Act, "verb" | "what
       return { verb: "Typing", what: moveLabel(move) };
     case "key":
       return { verb: "Pressing", what: moveLabel(move) };
+    case "shortcut":
+      return { verb: "Pressing", what: moveLabel(move) };
+    case "draw":
+      return { verb: made.path.length > 1 ? "Drawing" : "Clicking", what: null };
     case "scroll":
       return { verb: moveLabel(move).replace("Scroll", "Scrolling"), what: null };
     case "open":

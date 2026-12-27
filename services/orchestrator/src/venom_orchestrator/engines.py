@@ -71,17 +71,17 @@ class EngineCatalogue:
             return self._watch
         return tuple(model for model in self._watch if (traits := self._listed.get(model)) is not None and traits.tools and traits.watches)
 
-    def build_models(self) -> tuple[str, ...]:
-        return self._offered(self._build)
+    def build_models(self, *, seeing: bool = False) -> tuple[str, ...]:
+        return self._offered(self._build, seeing)
 
-    def check_models(self) -> tuple[str, ...]:
-        return self._offered(self._check)
+    def check_models(self, *, seeing: bool = False) -> tuple[str, ...]:
+        return self._offered(self._check, seeing)
 
-    def _offered(self, wanted: Sequence[str]) -> tuple[str, ...]:
+    def _offered(self, wanted: Sequence[str], seeing: bool) -> tuple[str, ...]:
         if self._test_drive:
-            return self.free_models()
-        strong = tuple(model for model in wanted if self._listed is None or ((traits := self._listed.get(model)) is not None and traits.tools))
-        return strong or self.understand_models()
+            return self.free_models(seeing=seeing)
+        strong = tuple(model for model in wanted if self._listed is None or ((traits := self._listed.get(model)) is not None and traits.tools and (traits.sees or not seeing)))
+        return strong or self.understand_models(seeing=seeing)
 
     def available(self) -> list[EngineId]:
         return [engine for engine in load_engines() if self.models(engine)]

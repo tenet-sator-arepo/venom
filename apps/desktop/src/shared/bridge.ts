@@ -366,6 +366,8 @@ export interface VenomBridge {
   onBuild(listener: (view: BuildView) => void): () => void;
   stopBuild(id: string): Promise<void>;
   buildKey(id: string, key: string, step: KeyStep): Promise<BuildAnswer>;
+  addToBuild(id: string, words: string): Promise<BuildAnswer>;
+  answerIdea(id: string, what: string, yes: boolean): Promise<BuildAnswer>;
   openBuild(id: string, what: BuildPaper): Promise<void>;
   jobPlan(): Promise<JobCalendar>;
   saveJobPlan(plan: JobCalendar): Promise<JobCalendar>;
@@ -492,6 +494,8 @@ export const channels = {
   buildChanged: "venom:build-changed",
   stopBuild: "venom:stop-build",
   buildKey: "venom:build-key",
+  addToBuild: "venom:add-to-build",
+  answerIdea: "venom:answer-idea",
   openBuild: "venom:open-build",
   jobPlan: "venom:job-plan",
   jobPlanChanged: "venom:job-plan-changed",

@@ -173,6 +173,8 @@ export function createPhoneBridge({ origin, storage, device }: PhoneBridgeOption
     onBuild: () => () => undefined,
     stopBuild: async () => undefined,
     buildKey: async () => ({ ok: false, reason: "Keys are placed on the computer that builds, not from the phone." }),
+    addToBuild: async () => ({ ok: false, reason: "Add to a job on the computer that works on it." }),
+    answerIdea: async () => ({ ok: false, reason: "Answer this on the computer that works on the job." }),
     openBuild: async () => undefined,
     jobPlan: async () => emptyCalendar,
     onJobPlan: () => () => undefined,

@@ -5,7 +5,7 @@ import type { Job, NewJob, VenomBridge } from "../../../shared/bridge.ts";
 import { createConversation, type Scheduler } from "../conversation-store.ts";
 import { isAnswering } from "../conversation.ts";
 import { isOpen, liveOutput, moveOf, movesOf, taskCount, type TasksState } from "../tasks-state.ts";
-import { withBuild, type BuildView } from "../../../shared/build-view.ts";
+import { withBuild, type BuildAnswer, type BuildView } from "../../../shared/build-view.ts";
 import { emptyCalendar, type JobCalendar } from "../../../shared/job-calendar.ts";
 import { unseenCount } from "../later-state.ts";
 import { awakeFor, controllerWords, watcherWords } from "../live-screen.ts";
@@ -46,6 +46,11 @@ const screenScheduler: Scheduler = {
     return () => window.clearTimeout(timer);
   },
 };
+
+async function heard(answer: Promise<BuildAnswer>): Promise<string | null> {
+  const done = await answer.catch(() => null);
+  return done === null ? "VENOM could not do that. Try again in a moment." : done.ok ? null : done.reason;
+}
 
 function goalsOf(state: TasksState): readonly Task[] {
   return [...state.tasks.values()].filter((task) => task.kind === "goal");
@@ -296,6 +301,8 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
                 builds={builds}
                 onBuildStop={(id) => void bridge.stopBuild(id)}
                 onGuide={(id) => void bridge.openGuide(id)}
+                onAdd={(id, words) => heard(bridge.addToBuild(id, words))}
+                onIdea={(id, what, yes) => heard(bridge.answerIdea(id, what, yes))}
                 onBuildOpen={(id, what) => void bridge.openBuild(id, what)}
                 doing={doingNow}
                 asking={askingNow}

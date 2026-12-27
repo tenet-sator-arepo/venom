@@ -1127,6 +1127,14 @@ $KeyCodes = @{
     'alt+left' = @(0x12, 0x25); 'alt+tab' = @(0x12, 0x09); 'win' = @(0x5B); 'win+d' = @(0x5B, 0x44); 'f5' = @(0x74)
     'win+up' = @(0x5B, 0x26); 'win+down' = @(0x5B, 0x28); 'shift+tab' = @(0x10, 0x09); 'ctrl+tab' = @(0x11, 0x09); 'space' = @(0x20)
 }
+$HeldCodes = @{ 'ctrl' = 0x11; 'alt' = 0x12; 'shift' = 0x10 }
+$NamedCodes = @{
+    'enter' = 0x0D; 'tab' = 0x09; 'escape' = 0x1B; 'space' = 0x20; 'backspace' = 0x08; 'delete' = 0x2E; 'insert' = 0x2D
+    'up' = 0x26; 'down' = 0x28; 'left' = 0x25; 'right' = 0x27; 'page_up' = 0x21; 'page_down' = 0x22; 'home' = 0x24; 'end' = 0x23
+    'plus' = 0xBB; 'minus' = 0xBD; 'comma' = 0xBC; 'period' = 0xBE; 'slash' = 0xBF; 'backslash' = 0xDC; 'semicolon' = 0xBA; 'quote' = 0xDE
+    'backquote' = 0xC0; 'bracket_left' = 0xDB; 'bracket_right' = 0xDD
+}
+$StrokeLimit = 40
 $script:LastLook = $null
 $SealedLimit = 256
 $ChangeReach = 140
@@ -1311,6 +1319,57 @@ function Invoke-MoveKey($Window, $Move) {
     return New-Result $true "Pressed $name in '$($Window.Name)'." @{ window = $Window.Handle }
 }
 
+function Get-ShortcutCodes([string]$Keys) {
+    $codes = @()
+    $parts = @($Keys.ToLowerInvariant().Split('+'))
+    for ($index = 0; $index -lt $parts.Length; $index++) {
+        $part = $parts[$index]
+        if ($index -lt $parts.Length - 1) {
+            if (-not $HeldCodes.ContainsKey($part)) { return $null }
+            $codes += $HeldCodes[$part]
+        }
+        elseif ($NamedCodes.ContainsKey($part)) { $codes += $NamedCodes[$part] }
+        elseif ($part -cmatch '^[a-z0-9]$') { $codes += [int][char]($part.ToUpperInvariant()) }
+        elseif ($part -cmatch '^f([1-9]|1[0-2])$') { $codes += 0x6F + [int]$part.Substring(1) }
+        else { return $null }
+    }
+    if ($codes -contains 0x11 -and $codes -contains 0x12 -and $codes -contains 0x2E) { return $null }
+    return $codes
+}
+
+function Invoke-MoveShortcut($Window, $Move) {
+    $name = [string](Get-Arg $Move 'keys')
+    $codes = @(Get-ShortcutCodes $name | Where-Object { $null -ne $_ })
+    if ($codes.Length -eq 0) { return New-Result $false "The shortcut '$name' is not one VENOM can press." }
+    $times = [Math]::Min(20, [Math]::Max(1, [int](Get-Arg $Move 'times')))
+    if (Test-PasswordFocus) { return New-Result $false 'The keyboard is in a password box, so I pressed nothing.' }
+    for ($round = 0; $round -lt $times; $round++) {
+        if (-not [Venom.Hands]::Chord($Window.Handle, [int[]]$codes)) { return New-Result $false "'$($Window.Name)' was not in front, so I pressed $name $round of $times times." }
+    }
+    $often = if ($times -gt 1) { " $times times" } else { '' }
+    return New-Result $true "Pressed $name$often in '$($Window.Name)'." @{ window = $Window.Handle }
+}
+
+function Invoke-MoveDraw($Window, $Move) {
+    $path = @(Get-Arg $Move 'path')
+    if ($path.Length -lt 1 -or $path.Length -gt $StrokeLimit) { return New-Result $false "I can draw through 1 to $StrokeLimit points in one move." }
+    $scale = [double]$script:LastLook.Scale
+    $size = [Venom.Hands]::Screen()
+    $xs = [int[]]@($path | ForEach-Object { [Math]::Min($size[0] - 1, [Math]::Max(0, [int][Math]::Round([double](Get-Arg $_ 'x') / $scale))) })
+    $ys = [int[]]@($path | ForEach-Object { [Math]::Min($size[1] - 1, [Math]::Max(0, [int][Math]::Round([double](Get-Arg $_ 'y') / $scale))) })
+    $button = [string](Get-Arg $Move 'button')
+    $number = switch ($button) { 'right' { 1 } 'middle' { 2 } default { 0 } }
+    $held = [int[]]@(@(Get-Arg $Move 'hold') | Where-Object { $null -ne $_ -and $HeldCodes.ContainsKey([string]$_) } | ForEach-Object { $HeldCodes[[string]$_] })
+    $first = "$(Get-Arg $path[0] 'x'),$(Get-Arg $path[0] 'y')"
+    $last = "$(Get-Arg $path[$path.Length - 1] 'x'),$(Get-Arg $path[$path.Length - 1] 'y')"
+    $before = [Venom.Hands]::Print()
+    if (-not [Venom.Hands]::Stroke($Window.Handle, $xs, $ys, $number, $held)) { return New-Result $false "Something else is covering $first in '$($Window.Name)', or she took the mouse, so I stopped." }
+    $stirred = [Venom.Hands]::Stir($before, $xs[$xs.Length - 1], $ys[$ys.Length - 1], $ChangeReach, 600)
+    $with = if ($held.Length -gt 0) { " holding $(@(Get-Arg $Move 'hold') -join '+')" } else { '' }
+    $how = if ($path.Length -eq 1) { "Pressed the $button button at $first" } else { "Drew with the $button button from $first to $last through $($path.Length) points" }
+    return New-Result $true "$how$with in '$($Window.Name)'." @{ window = $Window.Handle; stirred = $stirred }
+}
+
 function Invoke-MoveScroll($Window, $Move) {
     $steps = [int](Get-Arg $Move 'steps')
     if ($steps -lt 1 -or $steps -gt 10) { return New-Result $false 'I can scroll 1 to 10 steps in one move.' }
@@ -1375,6 +1434,8 @@ function Invoke-Move($Request) {
         'type' { return Invoke-MoveType $window $move }
         'key' { return Invoke-MoveKey $window $move }
         'scroll' { return Invoke-MoveScroll $window $move }
+        'shortcut' { return Invoke-MoveShortcut $window $move }
+        'draw' { return Invoke-MoveDraw $window $move }
         'secret' { return Invoke-MoveSecret $window $move }
         default { return New-Result $false 'That move is not on the menu.' }
     }

@@ -4,7 +4,7 @@ from uuid import UUID
 
 import pytest
 
-from venom_contracts.models import BlueprintDone, BlueprintRequest, BuildPiece, BuildSource, CraftDone, CraftKey, CraftRequest, CraftStep, ReasoningFailed
+from venom_contracts.models import BlueprintDone, BlueprintRequest, BuildAdding, BuildPiece, BuildSource, CraftDone, CraftKey, CraftRequest, CraftStep, ReasoningFailed
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.server import heartbeat
 from venom_orchestrator.workshop import Workshop
@@ -81,6 +81,28 @@ async def test_builds_with_one_model_and_checks_with_another() -> None:
     order = [said.index(part) for part in ("Fees are 1 percent.", "Core / Setup: works", "a.ts (1 bytes)", "STRIPE_SECRET_KEY (Stripe test key): still empty", "You are the builder", "The fee is a stub.", "Your step 1: Looked")]
     assert order == sorted(order)
     assert "You are the checker" in provider.calls[1].turns[-1].text
+
+
+async def test_changes_a_plan_under_way_from_what_she_added() -> None:
+    provider = ScriptedProvider({"checker": [structured(json.dumps({**json.loads(PLAN), "drop": ["1.2"], "ideas": [{"what": "Receipts", "why": "People ask for them."}]}), "checker")]})
+    asked = BlueprintRequest(request_id=REQUEST, job="Build the wallet.", notes="", sources=[], adding=BuildAdding(words="Add a dark theme", plan="p" * 30_000))
+    reply = await workshop(provider).blueprint(asked)
+    assert isinstance(reply, BlueprintDone)
+    assert (list(reply.blueprint.drop), reply.blueprint.ideas[0].what) == (["1.2"], "Receipts")
+    turns = [turn.text for turn in provider.calls[0].turns]
+    assert sum(turn.count("p" * 100) for turn in turns) == 300
+    assert "Add a dark theme" in turns[-1]
+
+
+async def test_looks_with_a_model_that_sees_and_says_so_when_none_can() -> None:
+    catalogue = EngineCatalogue(("quick",), build=("maker", "seer"), check=("checker",))
+    catalogue.update({"maker": ListedModel(tools=True, sees=False, watches=False), "seer": ListedModel(tools=True, sees=True, watches=False), "checker": ListedModel(tools=True, sees=False, watches=False)})
+    provider = ScriptedProvider({"seer": [structured(CRAFT, "seer")], "checker": [structured(CRAFT, "checker")]})
+    shop = workshop(provider, catalogue)
+    await shop.craft(craft_request("builder", pictures=["AAAA", "BBBB"]))
+    await shop.craft(craft_request("checker", pictures=["AAAA"]))
+    assert [(call.model, sum(len(turn.pictures) for turn in call.turns)) for call in provider.calls] == [("seer", 2), ("checker", 0)]
+    assert "cannot look at pictures right now" in provider.calls[1].turns[-1].text
 
 
 async def test_fits_the_fullest_step_in_what_one_thought_may_hold() -> None:

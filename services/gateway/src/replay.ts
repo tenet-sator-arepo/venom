@@ -26,7 +26,7 @@ export function targetOf(move: ScreenMove, seen: Observation): MoveTarget | null
   if (move.name === "open" || move.name === "pause" || move.name === "read" || move.name === "run") {
     return null;
   }
-  const number = move.name === "key" ? null : move.mark;
+  const number = "mark" in move ? move.mark : null;
   const mark = number === null ? undefined : seen.marks[number - 1];
   return { kind: mark?.kind ?? null, name: mark?.name ?? null, window: seen.window.trim() === "" ? null : seen.window };
 }
@@ -40,7 +40,10 @@ export function replayed({ move, target }: ReplayStep, seen: Observation): Scree
     case "run":
       return move;
     case "key":
+    case "shortcut":
       return sameWindow(target, seen) ? move : null;
+    case "draw":
+      return null;
     case "click": {
       if (move.mark === null) {
         return null;

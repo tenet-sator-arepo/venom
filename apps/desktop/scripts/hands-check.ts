@@ -53,6 +53,22 @@ const changingPage = [
   "</body></html>",
 ].join("\n");
 
+const drawingPage = [
+  "<!doctype html>",
+  '<html><head><meta charset="utf-8"><title>VENOM drawing page</title></head>',
+  '<body style="margin: 0; font-family: sans-serif">',
+  '<div id="sheet" style="height: 900px; background: #eef; touch-action: none">Drawing sheet</div>',
+  "<script>",
+  "const seen = { moves: 0, shift: false, ends: 0, menu: 0, keys: 0 };",
+  "const sheet = document.getElementById('sheet');",
+  "const tell = () => { document.title = `moves ${seen.moves > 9 ? 'many' : seen.moves} shift ${seen.shift} ends ${seen.ends} menu ${seen.menu} keys ${seen.keys}`; };",
+  "sheet.addEventListener('pointermove', (event) => { if (event.buttons === 1) { seen.moves += 1; seen.shift ||= event.shiftKey; } });",
+  "sheet.addEventListener('pointerup', (event) => { if (event.button === 0) { seen.ends += 1; tell(); } });",
+  "sheet.addEventListener('contextmenu', (event) => { event.preventDefault(); seen.menu += 1; tell(); });",
+  "addEventListener('keydown', (event) => { if (event.ctrlKey && event.shiftKey && event.code === 'KeyE') { event.preventDefault(); seen.keys += 1; tell(); } });",
+  "</script></body></html>",
+].join("\n");
+
 function profilesOf(result: HandResult): readonly string[] {
   const value = result.data["profiles"];
   return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.length > 0) : [];
@@ -629,6 +645,38 @@ const checks: readonly Check[] = [
       say(brought);
       const front = await helper.send({ op: "front" });
       return brought.ok && windowOf(brought) !== null && front.data["window"] === windowOf(brought) ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Draw a line with Shift held, open a menu with the right button, and press a shortcut twice",
+    run: async () => {
+      if (chrome === null) {
+        return "skipped";
+      }
+      const file = work(task, "drawing.html");
+      await writeFile(file, drawingPage, "utf8");
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: file, profile: chromeProfiles.at(-1) ?? null, task });
+      say(opened);
+      const window = windowOf(opened);
+      const look = async () => Observed.safeParse((await helper.send({ op: "observe", window })).data["observation"]);
+      const first = await look();
+      if (!first.success || window === null) {
+        return "failed";
+      }
+      const { width, height } = first.data;
+      const at = (across: number, down: number) => ({ x: Math.round(width * across), y: Math.round(height * down) });
+      const drawn = await helper.send({ op: "move", move: { kind: "draw", path: [at(0.3, 0.5), at(0.5, 0.7), at(0.7, 0.5)], button: "left", hold: ["shift"] } });
+      say(drawn);
+      await look();
+      const menu = await helper.send({ op: "move", move: { kind: "draw", path: [at(0.5, 0.6)], button: "right", hold: [] } });
+      say(menu);
+      await look();
+      const pressed = await helper.send({ op: "move", move: { kind: "shortcut", keys: "ctrl+shift+e", times: 2 } });
+      say(pressed);
+      await sleep(400);
+      const described = await helper.send({ op: "describe", window });
+      console.log(`      the page saw: ${described.detail}`);
+      return drawn.ok && menu.ok && pressed.ok && described.detail.includes("moves many shift true ends 1 menu 1 keys 2") ? "passed" : "failed";
     },
   },
   {

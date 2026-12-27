@@ -349,6 +349,8 @@ export function moveMs(move: ScreenMove): number {
     case "click":
     case "key":
     case "scroll":
+    case "shortcut":
+    case "draw":
     case "read":
       return 30_000;
   }

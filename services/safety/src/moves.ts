@@ -128,6 +128,7 @@ export const ruinousCommandWords = "That command could wipe a whole drive, a dis
 export const secretCommandWords = "That command needs a password, and VENOM never handles passwords. Please run it yourself, then tell VENOM to go on.";
 export const secretBoxWords = "VENOM fills a secret only into a box on the screen. Look again and choose the box that asks for it.";
 export const sealedWords = "VENOM asks you for it on a sealed card, and only this computer ever sees it.";
+export const closingWords = "That shortcut can close a program with unsaved work, so VENOM never presses it. Save first, then close it with its own button or menu.";
 export const cardWords = "VENOM never types a card number. Please type it yourself, then tell VENOM to go on.";
 export const unconfirmedMoveWords = "This computer refused a move you had not said yes to.";
 
@@ -174,6 +175,17 @@ export function judgeMove(
       if (move.key === "enter") {
         add(focused?.editable === true ? entered(focused) : pressed(focused));
       }
+      break;
+    case "shortcut":
+      if (move.keys === "alt+f4") {
+        return refused(closingWords);
+      }
+      if (move.keys.endsWith("enter")) {
+        add(focused?.editable === true ? entered(focused) : pressed(focused));
+      }
+      break;
+    case "draw":
+      [move.path[0], move.path.at(-1)].forEach((point) => point !== undefined && add(pressed(under(point, seen))));
       break;
     case "open":
       if (opensOutside({ name: "open_app", app: move.app, open: move.open })) {

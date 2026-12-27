@@ -31,6 +31,10 @@ function described(move: ScreenMove, seen: Observation): string {
       return `type ${JSON.stringify(move.text)} into ${named(move.mark)}${move.enter ? ", then press Enter" : ""}`;
     case "key":
       return `press ${move.key}`;
+    case "shortcut":
+      return `press ${move.keys} ${move.times} times`;
+    case "draw":
+      return `${move.button} button through ${move.path.map((point) => `${point.x},${point.y}`).join(" ")}${move.hold.length > 0 ? ` holding ${move.hold.join("+")}` : ""}`;
     case "scroll":
       return `scroll ${move.direction} ${move.steps} steps${move.mark !== null ? ` over ${named(move.mark)}` : ""}`;
     case "read":

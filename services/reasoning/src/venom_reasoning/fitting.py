@@ -4,8 +4,8 @@ from typing import cast
 
 from pydantic import BaseModel, ValidationError
 
-EXACT = frozenset({"content", "find", "replace", "command", "path"})
-FILLED: dict[str, object] = {"line": 1, "seconds": 120, "fixes": [], "facts": [], "needs": [], "remains": [], "actions": [], "personal": True}
+EXACT = frozenset({"content", "find", "replace", "command", "path", "goal", "at"})
+FILLED: dict[str, object] = {"line": 1, "seconds": 120, "fixes": [], "facts": [], "needs": [], "remains": [], "ideas": [], "drop": [], "actions": [], "personal": True}
 ROUNDS = 6
 
 type Place = tuple[int | str, ...]

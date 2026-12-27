@@ -289,6 +289,13 @@ namespace Venom
         private const uint MouseLeftUp = 0x4;
         private const uint MouseRightDown = 0x8;
         private const uint MouseRightUp = 0x10;
+        private const uint MouseMoved = 0x1;
+        private const uint MouseMiddleDown = 0x20;
+        private const uint MouseMiddleUp = 0x40;
+        private const int StrokePixels = 14;
+        private const int StrokeSteps = 220;
+        private const int StrokePause = 9;
+        private const int StrokeDrift = 60;
         private const uint MouseWheel = 0x800;
         private const uint ExtendedKey = 0x1;
         private const ushort ReturnKey = 0x0D;
@@ -616,6 +623,95 @@ namespace Venom
                 Thread.Sleep(90);
             }
             return true;
+        }
+
+        public static bool Stroke(long window, int[] xs, int[] ys, int button, int[] held)
+        {
+            IntPtr target = new IntPtr(window);
+            if (xs.Length == 0 || xs.Length != ys.Length || !Inside(target, xs[0], ys[0]))
+            {
+                return false;
+            }
+            uint down = button == 1 ? MouseRightDown : button == 2 ? MouseMiddleDown : MouseLeftDown;
+            uint up = button == 1 ? MouseRightUp : button == 2 ? MouseMiddleUp : MouseLeftUp;
+            uint process;
+            IntPtr layout = Native.GetKeyboardLayout(Native.GetWindowThreadProcessId(target, out process));
+            bool pressed = false;
+            bool whole = true;
+            int holding = 0;
+            try
+            {
+                for (; holding < held.Length; holding++)
+                {
+                    Send(new Input[] { ChordStroke((ushort)held[holding], false, layout) });
+                    Thread.Sleep(ModifierPause);
+                }
+                Native.SetCursorPos(xs[0], ys[0]);
+                Thread.Sleep(60);
+                pressed = MouseSend(down);
+                Thread.Sleep(80);
+                whole = pressed && Glide(xs, ys);
+                Thread.Sleep(80);
+            }
+            finally
+            {
+                if (pressed)
+                {
+                    MouseSend(up);
+                    Thread.Sleep(40);
+                }
+                for (int index = holding - 1; index >= 0; index--)
+                {
+                    Send(new Input[] { ChordStroke((ushort)held[index], true, layout) });
+                    Thread.Sleep(20);
+                }
+            }
+            return whole;
+        }
+
+        private static bool Glide(int[] xs, int[] ys)
+        {
+            double length = 0;
+            for (int index = 1; index < xs.Length; index++)
+            {
+                length += Distance(xs[index - 1], ys[index - 1], xs[index], ys[index]);
+            }
+            double stride = Math.Max(StrokePixels, length / StrokeSteps);
+            int lastX = xs[0];
+            int lastY = ys[0];
+            for (int index = 1; index < xs.Length; index++)
+            {
+                int steps = Math.Max(1, (int)Math.Ceiling(Distance(xs[index - 1], ys[index - 1], xs[index], ys[index]) / stride));
+                for (int step = 1; step <= steps; step++)
+                {
+                    int[] here = Here();
+                    if (here != null && Distance(here[0], here[1], lastX, lastY) > StrokeDrift)
+                    {
+                        return false;
+                    }
+                    lastX = xs[index - 1] + (int)Math.Round((xs[index] - xs[index - 1]) * (double)step / steps);
+                    lastY = ys[index - 1] + (int)Math.Round((ys[index] - ys[index - 1]) * (double)step / steps);
+                    Native.SetCursorPos(lastX, lastY);
+                    MouseSend(MouseMoved);
+                    Thread.Sleep(StrokePause);
+                }
+            }
+            return true;
+        }
+
+        private static double Distance(int fromX, int fromY, int toX, int toY)
+        {
+            double across = toX - fromX;
+            double tall = toY - fromY;
+            return Math.Sqrt(across * across + tall * tall);
+        }
+
+        private static bool MouseSend(uint flags)
+        {
+            Input[] inputs = new Input[1];
+            inputs[0].Type = MouseType;
+            inputs[0].Data.Mouse.Flags = flags;
+            return Native.SendInput(1, inputs, Marshal.SizeOf(typeof(Input))) == 1;
         }
 
         public static bool Press(int x, int y, bool right, int times)

@@ -296,6 +296,10 @@ function handMove(move: Exclude<ScreenMove, { name: "open" | "pause" | "read" | 
       return { kind: "key", key: move.key };
     case "scroll":
       return { kind: "scroll", direction: move.direction, steps: move.steps, mark: move.mark };
+    case "shortcut":
+      return { kind: "shortcut", keys: move.keys, times: move.times };
+    case "draw":
+      return { kind: "draw", path: move.path, button: move.button, hold: move.hold };
   }
 }
 
@@ -312,6 +316,8 @@ function moveTimeMs(move: ScreenMove): number {
     case "click":
     case "key":
     case "scroll":
+    case "shortcut":
+    case "draw":
     case "secret":
       return 25_000;
   }
@@ -623,7 +629,7 @@ export class Hands {
     }
     const { picture, width, height, marks } = last;
     const mark = move !== null && "mark" in move && move.mark !== null ? marks[move.mark - 1] : undefined;
-    const point = move?.name === "click" ? move.point : null;
+    const point = move?.name === "click" ? move.point : move?.name === "draw" ? (move.path[0] ?? null) : null;
     const aim = mark?.box ?? (point === null ? null : { x: point.x, y: point.y, width: 0, height: 0 });
     this.#options.saw?.({ kind: "screen", task, picture, width, height, aim, label: mark === undefined || mark.name.trim() === "" ? null : mark.name });
   }

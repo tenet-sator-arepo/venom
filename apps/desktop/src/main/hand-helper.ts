@@ -53,6 +53,8 @@ export type HandMove =
   | { readonly kind: "type"; readonly text: string; readonly mark: number | null; readonly enter: boolean }
   | { readonly kind: "key"; readonly key: string }
   | { readonly kind: "scroll"; readonly direction: "up" | "down"; readonly steps: number; readonly mark: number | null }
+  | { readonly kind: "shortcut"; readonly keys: string; readonly times: number }
+  | { readonly kind: "draw"; readonly path: readonly ScreenPoint[]; readonly button: "left" | "right" | "middle"; readonly hold: readonly ("ctrl" | "shift" | "alt")[] }
   | { readonly kind: "secret"; readonly text: string; readonly mark: number };
 
 export type HandRequest =

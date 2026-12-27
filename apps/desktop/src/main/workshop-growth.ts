@@ -1,0 +1,92 @@
+import { buildLimits, type Blueprint, type BuildFact, type BuildNeed, type BuildPart } from "@venom/contracts";
+import { pieceKey, proveFacts } from "./workshop-papers.ts";
+
+export interface Proposal {
+  readonly what: string;
+  readonly why: string;
+  readonly answer: "open" | "yes" | "no";
+}
+
+export interface Growing {
+  blueprint: Blueprint;
+  proved: BuildFact[];
+  unproved: BuildFact[];
+  needs: BuildNeed[];
+  readonly finished: Record<string, string>;
+  readonly stuck: Record<string, string>;
+  dropped: string[];
+  proposals: Proposal[];
+}
+
+const clip = (text: string, limit: number): string => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
+const taskRoom = 260;
+const factRoom = 60;
+const oldestFacts = 40;
+
+export function proposalsOf({ ideas }: Pick<Blueprint, "ideas">): Proposal[] {
+  return ideas.map(({ what, why }) => ({ what, why, answer: "open" }));
+}
+
+export function underway(state: Growing): string {
+  const { blueprint, finished, stuck, dropped, proved, needs, proposals } = state;
+  const stateOf = (key: string): string => (finished[key] !== undefined ? "finished" : dropped.includes(key) ? "no longer wanted" : stuck[key] !== undefined ? "not solved yet" : "not finished");
+  const parts = blueprint.parts.flatMap((part, partIndex) => [
+    `${partIndex + 1}. ${part.name}: ${part.result}`,
+    ...part.pieces.map((piece, index) => `${partIndex + 1}.${index + 1} [${stateOf(pieceKey(partIndex, index))}] ${piece.name}: ${clip(piece.task, taskRoom)}`),
+  ]);
+  return clip(
+    [
+      `Name: ${blueprint.name}`,
+      `Stack: ${blueprint.stack}`,
+      `How it is started: ${blueprint.run}`,
+      "Parts and pieces:",
+      ...parts,
+      `Keys: ${needs.map((need) => need.key).join(", ") || "none"}`,
+      "Already proposed to her:",
+      ...proposals.map(({ what, answer }) => `- ${what} (${answer === "open" ? "not answered yet" : `she said ${answer}`})`),
+      "Facts:",
+      ...proved.map((fact) => `- ${fact.says}`),
+    ].join("\n"),
+    buildLimits.underway,
+  );
+}
+
+export function grow(state: Growing, change: Blueprint, words: string, job: string): BuildPart[] {
+  const { proved, unproved } = proveFacts(change.facts, `${job}\n${words}`, []);
+  const known = new Set(state.needs.map((need) => need.key));
+  const asked = new Set(state.proposals.map((proposal) => proposal.what.toLowerCase()));
+  const unwanted = change.drop.flatMap((number) => {
+    const [part = 0, piece = 0] = number.split(".").map(Number);
+    const key = pieceKey(part - 1, piece - 1);
+    return state.blueprint.parts[part - 1]?.pieces[piece - 1] === undefined || state.finished[key] !== undefined ? [] : [key];
+  });
+  state.dropped = [...new Set([...state.dropped, ...unwanted])];
+  state.proved = [...state.proved, ...proved];
+  state.unproved = [...state.unproved, ...unproved];
+  state.needs = [...state.needs, ...change.needs.filter((need) => !known.has(need.key))].slice(0, buildLimits.needs * 2);
+  state.proposals = [...state.proposals, ...proposalsOf(change).filter((proposal) => !asked.has(proposal.what.toLowerCase()))];
+  state.blueprint = { ...state.blueprint, stack: change.stack, run: change.run, parts: [...state.blueprint.parts, ...change.parts], needs: state.needs, remains: [...state.blueprint.remains, ...change.remains] };
+  return change.parts;
+}
+
+export function factsToTell(facts: readonly BuildFact[]): string[] {
+  const told = facts.length <= factRoom ? facts : [...facts.slice(0, oldestFacts), ...facts.slice(oldestFacts - factRoom)];
+  return told.map((fact) => fact.says);
+}
+
+export function jobWords(words: string, added: readonly string[]): string {
+  if (added.length === 0) {
+    return words;
+  }
+  const later: string[] = [];
+  let room = 1800;
+  for (const line of added.toReversed()) {
+    room -= line.length + 3;
+    if (room < 0 && later.length > 0) {
+      break;
+    }
+    later.unshift(`- ${clip(line, 1700)}`);
+  }
+  const tail = `\n\nShe added later, and the newest words win:\n${later.join("\n")}`;
+  return `${clip(words, buildLimits.job - tail.length)}${tail}`;
+}

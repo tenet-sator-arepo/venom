@@ -50,7 +50,7 @@ describe("a move", () => {
 
   it("comes only from the fixed menu", () => {
     const named = ScreenMove.options.map((option) => option.shape.name.value).sort();
-    expect(named).toEqual(["click", "key", "open", "pause", "read", "run", "scroll", "secret", "type"]);
+    expect(named).toEqual(["click", "draw", "key", "open", "pause", "read", "run", "scroll", "secret", "shortcut", "type"]);
     expect(ScreenMove.safeParse({ name: "run", command: "Get-CimInstance Win32_BIOS" }).success).toBe(true);
     expect(ScreenMove.safeParse({ name: "run", command: " " }).success).toBe(false);
     expect(ScreenMove.safeParse({ name: "run", command: "x".repeat(6001) }).success).toBe(false);
@@ -65,6 +65,19 @@ describe("a move", () => {
     expect(ScreenMove.safeParse({ name: "secret", mark: 3, kind: "card", digits: null, asking: "Pay now" }).success).toBe(false);
     expect([...ScreenKey.options]).toEqual([...screenKeys]);
     expect(ScreenKey.safeParse("alt+f4").success).toBe(false);
+  });
+
+  it("draws through points, opens menus and presses any shortcut, but never a plain click or a Windows key", () => {
+    expect(ScreenMove.parse({ name: "draw", path: [{ x: 1, y: 2 }, { x: 30, y: 40 }] })).toEqual({ name: "draw", path: [{ x: 1, y: 2 }, { x: 30, y: 40 }], button: "left", hold: [] });
+    expect(ScreenMove.safeParse({ name: "draw", path: [{ x: 1, y: 2 }], button: "right" }).success).toBe(true);
+    expect(ScreenMove.safeParse({ name: "draw", path: [{ x: 1, y: 2 }] }).success).toBe(false);
+    expect(ScreenMove.safeParse({ name: "draw", path: Array.from({ length: 41 }, () => ({ x: 1, y: 2 })) }).success).toBe(false);
+    for (const keys of ["b", "ctrl+z", "ctrl+alt+shift+f12", "shift+f10", "ctrl+bracket_left"]) {
+      expect(ScreenMove.safeParse({ name: "shortcut", keys }).success, keys).toBe(true);
+    }
+    for (const keys of ["win+r", "shift+ctrl+a", "ctrl+", "hello", "f13", "B", "ctrl+z\n"]) {
+      expect(ScreenMove.safeParse({ name: "shortcut", keys }).success, keys).toBe(false);
+    }
   });
 
   it("is chosen with what the screen shows", () => {

@@ -7,6 +7,7 @@ import { button } from "../ui.ts";
 import { isActive, shortName, startWords, worldJobs, type WorldJob, type WorldPlace } from "../world-view.ts";
 import { WorldScene, type WorldHit } from "../world-scene.ts";
 import { Icon } from "./Icon.tsx";
+import { JobGrow } from "./JobGrow.tsx";
 import "../world.css";
 
 export interface JobsWorldProps {
@@ -25,6 +26,8 @@ export interface JobsWorldProps {
   readonly onBuildStop: (id: string) => void;
   readonly onBuildOpen: (id: string, what: BuildPaper) => void;
   readonly onGuide: (id: string) => void;
+  readonly onAdd: (id: string, words: string) => Promise<string | null>;
+  readonly onIdea: (id: string, what: string, yes: boolean) => Promise<string | null>;
   readonly onWatch: () => void;
   readonly onRemove: (id: string) => void;
   readonly onWrite: () => void;
@@ -83,7 +86,7 @@ function Remove({ onRemove }: { readonly onRemove: () => void }) {
   );
 }
 
-function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onRemove }: { readonly job: WorldJob; readonly starting: boolean; readonly onStart: () => void; readonly onStop: () => void; readonly onWatch: () => void; readonly onOpen: (what: BuildPaper) => void; readonly onGuide: () => void; readonly onRemove: () => void }) {
+function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd, onIdea, onRemove }: { readonly job: WorldJob; readonly starting: boolean; readonly onStart: () => void; readonly onStop: () => void; readonly onWatch: () => void; readonly onOpen: (what: BuildPaper) => void; readonly onGuide: () => void; readonly onAdd: (words: string) => Promise<string | null>; readonly onIdea: (what: string, yes: boolean) => Promise<string | null>; readonly onRemove: () => void }) {
   const active = isActive(job.state);
   return (
     <aside className="world-glass world-side" style={hued(job.color)} aria-label={job.title}>
@@ -95,6 +98,7 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onRemo
       <p className="world-line-now" title={job.line} aria-live="polite">
         {job.line}
       </p>
+      <JobGrow key={job.id} ideas={job.ideas} open={job.papers} onAdd={onAdd} onIdea={onIdea} />
       {job.remarks.length > 0 && (
         <>
           <h4>What remains, outside VENOM</h4>
@@ -163,7 +167,7 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onRemo
   );
 }
 
-export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
+export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
   const [place, setPlace] = useState<WorldPlace>("city");
   const [now, setNow] = useState(() => new Date());
   const [length, setLength] = useState<number>(dayMinutes);
@@ -361,6 +365,8 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
           onWatch={onWatch}
           onOpen={(what) => onBuildOpen(chosen.id, what)}
           onGuide={() => onGuide(chosen.id)}
+          onAdd={(words) => onAdd(chosen.id, words)}
+          onIdea={(what, yes) => onIdea(chosen.id, what, yes)}
           onRemove={() => onRemove(chosen.id)}
         />
       )}

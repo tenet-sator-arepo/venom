@@ -25,6 +25,8 @@ const blueprint = (more: Partial<Blueprint> = {}): Blueprint => ({
   parts: [{ name: "Core", result: "Balances work", pieces: [piece("Setup"), piece("Ledger")] }],
   needs: [],
   remains: [{ what: "A payment licence", why: "Real money needs one." }],
+  ideas: [],
+  drop: [],
   ...more,
 });
 const craft = (more: Partial<Craft> = {}): Craft => ({ say: "Working", actions: [], done: null, verdict: null, ...more });
@@ -74,6 +76,8 @@ function open(script: Script, plan: Blueprint = blueprint(), more: Partial<Works
     },
     gather: async () => ({ texts: [{ name: "wallet.pdf", text: "Ovenna takes a fee\nof 1 percent on each payment." }], unread: ["logo.png: a picture"] }),
     errand: async () => ({ ok: true }),
+    look: async () => ({ words: "", pictures: [] }),
+    hands: async () => ({ worked: true, words: "" }),
     openPage: (address) => void opened.push(address),
     openText: (path) => void opened.push(path),
     openFolder: (path) => void opened.push(path),

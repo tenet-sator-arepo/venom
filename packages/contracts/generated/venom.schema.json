@@ -788,6 +788,23 @@
           "items": {
             "$ref": "#/$defs/BuildRemark"
           }
+        },
+        "ideas": {
+          "default": [],
+          "maxItems": 6,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BuildIdea"
+          }
+        },
+        "drop": {
+          "default": [],
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 12
+          }
         }
       },
       "required": [
@@ -863,6 +880,17 @@
           "items": {
             "$ref": "#/$defs/BuildSource"
           }
+        },
+        "adding": {
+          "default": null,
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BuildAdding"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -870,6 +898,26 @@
         "job",
         "notes",
         "sources"
+      ],
+      "additionalProperties": false
+    },
+    "BuildAdding": {
+      "type": "object",
+      "properties": {
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "plan": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30000
+        }
+      },
+      "required": [
+        "words",
+        "plan"
       ],
       "additionalProperties": false
     },
@@ -896,6 +944,26 @@
         "says",
         "source",
         "quote"
+      ],
+      "additionalProperties": false
+    },
+    "BuildIdea": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "what",
+        "why"
       ],
       "additionalProperties": false
     },
@@ -1987,6 +2055,12 @@
         },
         {
           "$ref": "#/$defs/NeedAction"
+        },
+        {
+          "$ref": "#/$defs/LookAction"
+        },
+        {
+          "$ref": "#/$defs/HandsAction"
         }
       ],
       "discriminator": {
@@ -2144,6 +2218,17 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/CraftStep"
+          }
+        },
+        "pictures": {
+          "default": [],
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 700000,
+            "pattern": "^[A-Za-z0-9+/]+={0,2}$"
           }
         }
       },
@@ -3512,6 +3597,25 @@
       ],
       "additionalProperties": false
     },
+    "HandsAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "hands"
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        }
+      },
+      "required": [
+        "kind",
+        "goal"
+      ],
+      "additionalProperties": false
+    },
     "HearAudio": {
       "type": "object",
       "properties": {
@@ -3959,7 +4063,9 @@
         "pause",
         "read",
         "run",
-        "secret"
+        "secret",
+        "shortcut",
+        "draw"
       ]
     },
     "HowToTaught": {
@@ -4790,6 +4896,25 @@
       "required": [
         "device_id",
         "locked"
+      ],
+      "additionalProperties": false
+    },
+    "LookAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "look"
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        }
+      },
+      "required": [
+        "kind",
+        "at"
       ],
       "additionalProperties": false
     },
@@ -7904,6 +8029,50 @@
       ],
       "additionalProperties": false
     },
+    "ScreenDraw": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "draw"
+        },
+        "path": {
+          "minItems": 1,
+          "maxItems": 40,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScreenPoint"
+          }
+        },
+        "button": {
+          "default": "left",
+          "type": "string",
+          "enum": [
+            "left",
+            "right",
+            "middle"
+          ]
+        },
+        "hold": {
+          "default": [],
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ctrl",
+              "shift",
+              "alt"
+            ]
+          }
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "additionalProperties": false
+    },
     "ScreenKey": {
       "type": "string",
       "enum": [
@@ -8049,6 +8218,12 @@
         },
         {
           "$ref": "#/$defs/ScreenSecret"
+        },
+        {
+          "$ref": "#/$defs/ScreenShortcut"
+        },
+        {
+          "$ref": "#/$defs/ScreenDraw"
         }
       ],
       "discriminator": {
@@ -8320,6 +8495,31 @@
         "code",
         "pin"
       ]
+    },
+    "ScreenShortcut": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "shortcut"
+        },
+        "keys": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^(?:ctrl\\+)?(?:alt\\+)?(?:shift\\+)?(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|space|backspace|delete|insert|up|down|left|right|page_up|page_down|home|end|plus|minus|comma|period|slash|backslash|semicolon|quote|backquote|bracket_left|bracket_right)$"
+        },
+        "times": {
+          "default": 1,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "name",
+        "keys"
+      ],
+      "additionalProperties": false
     },
     "ScreenSignal": {
       "oneOf": [

@@ -48,7 +48,7 @@ export function pieceKey(part: number, piece: number): string {
   return `${part}.${piece}`;
 }
 
-export function planPaper(blueprint: Blueprint, facts: ProvedFacts, finished: ReadonlyMap<string, string>, stuck: ReadonlyMap<string, string>, unread: readonly string[]): string {
+export function planPaper(blueprint: Blueprint, facts: ProvedFacts, finished: ReadonlyMap<string, string>, stuck: ReadonlyMap<string, string>, unread: readonly string[], dropped: ReadonlySet<string> = new Set()): string {
   const told = (fact: BuildFact, index: number): string => `${index + 1}. ${fact.says}\n   From ${fact.source}: "${fact.quote}"`;
   const parts = blueprint.parts.flatMap((part, partIndex) => [
     `### ${partIndex + 1}. ${part.name}`,
@@ -58,7 +58,7 @@ export function planPaper(blueprint: Blueprint, facts: ProvedFacts, finished: Re
     ...part.pieces.map((piece, pieceIndex) => {
       const key = pieceKey(partIndex, pieceIndex);
       const end = finished.get(key) ?? stuck.get(key);
-      return `- [${finished.has(key) ? "x" : " "}] ${piece.name}${stuck.has(key) ? " (not solved yet)" : ""}${end === undefined ? "" : `: ${end}`}`;
+      return `- [${finished.has(key) ? "x" : " "}] ${piece.name}${stuck.has(key) ? " (not solved yet)" : dropped.has(key) ? " (no longer wanted)" : ""}${end === undefined ? "" : `: ${end}`}`;
     }),
     "",
   ]);

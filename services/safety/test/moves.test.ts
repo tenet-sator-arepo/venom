@@ -46,6 +46,16 @@ describe("fixed rules judge every move by what is really on the screen", () => {
     expect(judgeMove(click(3), seen, "standard")).toEqual({ verdict: "go", effects: [], risk: "low", because: [] });
   });
 
+  it("judges a stroke by where it starts and ends, and a shortcut like the key it ends with", () => {
+    const draw = (...path: { x: number; y: number }[]) => move({ name: "draw", path, button: "left", hold: ["shift"] });
+    expect(judgeMove(draw({ x: 510, y: 110 }), seen, "standard")).toMatchObject({ verdict: "ask", effects: ["pays"] });
+    expect(judgeMove(draw({ x: 10, y: 600 }, { x: 710, y: 110 }), seen, "standard")).toMatchObject({ verdict: "go", effects: ["deletes"] });
+    expect(judgeMove(draw({ x: 10, y: 600 }, { x: 710, y: 110 }, { x: 40, y: 600 }), seen, "standard")).toMatchObject({ verdict: "go", effects: [] });
+    expect(judgeMove(move({ name: "shortcut", keys: "ctrl+enter", times: 1 }), { ...seen, focused: 4 }, "standard")).toMatchObject({ effects: ["posts"] });
+    expect(judgeMove(move({ name: "shortcut", keys: "ctrl+z", times: 3 }), seen, "standard")).toMatchObject({ verdict: "go", effects: [] });
+    expect(judgeMove(move({ name: "shortcut", keys: "alt+f4", times: 1 }), seen, "standard")).toMatchObject({ verdict: "refuse" });
+  });
+
   it("asks before pressing a button that spends money, whatever the brain claimed", () => {
     expect(judgeMove(click(6), seen, "standard")).toMatchObject({ verdict: "ask", effects: ["pays"], risk: "high", because: ['It presses the button named "Place your order". It spends money.'] });
   });

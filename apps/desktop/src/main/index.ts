@@ -31,6 +31,8 @@ import { runCommand } from "./commands.ts";
 import { JobClock, type ClockState } from "./job-clock.ts";
 import { Workshop } from "./workshop.ts";
 import { projectsPlace } from "./workshop-folder.ts";
+import { eyesOf } from "./workshop-eyes.ts";
+import { handsOf } from "./workshop-hands.ts";
 import { gatherSources } from "./workshop-sources.ts";
 import { readPage } from "./pages.ts";
 import { GatewayClient } from "./gateway-client.ts";
@@ -813,6 +815,23 @@ function wire(): void {
       return gathered;
     },
     errand: onScreen,
+    look: eyesOf({
+      shrink: smaller,
+      frames: videoFrames,
+      watch: async (path) => {
+        const whole = await wholeVideo(path);
+        return whole === null ? null : gateway.watch({ job: "Judge the finished video: what is seen and heard, its rhythm, its words and anything broken.", name: basename(path), video: whole.data });
+      },
+    }),
+    hands: handsOf({
+      start: (job) => gateway.startJob(job),
+      stop: (task) => gateway.stopTask(task, randomUUID()),
+      tasks: async () => {
+        const all = await gateway.tasks();
+        return all.ok ? all.list.tasks : [];
+      },
+      follow: (listener) => gateway.onEvent((event) => event.type === "task" && listener(event.task)),
+    }),
     openPage: (address) => void openLink(address),
     openText: (path) => void openInNotepad(path),
     openFolder: (path) => void shell.openPath(path),
@@ -890,6 +909,14 @@ function wire(): void {
   handle(channels.buildKey, async (id, key, step) => {
     const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
     return job === undefined || typeof key !== "string" || (step !== "page" && step !== "place" && step !== "finished") ? { ok: false as const, reason: "That job is no longer saved." } : builder.key(job, key, step);
+  });
+  handle(channels.addToBuild, async (id, words) => {
+    const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
+    return job === undefined || typeof words !== "string" ? { ok: false as const, reason: "That job is no longer saved." } : builder.add(job, words);
+  });
+  handle(channels.answerIdea, async (id, what, yes) => {
+    const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
+    return job === undefined || typeof what !== "string" ? { ok: false as const, reason: "That job is no longer saved." } : builder.answer(job, what, yes === true);
   });
   handle(channels.openBuild, (id, what) => (typeof id === "string" && (what === "folder" || what === "plan" || what === "remarks") ? builder.open(id, what) : undefined));
   handle(channels.jobPlan, () => readPlan(planFile, jobsFile));

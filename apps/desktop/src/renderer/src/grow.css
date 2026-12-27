@@ -1,0 +1,151 @@
+.world-side .world-acts {
+  position: sticky;
+  bottom: -20px;
+  z-index: 1;
+  margin: 16px -20px -20px;
+  padding: 14px 20px 20px;
+  border-top: 1px solid var(--world-line);
+  background: var(--world-back);
+}
+
+.grow-ideas {
+  margin-top: 16px;
+}
+
+.world-side .grow-ideas h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  color: var(--world-gold);
+}
+
+.grow-idea {
+  position: relative;
+  overflow: hidden;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--world-gold) 38%, transparent);
+  border-radius: 16px;
+  background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--world-gold) 17%, transparent), transparent 62%), var(--world-glass);
+  animation: grow-in 0.5s var(--ease-ui) backwards;
+}
+
+.grow-idea + .grow-idea {
+  margin-top: 8px;
+}
+
+.grow-idea::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 40%, color-mix(in srgb, var(--world-gold) 26%, transparent) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: grow-shine 5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.grow-idea[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.grow-idea :is(b, small) {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.grow-idea small {
+  margin-top: 3px;
+  font-size: 13.5px;
+}
+
+.grow-idea > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.grow-yes {
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe08a, #f2ae1c);
+  color: #2b1c00;
+  font-weight: 700;
+  box-shadow: 0 0 18px -4px var(--world-gold);
+}
+
+.grow-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 10px 10px 16px;
+  border: 1.5px solid var(--world-line);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--world-back) 55%, transparent);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.grow-add:focus-within {
+  border-color: var(--world-neon);
+  box-shadow: 0 0 22px -6px var(--world-neon);
+}
+
+.grow-add textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 132px;
+  field-sizing: content;
+  resize: none;
+  outline: none;
+  background: transparent;
+  color: var(--world-ink);
+  line-height: 1.4;
+}
+
+.grow-add textarea::placeholder {
+  color: var(--world-soft);
+}
+
+.grow-add button {
+  display: grid;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(90% 70% at 50% 0, #0d5a1f, #021006 62%, #000);
+  color: #f4fff7;
+  box-shadow: 0 0 14px -2px var(--world-neon);
+}
+
+.grow-add button:disabled {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+.world-side .grow-trouble {
+  margin-top: 8px;
+  color: var(--world-gold);
+}
+
+@keyframes grow-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+@keyframes grow-shine {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grow-idea,
+  .grow-idea::after {
+    animation: none;
+  }
+}

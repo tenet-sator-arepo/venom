@@ -45,6 +45,10 @@ export function moveIcon(move: TaskMove): IconName {
       return "keyboard";
     case "key":
       return "keyboard";
+    case "shortcut":
+      return "keyboard";
+    case "draw":
+      return "brush";
     case "scroll":
       return "scroll";
     case "open":

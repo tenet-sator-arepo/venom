@@ -95,6 +95,17 @@ type Balance = Annotated[float, Field(ge=0.0)]
 type BlockerKind = Literal["offline", "company", "key", "credit", "models", "brain"]
 
 
+type DropItem = Annotated[str, Field(max_length=12)]
+
+
+class BuildAdding(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    words: Annotated[str, Field(max_length=2000, min_length=1)]
+    plan: Annotated[str, Field(max_length=30000, min_length=1)]
+
+
 class BuildFact(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -102,6 +113,14 @@ class BuildFact(BaseModel):
     says: Annotated[str, Field(max_length=300, min_length=1)]
     source: Annotated[str, Field(max_length=260, min_length=1)]
     quote: Annotated[str, Field(max_length=300, min_length=1)]
+
+
+class BuildIdea(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    what: Annotated[str, Field(max_length=300, min_length=1)]
+    why: Annotated[str, Field(max_length=300, min_length=1)]
 
 
 class BuildRemark(BaseModel):
@@ -264,6 +283,11 @@ type FinishedItem = Annotated[str, Field(max_length=300, min_length=1)]
 
 
 type Feedback = Annotated[str, Field(max_length=6000)]
+
+
+type Picture1 = Annotated[
+    str, Field(max_length=700000, min_length=1, pattern="^[A-Za-z0-9+/]+={0,2}$")
+]
 
 
 class CraftStep(BaseModel):
@@ -451,6 +475,14 @@ class GuardVerdict(BaseModel):
     rule: Rule2 | None
 
 
+class HandsAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["hands"]
+    goal: Annotated[str, Field(max_length=1500, min_length=1)]
+
+
 class HearAudio(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -533,7 +565,7 @@ class HowToRemovedEvent(BaseModel):
     howto_id: UUID
 
 
-type HowToStepKind = Literal["click", "type", "key", "scroll", "open", "pause", "read", "run", "secret"]
+type HowToStepKind = Literal["click", "type", "key", "scroll", "open", "pause", "read", "run", "secret", "shortcut", "draw"]
 
 
 type Howto = Annotated[int, Field(ge=1, le=40)]
@@ -634,6 +666,14 @@ class LockReport(BaseModel):
     )
     device_id: UUID
     locked: bool
+
+
+class LookAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["look"]
+    at: Annotated[str, Field(max_length=400, min_length=1)]
 
 
 type Finish = Annotated[str, Field(max_length=4000, min_length=1, pattern="\\S")]
@@ -898,7 +938,7 @@ type ReasoningFailure = Literal["not_configured", "refused", "rate_limited", "un
 type Connectors = Annotated[list[ConnectorService], Field(max_length=2)]
 
 
-type Picture1 = Annotated[str, Field(max_length=2000000, min_length=1)]
+type Picture2 = Annotated[str, Field(max_length=2000000, min_length=1)]
 
 
 type Web = Annotated[int, Field(ge=1, le=10)]
@@ -1242,6 +1282,21 @@ type Digits = Annotated[int, Field(ge=4, le=12)]
 
 
 type ScreenSecretKind = Literal["password", "code", "pin"]
+
+
+class ScreenShortcut(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Literal["shortcut"]
+    keys: Annotated[
+        str,
+        Field(
+            max_length=40,
+            pattern="^(?:ctrl\\+)?(?:alt\\+)?(?:shift\\+)?(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|space|backspace|delete|insert|up|down|left|right|page_up|page_down|home|end|plus|minus|comma|period|slash|backslash|semicolon|quote|backquote|bracket_left|bracket_right)$",
+        ),
+    ]
+    times: Annotated[int, Field(ge=1, le=20)] = 1
 
 
 class ScreenSpot(BaseModel):
@@ -1914,6 +1969,7 @@ class BlueprintRequest(BaseModel):
     job: Annotated[str, Field(max_length=4000, min_length=1)]
     notes: Annotated[str, Field(max_length=6000)]
     sources: Annotated[list[BuildSource], Field(max_length=30)]
+    adding: BuildAdding | None = None
 
 
 class BuildNeed(BaseModel):
@@ -2086,6 +2142,7 @@ class CraftRequest(BaseModel):
     keys: Annotated[list[CraftKey], Field(max_length=24)]
     feedback: Feedback | None
     history: Annotated[list[CraftStep], Field(max_length=24)]
+    pictures: Annotated[list[Picture1], Field(max_length=8)] = []
 
 
 class Device(BaseModel):
@@ -2687,6 +2744,16 @@ class ScreenClick(BaseModel):
     double: bool
 
 
+class ScreenDraw(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Literal["draw"]
+    path: Annotated[list[ScreenPoint], Field(max_length=40, min_length=1)]
+    button: Literal["left", "right", "middle"] = "left"
+    hold: Annotated[list[Literal["ctrl", "shift", "alt"]], Field(max_length=3)] = []
+
+
 class ScreenMark(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2963,7 +3030,7 @@ class ConfirmationEvent(BaseModel):
 
 
 type CraftAction = Annotated[
-    WriteAction | EditAction | ReadAction | RunAction | NeedAction,
+    WriteAction | EditAction | ReadAction | RunAction | NeedAction | LookAction | HandsAction,
     Field(discriminator="kind"),
 ]
 
@@ -3206,8 +3273,8 @@ class ReasoningRequest(BaseModel):
     memories: Annotated[list[MemoryContext], Field(max_length=40)]
     remembered: MemoryContext | None
     connectors: Connectors | None
-    picture: Picture1 | None
-    pictures: Annotated[list[Picture1], Field(max_length=8)] = []
+    picture: Picture2 | None
+    pictures: Annotated[list[Picture2], Field(max_length=8)] = []
     video: WatchVideo | None = None
     web: Web | None = None
     output: ReasoningOutput
@@ -3241,7 +3308,7 @@ class RunStepCommand(BaseModel):
 
 
 type ScreenMove = Annotated[
-    ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause | ScreenRead | ScreenRun | ScreenSecret,
+    ScreenClick | ScreenType | ScreenKeyPress | ScreenScroll | ScreenOpen | ScreenPause | ScreenRead | ScreenRun | ScreenSecret | ScreenShortcut | ScreenDraw,
     Field(discriminator="name"),
 ]
 
@@ -3478,6 +3545,8 @@ class Blueprint(BaseModel):
     parts: Annotated[list[BuildPart], Field(max_length=16)]
     needs: Annotated[list[BuildNeed], Field(max_length=12)]
     remains: Annotated[list[BuildRemark], Field(max_length=12)]
+    ideas: Annotated[list[BuildIdea], Field(max_length=6, validate_default=True)] = []
+    drop: Annotated[list[DropItem], Field(max_length=40)] = []
 
 
 class BlueprintDone(BaseModel):

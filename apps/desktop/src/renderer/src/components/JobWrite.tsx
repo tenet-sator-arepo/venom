@@ -221,7 +221,7 @@ export function JobWrite(props: JobWriteProps) {
                         What should <b>VENOM</b> do?
                       </span>
                     )}
-                    <textarea id="job-desc" rows={3} value={desc} onChange={(event) => onDesc(event.target.value)} className="relative block w-full resize-none bg-transparent text-[16px] leading-snug text-ink outline-none" />
+                    <textarea id="job-desc" rows={3} value={desc} onChange={(event) => onDesc(event.target.value)} className="relative block w-full resize-none content-center bg-transparent text-[16px] leading-snug text-ink outline-none" />
                   </span>
                 </ForgeField>
               </Forge>

@@ -11,6 +11,8 @@ export const kindIcon: Record<HowToStepKind, IconName> = {
   read: "file",
   run: "prompt",
   secret: "lock",
+  shortcut: "keyboard",
+  draw: "brush",
 };
 
 const hues = [

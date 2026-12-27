@@ -2,14 +2,17 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as rest } from "node:timers/promises";
-import { Blueprint, buildLimits, BuildFact, BuildNeed, type BlueprintReply, type BlueprintRequest, type BuildPiece, type BuildRemark, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction } from "@venom/contracts";
+import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction } from "@venom/contracts";
 import { z } from "zod";
 import type { Job } from "../shared/bridge.ts";
 import { isBuilding, type BuildAnswer, type BuildPaper, type BuildState, type BuildView, type KeyStep } from "../shared/build-view.ts";
 import type { CommandRan, RunOptions } from "./commands.ts";
 import { writeJson } from "./jobs-store.ts";
 import { FolderRefusal, withoutSecrets, WorkshopFolder } from "./workshop-folder.ts";
+import { factsToTell, grow, jobWords, proposalsOf, underway } from "./workshop-growth.ts";
+import type { UseHands } from "./workshop-hands.ts";
 import { pieceKey, planPaper, proveFacts, remarksPaper, shelve, type FullSource } from "./workshop-papers.ts";
+import { namedPictures, sightOf, type Look } from "./workshop-sight.ts";
 
 export interface GatheredSources {
   readonly texts: readonly FullSource[];
@@ -24,6 +27,8 @@ export interface WorkshopOptions {
   readonly run: (command: string, signal: AbortSignal, options: RunOptions) => Promise<CommandRan>;
   readonly gather: (job: Job) => Promise<GatheredSources>;
   readonly errand: (job: Job) => Promise<BuildAnswer>;
+  readonly look: Look;
+  readonly hands: UseHands;
   readonly openPage: (address: string) => void;
   readonly openText: (path: string) => void;
   readonly openFolder: (path: string) => void;
@@ -39,7 +44,7 @@ const Saved = z.object({
   job: z.string(),
   words: z.string(),
   folder: z.string(),
-  blueprint: Blueprint,
+  blueprint: Blueprint.extend({ facts: z.array(BuildFact), parts: z.array(BuildPart), needs: z.array(BuildNeed), remains: z.array(BuildRemark) }),
   proved: z.array(BuildFact),
   unproved: z.array(BuildFact),
   unread: z.array(z.string()),
@@ -51,6 +56,10 @@ const Saved = z.object({
   line: z.string(),
   trouble: z.string().nullable(),
   worked: z.object({ day: z.string(), ms: z.number() }),
+  adds: z.array(z.string()).default([]),
+  added: z.array(z.string()).default([]),
+  dropped: z.array(z.string()).default([]),
+  proposals: z.array(z.object({ what: z.string(), why: z.string(), answer: z.enum(["open", "yes", "no"]) })).default([]),
 });
 
 type Saved = z.infer<typeof Saved>;
@@ -61,8 +70,24 @@ interface Site {
   readonly folder: WorkshopFolder;
 }
 
+interface Carried {
+  readonly results: string;
+  readonly worked: boolean;
+  readonly proved: boolean;
+  readonly asked: readonly string[];
+  readonly pictures: readonly string[];
+}
+
+interface Acted {
+  readonly words: string;
+  readonly worked: boolean;
+  readonly asked: string | null;
+  readonly pictures?: readonly string[];
+}
+
 interface Spot {
   readonly key: string;
+  readonly at: number;
   readonly part: string;
   readonly piece: BuildPiece;
 }
@@ -107,6 +132,9 @@ export class Workshop {
   #turn = 0;
   #shown = 0;
   #busy: { readonly job: string; readonly abort: AbortController } | null = null;
+  #live: Site | null = null;
+  #early: string[] = [];
+  #saving: Promise<void> = Promise.resolve();
 
   constructor(options: WorkshopOptions) {
     this.#options = options;
@@ -132,9 +160,59 @@ export class Workshop {
         this.#fall(job, "Something unexpected stopped the work. Everything finished is kept. Start it again.");
       })
       .finally(() => {
+        const late = !abort.signal.aborted && this.#live?.saved.state === "done" && this.#live.saved.adds.length > 0;
         this.#busy = null;
+        this.#live = null;
+        this.#early = [];
         this.#options.working(false);
+        if (late) {
+          void this.start(job);
+        }
       });
+    return { ok: true };
+  }
+
+  async add(job: Job, said: string): Promise<BuildAnswer> {
+    await this.#loaded;
+    const words = said.trim().slice(0, buildLimits.adding);
+    if (words === "") {
+      return { ok: false, reason: "Write what VENOM should add." };
+    }
+    if (this.#busy?.job === job.id && this.#live === null) {
+      this.#early.push(words);
+      return { ok: true };
+    }
+    const site = this.#busy?.job === job.id ? this.#live : await this.#site(job.id);
+    if (site === null) {
+      return { ok: false, reason: "Start this job first. Then you can add to it at any time." };
+    }
+    const { saved } = site;
+    saved.adds.push(words);
+    if (this.#busy !== null || saved.state === "stopped" || saved.state === "resting") {
+      const busy = this.#busy?.job === job.id;
+      await this.#keep(site);
+      this.#show(saved, busy ? "building" : saved.state, busy ? "Heard. VENOM adds it after the piece it is working on" : "Kept. VENOM adds it when this job goes on");
+      return { ok: true };
+    }
+    await this.#keep(site);
+    return this.start(job);
+  }
+
+  async answer(job: Job, what: string, yes: boolean): Promise<BuildAnswer> {
+    await this.#loaded;
+    const site = this.#busy?.job === job.id ? this.#live : await this.#site(job.id);
+    const proposal = site?.saved.proposals.find((idea) => idea.what === what && idea.answer === "open");
+    if (site === null || proposal === undefined) {
+      return { ok: false, reason: "That proposal is already answered." };
+    }
+    const { saved } = site;
+    saved.proposals = saved.proposals.map((idea) => (idea === proposal ? { ...idea, answer: yes ? "yes" : "no" } : idea));
+    await this.#keep(site);
+    if (yes) {
+      return this.add(job, `Yes, add what you proposed: ${proposal.what} ${proposal.why}`);
+    }
+    const shown = this.#views.get(job.id);
+    this.#show(saved, shown?.state ?? saved.state, shown?.line ?? saved.line);
     return { ok: true };
   }
 
@@ -220,15 +298,21 @@ export class Workshop {
     return saved === null ? null : { saved, folder: new WorkshopFolder(saved.folder) };
   }
 
-  async #keep({ saved, folder }: Site): Promise<void> {
+  #keep(site: Site): Promise<void> {
+    this.#saving = this.#saving.catch(() => undefined).then(() => this.#store(site));
+    return this.#saving;
+  }
+
+  async #store({ saved, folder }: Site): Promise<void> {
     await writeJson(this.#file(saved.job), saved);
     const facts = { proved: saved.proved, unproved: saved.unproved };
-    await writeFile(join(folder.root, "VENOM plan.md"), planPaper(saved.blueprint, facts, new Map(Object.entries(saved.finished)), new Map(Object.entries(saved.stuck)), saved.unread), "utf8").catch(() => undefined);
+    await writeFile(join(folder.root, "VENOM plan.md"), planPaper(saved.blueprint, facts, new Map(Object.entries(saved.finished)), new Map(Object.entries(saved.stuck)), saved.unread, new Set(saved.dropped)), "utf8").catch(() => undefined);
   }
 
   async #viewOf(saved: Saved, state: BuildState, line: string): Promise<BuildView> {
-    const total = saved.blueprint.parts.reduce((sum, part) => sum + part.pieces.length, 0);
-    const done = Object.keys(saved.finished).length;
+    const spots = this.#spots(saved);
+    const total = spots.length;
+    const done = spots.filter((spot) => saved.finished[spot.key] !== undefined).length;
     const { ready } = await new WorkshopFolder(saved.folder).keys();
     const asked = new Set(Object.values(saved.waits).flat());
     return {
@@ -240,10 +324,14 @@ export class Workshop {
       folder: saved.folder,
       facts: saved.proved.length,
       unproved: saved.unproved.length,
-      parts: saved.blueprint.parts.map((part, index) => ({ name: part.name, result: part.result, done: part.pieces.filter((_, piece) => saved.finished[pieceKey(index, piece)] !== undefined).length, total: part.pieces.length })),
+      parts: saved.blueprint.parts.flatMap((part, index) => {
+        const wanted = spots.filter((spot) => spot.at === index);
+        return wanted.length === 0 ? [] : [{ name: part.name, result: part.result, done: wanted.filter((spot) => saved.finished[spot.key] !== undefined).length, total: wanted.length }];
+      }),
       need: saved.needs.find((need) => asked.has(need.key) && !ready.has(need.key)) ?? null,
       remarks: state === "done" ? this.#remarks(saved) : [],
       trouble: saved.trouble,
+      ideas: saved.proposals.flatMap(({ what, why, answer }) => (answer === "open" ? [{ what, why }] : [])),
     };
   }
 
@@ -261,7 +349,7 @@ export class Workshop {
   }
 
   #tell(job: Job, state: BuildState, line: string, trouble: string | null = null): void {
-    const view: BuildView = { job: job.id, name: job.title, state, percent: 0, line, folder: "", facts: 0, unproved: 0, parts: [], need: null, remarks: [], trouble };
+    const view: BuildView = { job: job.id, name: job.title, state, percent: 0, line, folder: "", facts: 0, unproved: 0, parts: [], need: null, remarks: [], trouble, ideas: [] };
     this.#views.set(job.id, view);
     this.#options.changed(view);
   }
@@ -282,6 +370,8 @@ export class Workshop {
       return;
     }
     const { saved } = site;
+    this.#live = site;
+    saved.adds.push(...this.#early.splice(0));
     saved.trouble = null;
     saved.stuck = {};
     try {
@@ -310,7 +400,7 @@ export class Workshop {
     }
     const shelf = shelve(gathered.texts);
     this.#tell(job, "planning", "Planning the whole job, part by part");
-    const planned = await this.#patiently(signal, () => this.#options.plan({ job: job.description.slice(0, buildLimits.job), notes: notesOf(job), sources: shelf.sources }, signal)).catch((error: unknown) => {
+    const planned = await this.#patiently(signal, () => this.#options.plan({ job: job.description.slice(0, buildLimits.job), notes: notesOf(job), sources: shelf.sources, adding: null }, signal)).catch((error: unknown) => {
       if (error instanceof Pause) {
         this.#tell(job, "stopped", error.message, signal.aborted ? null : error.message);
         return null;
@@ -351,6 +441,10 @@ export class Workshop {
         line: "The plan is ready",
         trouble: null,
         worked: { day: dayOf(this.#now()), ms: 0 },
+        adds: [],
+        added: [],
+        dropped: [],
+        proposals: proposalsOf(blueprint),
       },
     };
     await this.#keep(site);
@@ -361,6 +455,7 @@ export class Workshop {
     const { saved, folder } = site;
     let stuckInARow = 0;
     for (;;) {
+      await this.#grow(site, signal);
       const { ready } = await folder.keys();
       const spots = this.#spots(saved);
       const open = spots.filter((spot) => saved.finished[spot.key] === undefined && saved.stuck[spot.key] === undefined);
@@ -390,6 +485,20 @@ export class Workshop {
     }
   }
 
+  async #grow(site: Site, signal: AbortSignal): Promise<void> {
+    const { saved } = site;
+    for (let words = saved.adds[0]; words !== undefined; words = saved.adds[0]) {
+      const adding = words;
+      this.#show(saved, "building", "Putting what you added into the plan");
+      const { blueprint } = await this.#patiently(signal, () => this.#options.plan({ job: jobWords(saved.words, saved.added), notes: "", sources: [], adding: { words: adding, plan: underway(saved) } }, signal));
+      const parts = grow(saved, blueprint, adding, saved.words);
+      saved.adds.shift();
+      saved.added.push(adding);
+      await this.#keep(site);
+      this.#show(saved, "building", parts.length === 0 ? "Heard. The coming work follows it" : `Added to the plan: ${parts.map((part) => part.name).join(", ")}`);
+    }
+  }
+
   async #end(site: Site, waiting: boolean): Promise<void> {
     const { saved, folder } = site;
     if (waiting) {
@@ -413,7 +522,7 @@ export class Workshop {
   }
 
   #spots(saved: Saved): Spot[] {
-    return saved.blueprint.parts.flatMap((part, partIndex) => part.pieces.map((piece, index) => ({ key: pieceKey(partIndex, index), part: part.name, piece })));
+    return saved.blueprint.parts.flatMap((part, partIndex) => part.pieces.map((piece, index) => ({ key: pieceKey(partIndex, index), at: partIndex, part: part.name, piece }))).filter((spot) => !saved.dropped.includes(spot.key));
   }
 
   #wanted(saved: Saved): Set<string> {
@@ -445,15 +554,17 @@ export class Workshop {
 
   async #builder(site: Site, spot: Spot, feedback: string | null, before: readonly CraftStep[], signal: AbortSignal): Promise<Outcome | { readonly kind: "built"; readonly summary: string; readonly history: CraftStep[] }> {
     const history = [...before];
+    let sight: readonly string[] = [];
     for (let step = 1; step <= workshopLimits.builderSteps; step += 1) {
-      const { craft, refused } = await this.#think(site, spot, "builder", feedback, history, signal);
+      const { craft, refused } = await this.#think(site, spot, "builder", feedback, history, sight, signal);
       this.#show(site.saved, "building", craft.say);
-      const { results, worked, asked } = await this.#carry(site, craft, refused, "builder", signal);
+      const { results, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
+      sight = pictures;
       if (asked.length > 0) {
         return { kind: "needs", keys: asked };
       }
       history.push({ say: craft.say, results });
-      if (craft.done !== null && worked) {
+      if (craft.done !== null && worked && pictures.length === 0) {
         return { kind: "built", summary: craft.done, history };
       }
     }
@@ -462,22 +573,24 @@ export class Workshop {
 
   async #checker(site: Site, spot: Spot, signal: AbortSignal): Promise<CraftVerdict> {
     const history: CraftStep[] = [];
-    let ran = false;
+    let proved = false;
+    let sight: readonly string[] = [];
     for (let step = 1; step <= workshopLimits.checkerSteps; step += 1) {
-      const { craft, refused } = await this.#think(site, spot, "checker", null, history, signal);
+      const { craft, refused } = await this.#think(site, spot, "checker", null, history, sight, signal);
       this.#show(site.saved, "building", `Checking: ${craft.say}`);
-      if (craft.verdict !== null && (ran || !craft.verdict.passed) && craft.actions.length === 0) {
+      if (craft.verdict !== null && (proved || !craft.verdict.passed) && craft.actions.length === 0) {
         return craft.verdict;
       }
-      const carried = await this.#carry(site, craft, refused, "checker", signal);
-      ran ||= carried.ran;
+      const carried = await this.#carry(site, craft, refused, "checker", spot, signal);
+      proved ||= carried.proved;
+      sight = carried.pictures;
       const early = craft.verdict === null ? "" : "\nYour verdict was not taken: run the proof yourself first, then answer with the verdict and no actions.";
       history.push({ say: craft.say, results: clip(carried.results + early, buildLimits.results) });
     }
     return { passed: false, found: "The checker could not reach a verdict.", fixes: ["Make the proof of this piece quick and clear to run, then prove it again."] };
   }
 
-  async #think(site: Site, spot: Spot, role: CraftRequest["role"], feedback: string | null, history: readonly CraftStep[], signal: AbortSignal): Promise<{ readonly craft: Craft; readonly refused: readonly RefusedAction[] }> {
+  async #think(site: Site, spot: Spot, role: CraftRequest["role"], feedback: string | null, history: readonly CraftStep[], sight: readonly string[], signal: AbortSignal): Promise<{ readonly craft: Craft; readonly refused: readonly RefusedAction[] }> {
     const { saved, folder } = site;
     const started = this.#now();
     if (saved.worked.day !== dayOf(started)) {
@@ -490,50 +603,53 @@ export class Workshop {
     const names = new Map(this.#spots(saved).map((known) => [known.key, `${known.part} / ${known.piece.name}`]));
     const asked: Omit<CraftRequest, "request_id"> = {
       role,
-      job: saved.words,
+      job: jobWords(saved.words, saved.added),
       stack: saved.blueprint.stack,
       run: saved.blueprint.run,
-      facts: saved.proved.map((fact) => fact.says),
+      facts: factsToTell(saved.proved),
       part: spot.part,
       piece: spot.piece,
       finished: Object.entries(saved.finished).map(([key, summary]) => clip(`${names.get(key) ?? key}: ${summary}`, buildLimits.doneLine)).slice(-buildLimits.done),
-      tree: await folder.tree(),
+      tree: clip(`${folder.root}\n${await folder.tree(buildLimits.tree - folder.root.length - 2)}`, buildLimits.tree),
       keys: saved.needs.map((need) => ({ key: need.key, name: need.name, ready: ready.has(need.key) })),
       feedback,
       history: remember(history),
+      pictures: [...sight],
     };
     const crafted = await this.#patiently(signal, (tries) => this.#options.craft(withoutSecrets(tries === 0 ? asked : { ...asked, history: remember([...history, smaller]) }, secrets), signal));
     saved.worked.ms += Math.max(0, this.#now().getTime() - started.getTime());
     return crafted;
   }
 
-  async #carry(site: Site, craft: Craft, refused: readonly RefusedAction[], role: CraftRequest["role"], signal: AbortSignal): Promise<{ readonly results: string; readonly worked: boolean; readonly ran: boolean; readonly asked: readonly string[] }> {
+  async #carry(site: Site, craft: Craft, refused: readonly RefusedAction[], role: CraftRequest["role"], spot: Spot, signal: AbortSignal): Promise<Carried> {
     const told: string[] = [];
-    const speaking = craft.actions.filter((action) => action.kind === "read" || action.kind === "run").length;
+    const pictures: string[] = [];
+    const speaking = craft.actions.filter((action) => action.kind === "read" || action.kind === "run" || action.kind === "look" || action.kind === "hands").length;
     const room = Math.floor((buildLimits.results - 1200) / Math.max(1, speaking));
-    let ran = false;
+    let proved = false;
     for (const [index, action] of craft.actions.entries()) {
       if (signal.aborted) {
         throw new Pause("stopped", "Stopped. Everything finished is kept");
       }
       const because = refused.find((no) => no.action === index)?.because;
       const started = this.#now().getTime();
-      const done = because === undefined ? await this.#act(site, action, role, room, signal) : { words: because, worked: false, asked: null };
+      const done: Acted = because === undefined ? await this.#act(site, action, role, room, spot, pictures.length, signal) : { words: because, worked: false, asked: null };
       site.saved.worked.ms += Math.max(0, this.#now().getTime() - started);
       told.push(`${index + 1}. ${done.words}`);
+      pictures.push(...(done.pictures ?? []));
       if (done.asked !== null) {
-        return { results: told.join("\n"), worked: false, ran, asked: [done.asked] };
+        return { results: told.join("\n"), worked: false, proved, asked: [done.asked], pictures };
       }
-      ran ||= action.kind === "run" && because === undefined;
+      proved ||= because === undefined && (action.kind === "run" || (action.kind === "look" && done.worked));
       if (!done.worked) {
         const left = craft.actions.length - index - 1;
-        return { results: clip([...told, ...(left === 0 ? [] : [`The ${left} actions after it were not carried out.`])].join("\n"), buildLimits.results), worked: false, ran, asked: [] };
+        return { results: clip([...told, ...(left === 0 ? [] : [`The ${left} actions after it were not carried out.`])].join("\n"), buildLimits.results), worked: false, proved, asked: [], pictures };
       }
     }
-    return { results: clip(told.length === 0 ? "No actions." : told.join("\n"), buildLimits.results), worked: true, ran, asked: [] };
+    return { results: clip(told.length === 0 ? "No actions." : told.join("\n"), buildLimits.results), worked: true, proved, asked: [], pictures };
   }
 
-  async #act({ saved, folder }: Site, action: CraftAction, role: CraftRequest["role"], room: number, signal: AbortSignal): Promise<{ readonly words: string; readonly worked: boolean; readonly asked: string | null }> {
+  async #act({ saved, folder }: Site, action: CraftAction, role: CraftRequest["role"], room: number, spot: Spot, shown: number, signal: AbortSignal): Promise<Acted> {
     try {
       switch (action.kind) {
         case "write":
@@ -556,6 +672,23 @@ export class Workshop {
           const { ran } = result;
           const ended = ran.code === null ? `It did not finish in ${action.seconds} s and was stopped.` : `It ended with exit code ${ran.code}.`;
           return { words: withoutSecrets(`${ended}${ran.cut ? " Only the end of its output is shown." : ""}\n${ran.output === "" ? "It printed nothing." : ran.output}`, secrets), worked: ran.code === 0, asked: null };
+        }
+        case "look": {
+          const seen = await this.#options.look(await sightOf(action.at, folder), signal);
+          const pictures = seen.pictures.slice(0, buildLimits.pictures - shown);
+          return { words: clip(namedPictures(action.at, seen.words, shown + 1, pictures.length), Math.max(400, room)), worked: pictures.length > 0, asked: null, pictures };
+        }
+        case "hands": {
+          if (role === "checker") {
+            return { words: "The checker looks and measures, and never works on the screen.", worked: false, asked: null };
+          }
+          const done = await this.#options.hands(action.goal, `${saved.blueprint.name}: ${spot.piece.name}`, signal);
+          if (signal.aborted) {
+            throw new Pause("stopped", "Stopped. Everything finished is kept");
+          }
+          const seen = await this.#options.look({ kind: "screen" }, signal).catch(() => ({ words: "", pictures: [] }));
+          const pictures = seen.pictures.slice(0, buildLimits.pictures - shown);
+          return { words: clip(`${done.words} ${namedPictures("the screen", "", shown + 1, pictures.length)}`, Math.max(400, room)), worked: done.worked, asked: null, pictures };
         }
         case "need": {
           if (role === "checker") {

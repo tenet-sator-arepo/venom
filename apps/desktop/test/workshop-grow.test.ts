@@ -1,0 +1,252 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Blueprint, BlueprintReply, BlueprintRequest, Craft, CraftAction, CraftReply, CraftRequest, Task } from "@venom/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Job, TaskResult } from "../src/shared/bridge.ts";
+import type { BuildView } from "../src/shared/build-view.ts";
+import { Workshop, type WorkshopOptions } from "../src/main/workshop.ts";
+import { WorkshopFolder } from "../src/main/workshop-folder.ts";
+import { factsToTell, jobWords } from "../src/main/workshop-growth.ts";
+import { handsOf } from "../src/main/workshop-hands.ts";
+import { sightOf } from "../src/main/workshop-sight.ts";
+
+type Ask = Omit<CraftRequest, "request_id">;
+type PlanAsk = Omit<BlueprintRequest, "request_id">;
+type Script = (ask: Ask) => Craft | Promise<Craft>;
+
+const usage = { input_tokens: 1, output_tokens: 1, cost_micro_usd: 1 };
+const job: Job = { id: "job-1", title: "Poster", description: "Design the concert poster.", folder: null, files: [], notes: [], links: [], understanding: null, tone: 0, last: null, created_at: "2026-12-26T08:00:00.000Z" };
+const piece = (name: string) => ({ name, task: `Make ${name}`, proof: "It is seen", needs: [] });
+const part = (name: string, ...pieces: string[]) => ({ name, result: "Works", pieces: pieces.map(piece) });
+const plan = (more: Partial<Blueprint> = {}): Blueprint => ({ kind: "build", name: "Poster", stack: "Inkscape, A2", run: "Open poster.svg", facts: [], parts: [part("Art", "Sketch", "Colour")], needs: [], remains: [], ideas: [], drop: [], ...more });
+const craft = (more: Partial<Craft> = {}): Craft => ({ say: "Working", actions: [], done: null, verdict: null, ...more });
+const passed = { passed: true, found: "I looked at it.", fixes: [] };
+const look = (at: string): CraftAction => ({ kind: "look", at });
+
+let home = "";
+let views: BuildView[] = [];
+let asked: Ask[] = [];
+let planned: PlanAsk[] = [];
+
+beforeEach(async () => {
+  home = await mkdtemp(join(tmpdir(), "venom-grow-"));
+  views = [];
+  asked = [];
+  planned = [];
+});
+
+afterEach(async () => {
+  await rm(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+});
+
+const honest: Script = (ask) => {
+  if (ask.role === "builder") {
+    return craft({ actions: [{ kind: "write", path: `${ask.piece.name}.svg`, content: "<svg/>" }], done: `${ask.piece.name} is made` });
+  }
+  return ask.history.length === 0 ? craft({ actions: [look(`${ask.piece.name}.svg`)] }) : craft({ verdict: passed });
+};
+
+function open(script: Script, plans: readonly Blueprint[], more: Partial<WorkshopOptions> = {}): Workshop {
+  return new Workshop({
+    kept: join(home, "kept"),
+    projects: join(home, "projects"),
+    plan: async (ask): Promise<BlueprintReply> => {
+      planned.push(ask);
+      return { type: "planned", blueprint: plans[planned.length - 1] ?? plan({ parts: [] }), model: "m", usage };
+    },
+    craft: async (ask): Promise<CraftReply> => {
+      asked.push(ask);
+      return { type: "crafted", craft: await script(ask), refused: [], model: "m", usage };
+    },
+    run: async (command) => ({ kind: "ran", ran: { command, output: "ok", code: 0, cut: false }, worked: true, summary: "" }),
+    gather: async () => ({ texts: [], unread: [] }),
+    errand: async () => ({ ok: true }),
+    look: async (sight) => ({ words: `Seen as ${sight.kind}.`, pictures: ["QUJD"] }),
+    hands: async () => ({ worked: true, words: "Drew it." }),
+    openPage: () => undefined,
+    openText: () => undefined,
+    openFolder: () => undefined,
+    changed: (view) => void views.push(view),
+    working: () => undefined,
+    waitsMs: [1, 1],
+    ...more,
+  });
+}
+
+const ends = async (state: BuildView["state"]): Promise<BuildView> => {
+  await vi.waitFor(() => expect(views.at(-1)?.state).toBe(state), { timeout: 5000 });
+  return views.at(-1) as BuildView;
+};
+const made = (): string[] => asked.filter((ask) => ask.role === "builder").map((ask) => ask.piece.name);
+
+describe("adding to a job while VENOM works on it", () => {
+  it("puts new words into the plan after the piece in hand, drops what they make unwanted and loses nothing finished", async () => {
+    let shop: Workshop | null = null;
+    const change = plan({ parts: [part("Night version", "Dark poster")], drop: ["1.1", "1.2", "9.9"], facts: [{ says: "It needs a dark version.", source: "job", quote: "a dark version" }, { says: "Invented.", source: "job", quote: "never said" }] });
+    shop = open(async (ask) => {
+      if (ask.role === "builder" && ask.piece.name === "Sketch") {
+        await shop?.add(job, "Make a dark version, and forget the colour one");
+      }
+      return honest(ask);
+    }, [plan(), change]);
+    await shop.start(job);
+    const done = await ends("done");
+    expect(made()).toEqual(["Sketch", "Dark poster"]);
+    expect(done).toMatchObject({ percent: 100, facts: 1, unproved: 1 });
+    expect(done.parts.map(({ name, done: finished, total }) => [name, finished, total])).toEqual([["Art", 1, 1], ["Night version", 1, 1]]);
+    expect(planned[1]?.adding?.words).toContain("dark version");
+    expect(planned[1]?.adding?.plan).toMatch(/1\.1 \[finished\] Sketch[\s\S]*1\.2 \[not finished\] Colour/u);
+    expect(asked.at(-1)?.job).toContain("the newest words win:\n- Make a dark version");
+    expect(await readFile(join(done.folder, "VENOM plan.md"), "utf8")).toContain("Colour (no longer wanted)");
+  });
+
+  it("opens a finished job again for something new, also after a restart of VENOM", async () => {
+    await open(honest, [plan()]).start(job);
+    await ends("done");
+    planned = [];
+    asked = [];
+    const later = open(honest, [plan({ parts: [part("Ticket", "Ticket")] })]);
+    expect(await later.add(job, "  ")).toMatchObject({ ok: false });
+    expect(await later.add(job, "Also a ticket")).toEqual({ ok: true });
+    await vi.waitFor(() => expect(made()).toEqual(["Ticket"]));
+    expect(await ends("done")).toMatchObject({ percent: 100 });
+  });
+
+  it("never starts a job she stopped by itself, but keeps her words for later", async () => {
+    let shop: Workshop | null = null;
+    shop = open((ask) => {
+      if (ask.piece.name === "Colour") {
+        shop?.stop();
+      }
+      return honest(ask);
+    }, [plan(), plan({ parts: [part("Ticket", "Ticket")] })]);
+    expect(await shop.add(job, "Too early")).toMatchObject({ ok: false });
+    await shop.start(job);
+    await ends("stopped");
+    expect(await shop.add(job, "Also a ticket")).toEqual({ ok: true });
+    await vi.waitFor(() => expect(views.at(-1)?.line).toContain("Kept"));
+    expect(planned).toHaveLength(1);
+  });
+
+  it("keeps her words when the thinking fails, and uses them the next time", async () => {
+    let broken = true;
+    const shop: Workshop = open(honest, [plan(), plan(), plan({ parts: [part("Ticket", "Ticket")] })], {
+      plan: async (ask) => {
+        planned.push(ask);
+        return ask.adding !== null && broken ? { type: "failed", reason: "internal", detail: "no" } : { type: "planned", blueprint: ask.adding === null ? plan() : plan({ parts: [part("Ticket", "Ticket")] }), model: "m", usage };
+      },
+    });
+    await shop.start(job);
+    await ends("done");
+    await shop.add(job, "Also a ticket");
+    expect((await ends("stopped")).trouble).toContain("did not answer several times");
+    broken = false;
+    await shop.start(job);
+    await ends("done");
+    expect(made()).toEqual(["Sketch", "Colour", "Ticket"]);
+  });
+});
+
+describe("what she forgot", () => {
+  it("proposes without building it, and builds it only after her yes", async () => {
+    const ideas = [{ what: "A version for phones", why: "Most people see it there." }, { what: "Bleed for print", why: "The edges are cut." }];
+    const shop = open(honest, [plan({ ideas }), plan({ parts: [part("Phone", "Phone")], ideas: [{ what: "bleed for print", why: "Again" }] })]);
+    await shop.start(job);
+    expect((await ends("done")).ideas).toEqual(ideas);
+    expect(made()).toEqual(["Sketch", "Colour"]);
+    expect(await shop.answer(job, "Bleed for print", false)).toEqual({ ok: true });
+    expect(await shop.answer(job, "Bleed for print", true)).toMatchObject({ ok: false });
+    expect(await shop.answer(job, "A version for phones", true)).toEqual({ ok: true });
+    await vi.waitFor(() => expect(made()).toContain("Phone"));
+    expect((await ends("done")).ideas).toEqual([]);
+    expect(planned[1]?.adding?.plan).toContain("Bleed for print (she said no)");
+  });
+});
+
+describe("eyes and hands in the workshop", () => {
+  it("shows a picture to the very next step only, and never lets a builder finish before seeing it", async () => {
+    let steps = 0;
+    const shop = open((ask) => (ask.role === "builder" && steps++ === 0 ? craft({ actions: [look("screen"), look("screen")], done: "Made" }) : honest(ask)), [plan({ parts: [part("Art", "Sketch")] })]);
+    await shop.start(job);
+    await ends("done");
+    expect(asked.map((ask) => [ask.role, ask.pictures.length])).toEqual([["builder", 0], ["builder", 2], ["checker", 0], ["checker", 1]]);
+    expect(asked[1]?.history[0]?.results).toContain("2. Looked at screen. Seen as screen. Picture 2 attached to your next step shows it.");
+  });
+
+  it("does a piece inside a program with VENOM's hands and sees the screen after it, but never for the checker", async () => {
+    const goals: string[] = [];
+    const shop = open((ask) => {
+      if (ask.history.length === 0) {
+        return craft({ actions: [{ kind: "hands", goal: "Draw the hall in the plan" }] });
+      }
+      return ask.role === "builder" ? craft({ done: "Drawn" }) : craft({ verdict: { passed: false, found: "x", fixes: [] } });
+    }, [plan({ parts: [part("Art", "Sketch")] })], {
+      hands: async (goal) => {
+        goals.push(goal);
+        return { worked: true, words: "Drew the hall." };
+      },
+    });
+    await shop.start(job);
+    await ends("done");
+    expect(goals.length).toBeGreaterThan(0);
+    expect(asked[1]).toMatchObject({ role: "builder", pictures: ["QUJD"] });
+    expect(asked[1]?.history[0]?.results).toContain("Drew the hall. Looked at the screen.");
+    expect(asked.find((ask) => ask.role === "checker" && ask.history.length === 1)?.history[0]?.results).toContain("never works on the screen");
+  });
+
+  it("looks only at the project, its own server and the screen", async () => {
+    const folder = new WorkshopFolder(join(home, "project"));
+    await folder.prepare();
+    await writeFile(join(folder.root, "a.png"), "x");
+    expect(await sightOf("a.png", folder)).toEqual({ kind: "picture", path: join(folder.root, "a.png") });
+    expect(await sightOf("film.MP4", folder)).toMatchObject({ kind: "video" });
+    expect(await sightOf("logo.svg", folder)).toMatchObject({ kind: "page", address: null });
+    expect(await sightOf("http://localhost:3000/pay?x=1", folder)).toEqual({ kind: "page", address: "http://localhost:3000/pay?x=1", path: null });
+    for (const at of ["https://example.com", "http://localhost.evil.com", "http://localhost@evil.com", "file:///C:/hers.png", "../hers.png", ".env", "plan.dwg"]) {
+      await expect(sightOf(at, folder), at).rejects.toThrow();
+    }
+  });
+});
+
+describe("one job for VENOM's hands", () => {
+  const task = (status: Task["status"], result: string | null = null) => ({ id: "t", status, result, brief: null }) as Task;
+  const hands = (more: Partial<Parameters<typeof handsOf>[0]> = {}) => {
+    let tell: (task: Task) => void = () => undefined;
+    const stop = vi.fn(async () => undefined);
+    const use = handsOf({ start: async (): Promise<TaskResult> => ({ ok: true, task: task("running") }), stop, tasks: async () => [], follow: (listener) => ((tell = listener), () => undefined), everyMs: 10, ...more });
+    return { use, stop, tell: (next: Task) => tell(next) };
+  };
+
+  it("waits through her questions until the hands really end", async () => {
+    const { use, tell } = hands();
+    const done = use("Draw", "Poster", new AbortController().signal);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    tell(task("awaiting_confirmation"));
+    tell({ ...task("completed", "Other"), id: "other" });
+    tell(task("completed", "Saved it"));
+    expect(await done).toEqual({ worked: true, words: "Saved it" });
+  });
+
+  it("notices an end it was not told about, a hand that cannot start, and her stop", async () => {
+    expect(await hands({ tasks: async () => [task("failed", "The program closed")] }).use("Draw", "Poster", new AbortController().signal)).toEqual({ worked: false, words: "VENOM's hands did not finish: The program closed" });
+    expect(await hands({ start: async () => ({ ok: false, code: "network", reason: "No gateway." }) }).use("Draw", "Poster", new AbortController().signal)).toMatchObject({ worked: false, words: expect.stringContaining("No gateway.") as string });
+    const abort = new AbortController();
+    const { use, stop } = hands();
+    const done = use("Draw", "Poster", abort.signal);
+    setTimeout(() => abort.abort(), 15);
+    expect(await done).toMatchObject({ worked: false });
+    expect(stop).toHaveBeenCalledWith("t");
+  });
+});
+
+describe("what fits in one thought", () => {
+  it("keeps the first facts and the newest ones, and her newest words", () => {
+    const facts = Array.from({ length: 90 }, (_, index) => ({ says: `fact ${index}`, source: "job", quote: "q" }));
+    const told = factsToTell(facts);
+    expect([told.length, told[0], told[39], told[40], told.at(-1)]).toEqual([60, "fact 0", "fact 39", "fact 70", "fact 89"]);
+    const words = jobWords("j".repeat(4000), [...Array.from({ length: 5 }, () => "old ".repeat(200)), "the newest"]);
+    expect(words.length).toBeLessThanOrEqual(4000);
+    expect(words.endsWith("- the newest")).toBe(true);
+  });
+});

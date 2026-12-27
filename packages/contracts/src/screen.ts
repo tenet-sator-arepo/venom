@@ -16,6 +16,8 @@ export const screenLimits = {
   tabs: 20,
   typedText: 2000,
   scrollSteps: 10,
+  strokePoints: 40,
+  presses: 20,
   pauseSeconds: 10,
   downloadSeconds: 60,
   downloads: 10,
@@ -207,6 +209,26 @@ export const ScreenKeyPress = z
   })
   .register(contracts, { id: "ScreenKeyPress" });
 
+export const screenShortcut = /^(?:ctrl\+)?(?:alt\+)?(?:shift\+)?(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|escape|space|backspace|delete|insert|up|down|left|right|page_up|page_down|home|end|plus|minus|comma|period|slash|backslash|semicolon|quote|backquote|bracket_left|bracket_right)$/;
+
+export const ScreenShortcut = z
+  .strictObject({
+    name: z.literal("shortcut"),
+    keys: z.string().max(40).regex(screenShortcut),
+    times: z.int().min(1).max(screenLimits.presses).default(1),
+  })
+  .register(contracts, { id: "ScreenShortcut" });
+
+export const ScreenDraw = z
+  .strictObject({
+    name: z.literal("draw"),
+    path: z.array(ScreenPoint).min(1).max(screenLimits.strokePoints),
+    button: z.enum(["left", "right", "middle"]).default("left"),
+    hold: z.array(z.enum(["ctrl", "shift", "alt"])).max(3).default([]),
+  })
+  .refine((draw) => draw.path.length > 1 || draw.button !== "left" || draw.hold.length > 0, { path: ["path"], message: "One point with the left button is a click. Use click for it." })
+  .register(contracts, { id: "ScreenDraw" });
+
 export const ScreenScroll = z
   .strictObject({
     name: z.literal("scroll"),
@@ -264,7 +286,7 @@ export const ScreenSecret = z
   .register(contracts, { id: "ScreenSecret" });
 
 export const ScreenMove = z
-  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead, ScreenRun, ScreenSecret])
+  .discriminatedUnion("name", [ScreenClick, ScreenType, ScreenKeyPress, ScreenScroll, ScreenOpen, ScreenPause, ScreenRead, ScreenRun, ScreenSecret, ScreenShortcut, ScreenDraw])
   .register(contracts, { id: "ScreenMove" });
 
 export const MoveOutcome = z

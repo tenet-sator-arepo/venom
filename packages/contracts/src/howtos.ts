@@ -25,7 +25,7 @@ export const HowToLearned = z
   .register(contracts, { id: "HowToLearned" });
 
 export const HowToStepKind = z
-  .enum(["click", "type", "key", "scroll", "open", "pause", "read", "run", "secret"])
+  .enum(["click", "type", "key", "scroll", "open", "pause", "read", "run", "secret", "shortcut", "draw"])
   .register(contracts, { id: "HowToStepKind" });
 
 export const HowToStep = z
@@ -237,6 +237,10 @@ export function moveLabel(move: Pick<TaskMove, "move" | "detail">): string {
       return `“${shortened(step.text, 18)}”`;
     case "key":
       return keyName(step.key);
+    case "shortcut":
+      return shortened(step.keys.split("+").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("+") + (step.times > 1 ? ` x${step.times}` : ""), howToLimits.label);
+    case "draw":
+      return step.path.length > 1 ? "Draw or drag" : step.button === "left" ? "Click with a key held" : "Right click";
     case "scroll":
       return step.direction === "down" ? "Scroll down" : "Scroll up";
     case "open":

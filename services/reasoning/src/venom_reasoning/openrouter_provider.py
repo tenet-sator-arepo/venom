@@ -288,7 +288,7 @@ def inlined(schema: Mapping[str, object], named: Mapping[str, object]) -> dict[s
         if isinstance(target, Mapping):
             rest = {key: value for key, value in schema.items() if key != "$ref"}
             return inlined({**cast(Mapping[str, object], target), **rest}, named)
-    return {("anyOf" if key == "oneOf" else key): plain(value, named) for key, value in schema.items() if key not in DROPPED}
+    return {("anyOf" if key == "oneOf" else key): plain(value, named) for key, value in schema.items() if key not in DROPPED and not (key == "title" and isinstance(value, str))}
 
 
 def plain(value: object, named: Mapping[str, object]) -> object:

@@ -14,6 +14,9 @@ ENTRY_ROOM = 16_000
 BLUEPRINT_TOKENS = 24_000
 CRAFT_TOKENS = 32_000
 FACTS_IN_ONE = 40
+PLAN_PART = 15_000
+PICTURES = "The pictures attached are what your last look showed, in the order its results name them."
+UNSEEN = "VENOM cannot look at pictures right now, so what you looked at is not attached. Never say how it looks; prove what can be measured."
 
 
 def said(text: str) -> ConversationEntry:
@@ -27,10 +30,14 @@ def cost(usage: TokenUsage) -> str:
 def blueprint_messages(asked: BlueprintRequest) -> list[ConversationEntry]:
     entries = [said(f"The job she wrote:\n{asked.job}\n\nHer notes and what VENOM already understood:\n{asked.notes or 'None.'}")]
     entries.extend(said(f"Source: {source.name}\n\n{source.text}") for source in asked.sources)
+    if asked.adding is not None:
+        plan = asked.adding.plan
+        entries.extend(said(f"The plan already under way:\n{plan[first : first + PLAN_PART]}") for first in range(0, len(plan), PLAN_PART))
+        entries.append(said(f"What she added now:\n{asked.adding.words}\n\nAnswer only with what changes."))
     return entries
 
 
-def craft_messages(asked: CraftRequest) -> list[ConversationEntry]:
+def craft_messages(asked: CraftRequest, *, seeing: bool = True) -> list[ConversationEntry]:
     entries = [said(f"The job she wrote:\n{asked.job}\n\nThe stack: {asked.stack}\n\nHow it is started: {asked.run}")]
     for first in range(0, len(asked.facts), FACTS_IN_ONE):
         lines = [f"{first + number}. {fact}" for number, fact in enumerate(asked.facts[first : first + FACTS_IN_ONE], 1)]
@@ -46,6 +53,8 @@ def craft_messages(asked: CraftRequest) -> list[ConversationEntry]:
         entries.append(said(f"The checker did not accept your last work on this piece. Fix every point, then prove it again:\n{asked.feedback}"))
     for number, step in enumerate(asked.history, 1):
         entries.append(said(f"Your step {number}: {step.say}\nResults:\n{step.results}"))
+    if asked.pictures:
+        entries.append(said(PICTURES if seeing else UNSEEN))
     return entries
 
 
@@ -85,24 +94,27 @@ class Workshop:
             return ended
         blueprint = Blueprint.model_validate_json(ended.text)
         pieces = sum(len(part.pieces) for part in blueprint.parts)
-        log.info("%s planned the job as a %s: %d facts, %d parts, %d pieces, %d keys, %d things left for the user, cost %s", ended.model, blueprint.kind, len(blueprint.facts), len(blueprint.parts), pieces, len(blueprint.needs), len(blueprint.remains), cost(ended.usage), extra=context)
+        log.info("%s planned the job as a %s: %d facts, %d parts, %d pieces, %d keys, %d things left for the user, %d proposals, cost %s", ended.model, blueprint.kind, len(blueprint.facts), len(blueprint.parts), pieces, len(blueprint.needs), len(blueprint.remains), len(blueprint.ideas), cost(ended.usage), extra=context)
         return BlueprintDone(type="planned", blueprint=blueprint, model=ended.model, usage=ended.usage)
 
     async def craft(self, asked: CraftRequest) -> CraftDone | ReasoningFailed:
         context = {"request_id": str(asked.request_id)}
+        wanted = self._catalogue.build_models if asked.role == "builder" else self._catalogue.check_models
+        seers = wanted(seeing=True) if asked.pictures else ()
         request = ReasoningRequest(
             request_id=asked.request_id,
             role="craft",
             prompt_version=get_prompt("craft").version,
-            messages=craft_messages(asked),
+            messages=craft_messages(asked, seeing=bool(seers)),
             memories=[],
             remembered=None,
             connectors=None,
             picture=None,
+            pictures=asked.pictures if seers else [],
             output=StructuredOutput(kind="structured", contract="Craft"),
             max_output_tokens=CRAFT_TOKENS,
         )
-        ended = await self._ask(request, self._catalogue.build_models() if asked.role == "builder" else self._catalogue.check_models())
+        ended = await self._ask(request, seers or wanted())
         if isinstance(ended, ReasoningFailed):
             log.warning("the %s could not think: %s", asked.role, ended.reason, extra=context)
             return ended

@@ -1,4 +1,4 @@
-import type { BuildNeed, BuildRemark, Task } from "@venom/contracts";
+import type { BuildIdea, BuildNeed, BuildRemark, Task } from "@venom/contracts";
 import type { Job } from "../../shared/bridge.ts";
 import type { BuildPartView, BuildView } from "../../shared/build-view.ts";
 import { nextTime, type JobCalendar } from "../../shared/job-calendar.ts";
@@ -21,6 +21,7 @@ export interface WorldJob {
   readonly parts: readonly BuildPartView[];
   readonly need: BuildNeed | null;
   readonly remarks: readonly BuildRemark[];
+  readonly ideas: readonly BuildIdea[];
   readonly papers: boolean;
   readonly taskId: string | null;
 }
@@ -108,6 +109,7 @@ export function worldJobs(jobs: readonly Job[], sight: WorldSight): readonly Wor
       parts: build?.parts ?? [],
       need: build?.need ?? null,
       remarks: build?.remarks ?? [],
+      ideas: build?.ideas ?? [],
       papers: (build?.parts.length ?? 0) > 0,
       taskId: job.last?.task_id ?? null,
     };
