@@ -30,6 +30,9 @@ import type { FindResult, Job, JobAsk, NewJob } from "../shared/bridge.ts";
 import { runCommand } from "./commands.ts";
 import { JobClock, type ClockState } from "./job-clock.ts";
 import { Workshop } from "./workshop.ts";
+import { choiceOf } from "./workshop-choices.ts";
+import { computerOf } from "./workshop-computer.ts";
+import { stageOf } from "./workshop-stage.ts";
 import { projectsPlace } from "./workshop-folder.ts";
 import { eyesOf } from "./workshop-eyes.ts";
 import { handsOf } from "./workshop-hands.ts";
@@ -802,9 +805,13 @@ function wire(): void {
     }
     return started.ok ? { ok: true } : { ok: false, reason: started.reason };
   };
+  const stage = stageOf({ place: join(app.getPath("userData"), "shown"), openPath: (path) => shell.openPath(path), openPage: (address) => void openLink(address) });
   const builder = new Workshop({
     kept: join(app.getPath("userData"), "builds"),
     projects: projectsPlace((name) => app.getPath(name)),
+    setup: (asked, signal) => gateway.setupBuild(asked, signal),
+    computer: computerOf(runCommand, app.getPath("home")),
+    stage,
     plan: (asked, signal) => gateway.planBuild(asked, signal),
     craft: (asked, signal) => gateway.craft(asked, signal),
     run: runCommand,
@@ -851,7 +858,7 @@ function wire(): void {
       return status === "completed" ? "done" : status === "running" || status === "awaiting_confirmation" ? "working" : "idle";
     }
     const state = await builder.state(id);
-    return state === null || state === "stopped" ? "idle" : state === "planning" || state === "building" ? "working" : state === "done" ? "done" : "waiting";
+    return state === null || state === "stopped" || state === "ready" ? "idle" : state === "planning" || state === "building" ? "working" : state === "done" ? "done" : "waiting";
   };
   const clock = new JobClock({
     calendar: () => readPlan(planFile, jobsFile),
@@ -902,7 +909,7 @@ function wire(): void {
     if (job === undefined) {
       return { ok: false as const, reason: "That job is no longer saved." };
     }
-    return beginJob(job);
+    return job.last === null ? builder.press(job) : onScreen(job);
   });
   handle(channels.builds, () => builder.views());
   handle(channels.stopBuild, (id) => (typeof id === "string" ? builder.stop(id) : undefined));
@@ -918,6 +925,9 @@ function wire(): void {
     const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
     return job === undefined || typeof what !== "string" ? { ok: false as const, reason: "That job is no longer saved." } : builder.answer(job, what, yes === true);
   });
+  handle(channels.buildPlan, (id) => (typeof id === "string" ? builder.plan(id) : null));
+  handle(channels.chooseBuild, (id, choice) => (typeof id === "string" ? builder.choose(id, choiceOf(choice)) : { ok: false as const, reason: "That job is no longer saved." }));
+  handle(channels.frontBuild, (id, front) => (typeof id === "string" ? builder.front(id, front === true) : { ok: false as const, reason: "That job is no longer saved." }));
   handle(channels.openBuild, (id, what) => (typeof id === "string" && (what === "folder" || what === "plan" || what === "remarks") ? builder.open(id, what) : undefined));
   handle(channels.jobPlan, () => readPlan(planFile, jobsFile));
   handle(channels.saveJobPlan, async (plan) => {
@@ -974,6 +984,7 @@ function wire(): void {
     awake.set("none");
     clock.close();
     builder.stop();
+    stage.end();
     workshopAwake.set("none");
     attention.stop();
     halt.close();

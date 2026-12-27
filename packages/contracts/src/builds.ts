@@ -3,7 +3,7 @@ import { ReasoningFailed, TokenUsage } from "./brain.ts";
 import { Id } from "./primitives.ts";
 import { contracts } from "./registry.ts";
 
-export const buildLimits = { job: 4000, notes: 6000, sources: 30, source: 15_000, name: 260, facts: 60, says: 300, parts: 16, pieces: 10, title: 100, result: 300, task: 1200, proof: 600, needs: 12, steps: 10, remains: 12, stack: 1200, run: 600, tree: 12_000, done: 160, doneLine: 300, history: 24, results: 12_000, actions: 12, content: 60_000, command: 6000, seconds: 900, feedback: 6000, found: 1200, fixes: 8, fix: 400, summary: 600, ideas: 6, at: 400, goal: 1500, pictures: 8, picture: 700_000, adding: 2000, underway: 30_000, drop: 40 } as const;
+export const buildLimits = { job: 4000, notes: 6000, sources: 30, source: 15_000, name: 260, facts: 60, says: 300, parts: 16, pieces: 10, title: 100, result: 300, task: 1200, proof: 600, needs: 12, steps: 10, remains: 12, stack: 1200, run: 600, tree: 12_000, done: 160, doneLine: 300, history: 24, results: 12_000, actions: 12, content: 60_000, command: 6000, seconds: 900, feedback: 6000, found: 1200, fixes: 8, fix: 400, summary: 600, ideas: 6, at: 400, goal: 1500, pictures: 8, picture: 700_000, adding: 2000, underway: 30_000, drop: 40, computer: 8000, have: 12, ways: 4, gets: 8 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit);
 const inside = z.string().min(1).max(buildLimits.name);
@@ -58,8 +58,22 @@ export const BuildSource = z.strictObject({ name: said(buildLimits.name), text: 
 
 export const BuildAdding = z.strictObject({ words: said(buildLimits.adding), plan: said(buildLimits.underway) }).register(contracts, { id: "BuildAdding" });
 
+export const SetupWay = z.strictObject({ name: said(buildLimits.title), why: said(buildLimits.result), program: z.string().max(buildLimits.name).nullable().default(null), missing: z.string().max(buildLimits.title).nullable().default(null) }).register(contracts, { id: "SetupWay" });
+
+export const SetupGet = z.strictObject({ name: said(buildLimits.title), why: said(buildLimits.result), place: z.enum(["project", "computer"]) }).register(contracts, { id: "SetupGet" });
+
+export const Setup = z
+  .strictObject({ have: z.array(said(buildLimits.title)).max(buildLimits.have).default([]), ways: z.array(SetupWay).max(buildLimits.ways), gets: z.array(SetupGet).max(buildLimits.gets).default([]) })
+  .register(contracts, { id: "Setup" });
+
+export const SetupRequest = z.strictObject({ request_id: Id, job: said(buildLimits.job), notes: z.string().max(buildLimits.notes), computer: z.string().max(buildLimits.computer) }).register(contracts, { id: "SetupRequest" });
+
+export const SetupDone = z.strictObject({ type: z.literal("ready"), setup: Setup, model: z.string().min(1), usage: TokenUsage }).register(contracts, { id: "SetupDone" });
+
+export const SetupReply = z.discriminatedUnion("type", [SetupDone, ReasoningFailed]).register(contracts, { id: "SetupReply" });
+
 export const BlueprintRequest = z
-  .strictObject({ request_id: Id, job: said(buildLimits.job), notes: z.string().max(buildLimits.notes), sources: z.array(BuildSource).max(buildLimits.sources), adding: BuildAdding.nullable().default(null) })
+  .strictObject({ request_id: Id, job: said(buildLimits.job), notes: z.string().max(buildLimits.notes), sources: z.array(BuildSource).max(buildLimits.sources), adding: BuildAdding.nullable().default(null), computer: z.string().max(buildLimits.computer).default("") })
   .register(contracts, { id: "BlueprintRequest" });
 
 export const BlueprintDone = z.strictObject({ type: z.literal("planned"), blueprint: Blueprint, model: z.string().min(1), usage: TokenUsage }).register(contracts, { id: "BlueprintDone" });
@@ -75,7 +89,12 @@ export const NeedAction = z.strictObject({ kind: z.literal("need"), need: BuildN
 export const LookAction = z.strictObject({ kind: z.literal("look"), at: said(buildLimits.at) }).register(contracts, { id: "LookAction" });
 export const HandsAction = z.strictObject({ kind: z.literal("hands"), goal: said(buildLimits.goal) }).register(contracts, { id: "HandsAction" });
 
-export const CraftAction = z.discriminatedUnion("kind", [WriteAction, EditAction, ReadAction, RunAction, NeedAction, LookAction, HandsAction]).register(contracts, { id: "CraftAction" });
+export const ShowAction = z.strictObject({ kind: z.literal("show"), at: said(buildLimits.at), program: z.string().max(buildLimits.name).nullable().default(null) }).register(contracts, { id: "ShowAction" });
+export const GetAction = z
+  .strictObject({ kind: z.literal("get"), name: said(buildLimits.title), why: said(buildLimits.result), command: said(buildLimits.command), seconds: z.int().min(1).max(buildLimits.seconds) })
+  .register(contracts, { id: "GetAction" });
+
+export const CraftAction = z.discriminatedUnion("kind", [WriteAction, EditAction, ReadAction, RunAction, NeedAction, LookAction, HandsAction, ShowAction, GetAction]).register(contracts, { id: "CraftAction" });
 
 export const CraftVerdict = z.strictObject({ passed: z.boolean(), found: said(buildLimits.found), fixes: z.array(said(buildLimits.fix)).max(buildLimits.fixes) }).register(contracts, { id: "CraftVerdict" });
 
@@ -107,6 +126,7 @@ export const CraftRequest = z
     keys: z.array(CraftKey).max(buildLimits.needs * 2),
     feedback: z.string().max(buildLimits.feedback).nullable(),
     history: z.array(CraftStep).max(buildLimits.history),
+    computer: z.string().max(buildLimits.computer).default(""),
     pictures: z.array(z.string().min(1).max(buildLimits.picture).regex(/^[A-Za-z0-9+/]+={0,2}$/)).max(buildLimits.pictures).default([]),
   })
   .register(contracts, { id: "CraftRequest" });
@@ -128,6 +148,11 @@ export type BuildNeed = z.infer<typeof BuildNeed>;
 export type BuildRemark = z.infer<typeof BuildRemark>;
 export type BuildSource = z.infer<typeof BuildSource>;
 export type Blueprint = z.infer<typeof Blueprint>;
+export type Setup = z.infer<typeof Setup>;
+export type SetupWay = z.infer<typeof SetupWay>;
+export type SetupGet = z.infer<typeof SetupGet>;
+export type SetupRequest = z.infer<typeof SetupRequest>;
+export type SetupReply = z.infer<typeof SetupReply>;
 export type BlueprintRequest = z.infer<typeof BlueprintRequest>;
 export type BlueprintReply = z.infer<typeof BlueprintReply>;
 export type CraftAction = z.infer<typeof CraftAction>;

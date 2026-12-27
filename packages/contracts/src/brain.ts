@@ -99,7 +99,7 @@ export const TextOutput = z
   .register(contracts, { id: "TextOutput" });
 
 export const StructuredOutput = z
-  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched", "Blueprint", "Craft"]) })
+  .strictObject({ kind: z.literal("structured"), contract: z.enum(["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched", "Blueprint", "Craft", "Setup"]) })
   .register(contracts, { id: "StructuredOutput" });
 
 export const ReasoningOutput = z

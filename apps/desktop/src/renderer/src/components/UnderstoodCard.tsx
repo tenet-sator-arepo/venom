@@ -71,7 +71,7 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
       {understanding === null ? (
         thinking || trouble === null ? (
           <div className="flex flex-col gap-2.5">
-            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "I am reading your job and working out my plan…" : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. I start thinking about ${ready.length === 1 ? "it" : "them"} by myself.` : "I am listening. I start the moment you stop writing."}</p>
+            <p className="text-[14px] leading-relaxed text-ink-muted">{thinking ? "I am reading your job to understand it. The plan comes after you save it…" : ready.length > 0 ? `${ready.length} ${ready.length === 1 ? "source is" : "sources are"} explored. I start thinking about ${ready.length === 1 ? "it" : "them"} by myself.` : "I am listening. I start the moment you stop writing."}</p>
             {!thinking && ready.length > 0 && (
               <span className="flex flex-wrap gap-2">
                 {ready.slice(0, 4).map((row, index) => (
@@ -112,7 +112,7 @@ export function UnderstoodCard({ understanding, thinking, trouble, rows, onAsk, 
             {understanding.steps.length > 3 && (
               <li className="flex gap-3 text-[14px] text-ink-muted">
                 <span className="pt-0.5 font-mono text-[12.5px]">+{understanding.steps.length - 3}</span>
-                more {understanding.steps.length - 3 === 1 ? "step" : "steps"} in the plan
+                more {understanding.steps.length - 3 === 1 ? "step" : "steps"} in short
               </li>
             )}
           </ol>

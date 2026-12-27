@@ -891,6 +891,11 @@
               "type": "null"
             }
           ]
+        },
+        "computer": {
+          "default": "",
+          "type": "string",
+          "maxLength": 8000
         }
       },
       "required": [
@@ -2061,6 +2066,12 @@
         },
         {
           "$ref": "#/$defs/HandsAction"
+        },
+        {
+          "$ref": "#/$defs/ShowAction"
+        },
+        {
+          "$ref": "#/$defs/GetAction"
         }
       ],
       "discriminator": {
@@ -2219,6 +2230,11 @@
           "items": {
             "$ref": "#/$defs/CraftStep"
           }
+        },
+        "computer": {
+          "default": "",
+          "type": "string",
+          "maxLength": 8000
         },
         "pictures": {
           "default": [],
@@ -3294,6 +3310,43 @@
       "discriminator": {
         "propertyName": "type"
       }
+    },
+    "GetAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "get"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "why",
+        "command",
+        "seconds"
+      ],
+      "additionalProperties": false
     },
     "GoalCannot": {
       "type": "object",
@@ -6756,6 +6809,7 @@
         "watch",
         "learn",
         "search",
+        "setup",
         "blueprint",
         "craft"
       ]
@@ -8892,6 +8946,211 @@
       "maxLength": 300,
       "pattern": "\\S"
     },
+    "Setup": {
+      "type": "object",
+      "properties": {
+        "have": {
+          "default": [],
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "ways": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetupWay"
+          }
+        },
+        "gets": {
+          "default": [],
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SetupGet"
+          }
+        }
+      },
+      "required": [
+        "ways"
+      ],
+      "additionalProperties": false
+    },
+    "SetupDone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "ready"
+        },
+        "setup": {
+          "$ref": "#/$defs/Setup"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "required": [
+        "type",
+        "setup",
+        "model",
+        "usage"
+      ],
+      "additionalProperties": false
+    },
+    "SetupGet": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "place": {
+          "type": "string",
+          "enum": [
+            "project",
+            "computer"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "why",
+        "place"
+      ],
+      "additionalProperties": false
+    },
+    "SetupReply": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SetupDone"
+        },
+        {
+          "$ref": "#/$defs/ReasoningFailed"
+        }
+      ],
+      "discriminator": {
+        "propertyName": "type"
+      }
+    },
+    "SetupRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "job": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 6000
+        },
+        "computer": {
+          "type": "string",
+          "maxLength": 8000
+        }
+      },
+      "required": [
+        "request_id",
+        "job",
+        "notes",
+        "computer"
+      ],
+      "additionalProperties": false
+    },
+    "SetupWay": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "program": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 260
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missing": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "why"
+      ],
+      "additionalProperties": false
+    },
+    "ShowAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "show"
+        },
+        "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "program": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 260
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "at"
+      ],
+      "additionalProperties": false
+    },
     "Signature": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{86}$"
@@ -9830,7 +10089,8 @@
             "LearnVerdict",
             "Searched",
             "Blueprint",
-            "Craft"
+            "Craft",
+            "Setup"
           ]
         }
       },

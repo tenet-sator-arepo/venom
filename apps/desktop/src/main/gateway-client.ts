@@ -77,7 +77,7 @@ import {
   type Digest,
   type DigestRequest,
 } from "@venom/contracts";
-import { BlueprintReply, CraftReply, type BlueprintRequest, type CraftRequest, type ReasoningFailed } from "@venom/contracts";
+import { BlueprintReply, CraftReply, SetupReply, type BlueprintRequest, type CraftRequest, type ReasoningFailed, type SetupRequest } from "@venom/contracts";
 import { liveChallengeText } from "@venom/safety/texts";
 import type {
   AnswerResult,
@@ -772,6 +772,11 @@ export class GatewayClient {
 
   async startJob(job: StartJob): Promise<TaskResult> {
     return this.#call(this.#api.request("POST", "/v1/jobs/start", { schema: Task, body: job, token: this.#token }), (task) => ({ ok: true, task }));
+  }
+
+  async setupBuild(asked: Omit<SetupRequest, "request_id">, signal: AbortSignal): Promise<SetupReply> {
+    const result = await this.#api.request("POST", "/v1/builds/setup", { schema: SetupReply, body: asked, token: this.#token, timeoutMs: workshopMs, signal });
+    return result.ok ? result.value : this.#unthought(result);
   }
 
   async planBuild(asked: Omit<BlueprintRequest, "request_id">, signal: AbortSignal): Promise<BlueprintReply> {

@@ -1,8 +1,12 @@
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { buildLimits, type BuildNeed } from "@venom/contracts";
 
 const skipped = new Set(["node_modules", ".git", "dist", "build", "out", "target", "bin", "obj", ".venv", "venv", "__pycache__", ".gradle", ".next", ".idea", ".vs", ".pytest_cache", "coverage", ".turbo"]);
+const own = new Set([".env", "VENOM plan.md", "VENOM remarks.md"]);
+const mostFiles = 4000;
+const largestMarked = 32 * 1024 * 1024;
 const hidden = "***";
 const largestText = 4 * 1024 * 1024;
 const shortestKey = 4;
@@ -132,19 +136,7 @@ export class WorkshopFolder {
   }
 
   async tree(room: number = buildLimits.tree): Promise<string> {
-    const found: { readonly path: string; readonly size: number }[] = [];
-    const walk = async (folder: string, depth: number): Promise<void> => {
-      const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
-      for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
-        const path = join(folder, entry.name);
-        if (entry.isDirectory() && !skipped.has(entry.name) && depth < 12 && found.length < 4000) {
-          await walk(path, depth + 1);
-        } else if (entry.isFile()) {
-          found.push({ path: relative(this.root, path).split(sep).join("/"), size: (await stat(path).catch(() => null))?.size ?? 0 });
-        }
-      }
-    };
-    await walk(this.root, 0);
+    const found = await this.#files();
     const told: string[] = [];
     let used = 60;
     for (const { path, size } of found.sort((left, right) => left.path.split("/").length - right.path.split("/").length || left.path.localeCompare(right.path))) {
@@ -156,6 +148,17 @@ export class WorkshopFolder {
       told.push(line);
     }
     return told.sort().join("\n");
+  }
+
+  async marks(): Promise<Record<string, string>> {
+    const marks: Record<string, string> = {};
+    for (const { path, size, at } of await this.#files()) {
+      if (!own.has(path)) {
+        const data = size > largestMarked ? null : await readFile(join(this.root, path)).catch(() => null);
+        marks[path] = data === null ? `${size}:${at}` : createHash("sha1").update(data).digest("hex");
+      }
+    }
+    return marks;
   }
 
   async keys(asked: ReadonlySet<string> = new Set()): Promise<FolderKeys> {
@@ -175,6 +178,24 @@ export class WorkshopFolder {
     }
     const before = said === "" || said.endsWith("\n") ? said : `${said}\n`;
     await writeFile(this.env, `${before}${before === "" ? "" : "\n"}# ${need.name.replace(/\s+/gu, " ")}: paste it right after the = sign, then save\n${need.key}=\n`, "utf8");
+  }
+
+  async #files(): Promise<{ readonly path: string; readonly size: number; readonly at: number }[]> {
+    const found: { readonly path: string; readonly size: number; readonly at: number }[] = [];
+    const walk = async (folder: string, depth: number): Promise<void> => {
+      const entries = await readdir(folder, { withFileTypes: true }).catch(() => []);
+      for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+        const path = join(folder, entry.name);
+        if (entry.isDirectory() && !skipped.has(entry.name) && depth < 12 && found.length < mostFiles) {
+          await walk(path, depth + 1);
+        } else if (entry.isFile()) {
+          const known = await stat(path).catch(() => null);
+          found.push({ path: relative(this.root, path).split(sep).join("/"), size: known?.size ?? 0, at: known?.mtimeMs ?? 0 });
+        }
+      }
+    };
+    await walk(this.root, 0);
+    return found;
   }
 
   async #text(target: string, path: string): Promise<string> {

@@ -1,0 +1,29 @@
+{
+  "type": "ready",
+  "setup": {
+    "have": [
+      "Adobe Photoshop 2027"
+    ],
+    "ways": [
+      {
+        "name": "In Photoshop",
+        "why": "You keep every layer.",
+        "program": "Adobe Photoshop 2027",
+        "missing": null
+      }
+    ],
+    "gets": [
+      {
+        "name": "Poster fonts",
+        "why": "Better letters.",
+        "place": "project"
+      }
+    ]
+  },
+  "model": "m",
+  "usage": {
+    "input_tokens": 1,
+    "output_tokens": 1,
+    "cost_micro_usd": 1
+  }
+}

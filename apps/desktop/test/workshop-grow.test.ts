@@ -5,6 +5,8 @@ import type { Blueprint, BlueprintReply, BlueprintRequest, Craft, CraftAction, C
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, TaskResult } from "../src/shared/bridge.ts";
 import type { BuildView } from "../src/shared/build-view.ts";
+import { noComputer } from "../src/main/workshop-computer.ts";
+import { stageOf } from "../src/main/workshop-stage.ts";
 import { Workshop, type WorkshopOptions } from "../src/main/workshop.ts";
 import { WorkshopFolder } from "../src/main/workshop-folder.ts";
 import { factsToTell, jobWords } from "../src/main/workshop-growth.ts";
@@ -51,6 +53,9 @@ function open(script: Script, plans: readonly Blueprint[], more: Partial<Worksho
   return new Workshop({
     kept: join(home, "kept"),
     projects: join(home, "projects"),
+    setup: async () => ({ type: "failed", reason: "internal", detail: "none" }),
+    computer: async () => noComputer,
+    stage: stageOf({ place: join(home, "shown"), openPath: async () => "", openPage: () => undefined, launch: () => ({ stop: () => undefined }) }),
     plan: async (ask): Promise<BlueprintReply> => {
       planned.push(ask);
       return { type: "planned", blueprint: plans[planned.length - 1] ?? plan({ parts: [] }), model: "m", usage };

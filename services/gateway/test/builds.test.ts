@@ -1,4 +1,4 @@
-import { BlueprintReply, CraftReply, PowerStatus, type Blueprint, type CraftAction } from "@venom/contracts";
+import { BlueprintReply, CraftReply, PowerStatus, SetupReply, type Blueprint, type CraftAction } from "@venom/contracts";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BrainError } from "../src/brain.ts";
@@ -36,6 +36,29 @@ describe("the workshop's thinking through the gateway", () => {
     await call(gateway.base, "PUT", "/v1/engines/current", { token, body: { engine: "utopia" } });
     await (await call(gateway.base, "POST", "/v1/builds/plan", { token, body: plan })).json();
     expect(PowerStatus.parse(await (await call(gateway.base, "GET", "/v1/power", { token })).json()).balance).toBeLessThan(1000);
+    await gateway.stop();
+  });
+
+  it("prepares the ways to make a job from what is on her computer, for her alone", async () => {
+    const gateway = await startGateway(environment);
+    const setup = { have: ["Blender"], ways: [{ name: "In Blender", why: "You can turn it around.", program: "Blender", missing: null }], gets: [] };
+    gateway.brain.preparer = () => ({ type: "ready", setup, model: "scripted", usage: scriptedUsage });
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, "builds-4@venom.test", "builds secret word");
+    const body = { job: "Model a chair.", notes: "", computer: "Programs: Blender." };
+    expect(SetupReply.parse(await (await call(gateway.base, "POST", "/v1/builds/setup", { token, body })).json())).toMatchObject({ type: "ready", setup });
+    expect(gateway.brain.prepared).toMatchObject([body]);
+    expect((await call(gateway.base, "POST", "/v1/builds/setup", { body })).status).toBe(401);
+    await gateway.stop();
+  });
+
+  it("holds an install to the same rules as a command", async () => {
+    const gateway = await startGateway(environment);
+    const get: CraftAction = { kind: "get", name: "Krita", why: "To draw.", command: "winget install KDE.Krita", seconds: 60 };
+    gateway.brain.crafter = () => ({ type: "crafted", craft: { say: "Working", actions: [{ ...get, command: "Remove-Item -Recurse C:\\" }, get], done: null, verdict: null }, refused: [], model: "scripted", usage: scriptedUsage });
+    gateway.brain.guardian = (asked) => ({ type: "guarded", rule: asked.move.startsWith("Install Krita") ? 1 : null, model: "scripted", usage: scriptedUsage });
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, "builds-5@venom.test", "builds secret word");
+    await call(gateway.base, "POST", "/v1/rules", { token, body: { words: "Never install drawing programs." } });
+    expect(CraftReply.parse(await (await call(gateway.base, "POST", "/v1/builds/craft", { token, body: work })).json())).toMatchObject({ refused: [{ action: 0 }, { action: 1 }] });
     await gateway.stop();
   });
 

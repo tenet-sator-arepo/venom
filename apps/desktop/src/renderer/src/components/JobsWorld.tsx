@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Task } from "@venom/contracts";
 import type { Job } from "../../../shared/bridge.ts";
-import type { BuildPaper, BuildView } from "../../../shared/build-view.ts";
+import type { BuildPaper, BuildPlan, BuildView } from "../../../shared/build-view.ts";
 import { copyWeek, dayFrom, dayKey, dayMinutes, dayPlan, emptyDays, fillDays, lengthWords, mondayOf, monthDays, openAt, plannedMinutes, putDay, queueLimit, queueMinutes, ruledDays, takeOut, withDay, type DayRule, type JobCalendar } from "../../../shared/job-calendar.ts";
 import { button } from "../ui.ts";
 import { isActive, shortName, startWords, worldJobs, type WorldJob, type WorldPlace } from "../world-view.ts";
 import { WorldScene, type WorldHit } from "../world-scene.ts";
 import { Icon } from "./Icon.tsx";
 import { JobGrow } from "./JobGrow.tsx";
+import { JobLive } from "./JobLive.tsx";
+import { JobPlan } from "./JobPlan.tsx";
+import { JobStand } from "./JobStand.tsx";
 import "../world.css";
 
 export interface JobsWorldProps {
@@ -28,6 +31,8 @@ export interface JobsWorldProps {
   readonly onGuide: (id: string) => void;
   readonly onAdd: (id: string, words: string) => Promise<string | null>;
   readonly onIdea: (id: string, what: string, yes: boolean) => Promise<string | null>;
+  readonly onFront: (id: string, front: boolean) => void;
+  readonly onReadPlan: (id: string) => Promise<BuildPlan | null>;
   readonly onWatch: () => void;
   readonly onRemove: (id: string) => void;
   readonly onWrite: () => void;
@@ -86,7 +91,7 @@ function Remove({ onRemove }: { readonly onRemove: () => void }) {
   );
 }
 
-function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd, onIdea, onRemove }: { readonly job: WorldJob; readonly starting: boolean; readonly onStart: () => void; readonly onStop: () => void; readonly onWatch: () => void; readonly onOpen: (what: BuildPaper) => void; readonly onGuide: () => void; readonly onAdd: (words: string) => Promise<string | null>; readonly onIdea: (what: string, yes: boolean) => Promise<string | null>; readonly onRemove: () => void }) {
+function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd, onIdea, onFront, onPlan, onRemove }: { readonly job: WorldJob; readonly starting: boolean; readonly onStart: () => void; readonly onStop: () => void; readonly onWatch: () => void; readonly onOpen: (what: BuildPaper) => void; readonly onGuide: () => void; readonly onAdd: (words: string) => Promise<string | null>; readonly onIdea: (what: string, yes: boolean) => Promise<string | null>; readonly onFront: (front: boolean) => void; readonly onPlan: () => void; readonly onRemove: () => void }) {
   const active = isActive(job.state);
   return (
     <aside className="world-glass world-side" style={hued(job.color)} aria-label={job.title}>
@@ -98,6 +103,8 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd,
       <p className="world-line-now" title={job.line} aria-live="polite">
         {job.line}
       </p>
+      {job.stand !== null && job.state !== "ready" && job.state !== "done" && <JobStand stand={job.stand} working={job.live !== null} />}
+      {job.live !== null && <JobLive live={job.live} onFront={onFront} />}
       <JobGrow key={job.id} ideas={job.ideas} open={job.papers} onAdd={onAdd} onIdea={onIdea} />
       {job.remarks.length > 0 && (
         <>
@@ -137,7 +144,7 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd,
         )}
         {!active && !(job.state === "done" && job.papers) && (
           <button type="button" className={button.primary} disabled={starting} onClick={onStart}>
-            {startWords(job.state)}
+            {startWords(job.state, job.planned)}
           </button>
         )}
         {active && job.taskId !== null && (
@@ -145,7 +152,7 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd,
             Watch it work
           </button>
         )}
-        {(job.state === "working" || (active && job.taskId !== null)) && (
+        {(job.state === "working" || (job.state === "waiting" && job.taskId === null) || (active && job.taskId !== null)) && (
           <button type="button" className={button.destructive} onClick={onStop}>
             <Icon name="stop" className="h-4 w-4" />
             Stop
@@ -153,6 +160,9 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd,
         )}
         {job.papers && (
           <>
+            <button type="button" className={button.compact} onClick={onPlan}>
+              Read the plan
+            </button>
             <button type="button" className={button.compact} onClick={() => onOpen("plan")}>
               What it understood
             </button>
@@ -167,7 +177,7 @@ function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd,
   );
 }
 
-export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
+export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onFront, onReadPlan, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
   const [place, setPlace] = useState<WorldPlace>("city");
   const [now, setNow] = useState(() => new Date());
   const [length, setLength] = useState<number>(dayMinutes);
@@ -178,12 +188,15 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
   const [starting, setStarting] = useState(false);
   const [theme, setTheme] = useState(() => document.documentElement.dataset["theme"]);
   const [flat, setFlat] = useState(false);
+  const [reads, setReads] = useState<string | null>(null);
+  const planning = useRef<ReadonlySet<string>>(new Set());
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
   const scene = useRef<WorldScene | null>(null);
   const stroke = useRef<{ readonly days: Set<string>; readonly taking: boolean } | null>(null);
   const seen = useMemo(() => worldJobs(jobs, { tasks, builds, calendar, reading, now, doing, asking }), [asking, builds, calendar, doing, jobs, now, reading, tasks]);
   const chosen = seen.find((job) => job.id === picked) ?? seen.find((job) => job.need !== null) ?? seen.find((job) => isActive(job.state)) ?? seen[0] ?? null;
+  const shownPlan = seen.find((job) => job.id === reads && job.papers);
   const today = dayKey(now);
   const needing = seen.filter((job) => job.need !== null);
 
@@ -204,6 +217,15 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
     const timer = window.setTimeout(() => setSaid(null), sayMs);
     return () => window.clearTimeout(timer);
   }, [said]);
+
+  useEffect(() => {
+    const ready = builds.find((view) => view.state === "ready" && view.parts.length > 0 && planning.current.has(view.job));
+    planning.current = new Set(builds.filter((view) => view.state === "planning" || view.state === "asking").map((view) => view.job));
+    if (ready !== undefined) {
+      onPick(ready.job);
+      setReads(ready.job);
+    }
+  }, [builds, onPick]);
 
   const pick = (hit: WorldHit) => {
     if (hit.need !== undefined) {
@@ -281,10 +303,10 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
     [calendar, chosen, length, month, now, onCalendar, place, week],
   );
 
-  const start = () => {
-    if (chosen !== null && !starting) {
+  const start = (id: string | undefined) => {
+    if (id !== undefined && !starting) {
       setStarting(true);
-      void onStart(chosen.id).then((reason) => {
+      void onStart(id).then((reason) => {
         setStarting(false);
         setSaid(reason);
       });
@@ -360,14 +382,30 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
         <Side
           job={chosen}
           starting={starting}
-          onStart={start}
+          onStart={() => start(chosen.id)}
           onStop={() => (chosen.taskId === null ? onBuildStop(chosen.id) : onStop(chosen.taskId))}
           onWatch={onWatch}
           onOpen={(what) => onBuildOpen(chosen.id, what)}
           onGuide={() => onGuide(chosen.id)}
           onAdd={(words) => onAdd(chosen.id, words)}
           onIdea={(what, yes) => onIdea(chosen.id, what, yes)}
+          onFront={(front) => onFront(chosen.id, front)}
+          onPlan={() => setReads(chosen.id)}
           onRemove={() => onRemove(chosen.id)}
+        />
+      )}
+      {shownPlan !== undefined && (
+        <JobPlan
+          job={shownPlan}
+          starting={starting}
+          onRead={() => onReadPlan(shownPlan.id)}
+          onAdd={(words) => onAdd(shownPlan.id, words)}
+          onIdea={(what, yes) => onIdea(shownPlan.id, what, yes)}
+          onStart={() => {
+            setReads(null);
+            start(shownPlan.id);
+          }}
+          onClose={() => setReads(null)}
         />
       )}
       {said !== null && (

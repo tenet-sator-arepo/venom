@@ -14,6 +14,7 @@ export interface RunOptions {
   readonly seconds?: number;
   readonly folder?: string;
   readonly newest?: number;
+  readonly heard?: (text: string) => void;
 }
 
 const detailLimit = 300;
@@ -41,7 +42,7 @@ function script(command: string, fresh: boolean): string {
   ].join("\n");
 }
 
-function withoutHers(all: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+export function withoutHers(all: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(all).filter(([name]) => !privateName.test(name)));
 }
 
@@ -91,6 +92,7 @@ export function runCommand(command: string, signal: AbortSignal, options: RunOpt
     let cut = false;
     let ended: "time" | "stopped" | null = null;
     const take = (chunk: Buffer) => {
+      options.heard?.(chunk.toString("utf8").replace(escapes, ""));
       if (newest !== undefined) {
         text += chunk.toString("utf8");
         cut ||= text.length > newest;

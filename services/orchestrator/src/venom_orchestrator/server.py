@@ -9,7 +9,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from venom_contracts.models import AvailableEngines, BlueprintRequest, ComprehendRequest, CraftRequest, DigestRequest, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, LearnRequest, MoveRequest, MoveStarted, NextMove, ResolveRequest, SearchRequest, SpeakRequest, TeachRequest, TurnRequest, WatchRequest
+from venom_contracts.models import AvailableEngines, BlueprintRequest, ComprehendRequest, CraftRequest, DigestRequest, DoctorReply, EmbeddingFailure, EmbeddingRequest, GuardRequest, HearRequest, JudgeRequest, LearnRequest, MoveRequest, MoveStarted, NextMove, ResolveRequest, SearchRequest, SetupRequest, SpeakRequest, TeachRequest, TurnRequest, WatchRequest
 from venom_orchestrator.embedding import EmbeddingService
 from venom_orchestrator.moves import MoveChooser, MoveReply
 from venom_orchestrator.teach import Teacher
@@ -78,6 +78,13 @@ def create_app(
             return invalid(error)
         reply = await orchestrator.comprehend(asked)
         return Response(reply.model_dump_json(), media_type="application/json", headers={"cache-control": "no-store"})
+
+    async def setup(request: Request) -> Response:
+        try:
+            asked = SetupRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            return invalid(error)
+        return patient(orchestrator.workshop.setup(asked))
 
     async def blueprint(request: Request) -> Response:
         try:
@@ -190,6 +197,7 @@ def create_app(
             Route("/v1/guard", guard, methods=["POST"]),
             Route("/v1/resolve", resolve, methods=["POST"]),
             Route("/v1/comprehend", comprehend, methods=["POST"]),
+            Route("/v1/setup", setup, methods=["POST"]),
             Route("/v1/blueprint", blueprint, methods=["POST"]),
             Route("/v1/craft", craft, methods=["POST"]),
             Route("/v1/watch", watch, methods=["POST"]),

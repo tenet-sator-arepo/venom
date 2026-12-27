@@ -1,6 +1,6 @@
 import type { BuildIdea, BuildNeed, BuildRemark, Task } from "@venom/contracts";
 import type { Job } from "../../shared/bridge.ts";
-import type { BuildPartView, BuildView } from "../../shared/build-view.ts";
+import type { BuildLive, BuildPartView, BuildStand, BuildView } from "../../shared/build-view.ts";
 import { nextTime, type JobCalendar } from "../../shared/job-calendar.ts";
 
 export type WorldState = "ready" | "reading" | "working" | "held" | "waiting" | "done" | "unfinished";
@@ -18,6 +18,9 @@ export interface WorldJob {
   readonly state: WorldState;
   readonly when: string;
   readonly line: string;
+  readonly live: BuildLive | null;
+  readonly stand: BuildStand | null;
+  readonly planned: boolean;
   readonly parts: readonly BuildPartView[];
   readonly need: BuildNeed | null;
   readonly remarks: readonly BuildRemark[];
@@ -49,8 +52,8 @@ export function isActive(state: WorldState): boolean {
   return state === "working" || state === "held" || state === "waiting";
 }
 
-export function startWords(state: WorldState): string {
-  return state === "unfinished" ? "Go on" : state === "done" ? "Do it again" : "Start";
+export function startWords(state: WorldState, planned = true): string {
+  return !planned && (state === "unfinished" || state === "ready") ? "Make the plan" : state === "unfinished" ? "Continue" : state === "done" ? "Do it again" : "Start";
 }
 
 export function shortName(title: string, letters = 24): string {
@@ -71,7 +74,7 @@ function screenState(job: Job, task: Task | undefined, sight: WorldSight): World
   return status === null ? "ready" : status === "completed" ? "done" : "unfinished";
 }
 
-const buildStates: Record<BuildView["state"], WorldState> = { planning: "working", building: "working", needs: "waiting", resting: "unfinished", stopped: "unfinished", done: "done" };
+const buildStates: Record<BuildView["state"], WorldState> = { planning: "working", ready: "ready", asking: "waiting", building: "working", needs: "waiting", resting: "unfinished", stopped: "unfinished", done: "done" };
 
 function screenLine(job: Job, state: WorldState, task: Task | undefined, sight: WorldSight): string {
   if (state === "working" && task !== undefined) {
@@ -94,6 +97,7 @@ export function worldJobs(jobs: readonly Job[], sight: WorldSight): readonly Wor
     const pieces = build?.parts.reduce((total, part) => total + part.total, 0) ?? 0;
     const floors = pieces === 0 ? usualFloors : Math.max(3, Math.min(mostFloors, pieces));
     const percent = state === "done" ? 100 : (build?.percent ?? checked(task) ?? job.last?.percent ?? 0);
+    const planned = job.last !== null || build?.state === "ready" || (build?.parts.length ?? 0) > 0;
     const next = nextTime(sight.calendar, job.id, sight.now);
     return {
       id: job.id,
@@ -104,8 +108,11 @@ export function worldJobs(jobs: readonly Job[], sight: WorldSight): readonly Wor
       built: state === "done" ? floors : Math.min(floors - 1, Math.floor((percent / 100) * floors)),
       percent,
       state,
-      when: !isActive(state) && state !== "done" && next !== null ? next : state === "working" && percent > 0 ? `${percent}% built` : stateWords[state],
+      when: !isActive(state) && state !== "done" && next !== null ? next : state === "working" && percent > 0 ? `${percent}% built` : state === "ready" ? (planned ? "The plan is ready" : "No plan yet") : stateWords[state],
       line: build?.line ?? screenLine(job, state, task, sight),
+      live: build?.live ?? null,
+      stand: build?.stand ?? null,
+      planned,
       parts: build?.parts ?? [],
       need: build?.need ?? null,
       remarks: build?.remarks ?? [],

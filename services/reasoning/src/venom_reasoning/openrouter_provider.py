@@ -33,6 +33,9 @@ FENCED = re.compile(r"(?:```(?:json)?\s*)?(?P<body>\{.*\})(?:\s*```)?", re.DOTAL
 ATTRIBUTION = {"HTTP-Referer": "https://github.com/opera-rota/venom", "X-Title": "VENOM"}
 DEFINITIONS = "#/$defs/"
 DROPPED = frozenset({"discriminator", "$defs"})
+UNCOUNTED_FAMILIES = ("google/",)
+COUNTED = frozenset({"minItems", "maxItems", "uniqueItems", "minLength", "maxLength", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf"})
+YOUR_TURN = "That is everything so far. Answer now, as your instructions say."
 CACHED_FAMILIES = ("anthropic/",)
 EPHEMERAL = {"type": "ephemeral"}
 ENOUGH_CREDIT = 1.0
@@ -171,8 +174,8 @@ class OpenRouterProvider:
             "type": "function",
             "function": {
                 "name": RESPOND_TOOL,
-                "description": "Give the answer in exactly the required shape.",
-                "parameters": portable(schema),
+                "description": "Give the whole answer in exactly the required shape. This is the only tool there is: every action goes inside this answer and is never called by its own name.",
+                "parameters": accepted(call.model, portable(schema)),
             },
         }
         forced: ChatCompletionNamedToolChoiceParam = {"type": "function", "function": {"name": RESPOND_TOOL}}
@@ -281,6 +284,24 @@ def portable(schema: Mapping[str, object]) -> dict[str, object]:
     return inlined(schema, named)
 
 
+def accepted(model: str, schema: dict[str, object]) -> dict[str, object]:
+    return uncounted(schema) if model.startswith(UNCOUNTED_FAMILIES) else schema
+
+
+def uncounted(schema: Mapping[str, object]) -> dict[str, object]:
+    return {key: lighter(value) for key, value in schema.items() if key not in COUNTED or not isinstance(value, bool | int | float | str)}
+
+
+def lighter(value: object) -> object:
+    match value:
+        case Mapping():
+            return uncounted(cast(Mapping[str, object], value))
+        case list():
+            return [lighter(item) for item in cast(list[object], value)]
+        case _:
+            return value
+
+
 def inlined(schema: Mapping[str, object], named: Mapping[str, object]) -> dict[str, object]:
     reference = schema.get("$ref")
     if isinstance(reference, str) and reference.startswith(DEFINITIONS):
@@ -330,6 +351,8 @@ def patience(call: ModelCall) -> openai.Timeout | openai.NotGiven:
 def to_messages(call: ModelCall) -> list[ChatCompletionMessageParam]:
     messages: list[ChatCompletionMessageParam] = [system_message(call)]
     messages.extend(to_message(turn) for turn in call.turns)
+    if messages[-1]["role"] == "assistant":
+        messages.append({"role": "user", "content": YOUR_TURN})
     return messages
 
 

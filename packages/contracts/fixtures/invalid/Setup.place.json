@@ -1,0 +1,17 @@
+{
+  "ways": [
+    {
+      "name": "In Photoshop",
+      "why": "You keep every layer.",
+      "program": "Adobe Photoshop 2027",
+      "missing": null
+    }
+  ],
+  "gets": [
+    {
+      "name": "Firefox",
+      "why": "Test",
+      "place": "anywhere"
+    }
+  ]
+}

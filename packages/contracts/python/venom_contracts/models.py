@@ -435,6 +435,17 @@ class ForgottenEvent(BaseModel):
     message_ids: list[UUID]
 
 
+class GetAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["get"]
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    why: Annotated[str, Field(max_length=300, min_length=1)]
+    command: Annotated[str, Field(max_length=6000, min_length=1)]
+    seconds: Annotated[int, Field(ge=1, le=900)]
+
+
 type Brief = Annotated[str, Field(max_length=120, min_length=1, pattern="\\S")]
 
 
@@ -901,7 +912,7 @@ class PowerStatus(BaseModel):
 type ProficiencyLevel = Annotated[int, Field(ge=1, le=5)]
 
 
-type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn", "search", "blueprint", "craft"]
+type PromptRole = Literal["understand", "plan", "act", "reply", "teach", "judge", "guard", "talk", "resolve", "comprehend", "digest", "watch", "learn", "search", "setup", "blueprint", "craft"]
 
 
 type PublicKey = Annotated[str, Field(pattern="^[A-Za-z0-9_-]{43}$")]
@@ -1382,6 +1393,53 @@ class SendMessageAccepted(BaseModel):
 type SetAsideReason = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
 
 
+type HaveItem = Annotated[str, Field(max_length=100, min_length=1)]
+
+
+class SetupGet(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    why: Annotated[str, Field(max_length=300, min_length=1)]
+    place: Literal["project", "computer"]
+
+
+class SetupRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    request_id: UUID
+    job: Annotated[str, Field(max_length=4000, min_length=1)]
+    notes: Annotated[str, Field(max_length=6000)]
+    computer: Annotated[str, Field(max_length=8000)]
+
+
+type Program = Annotated[str, Field(max_length=260)]
+
+
+type Missing = Annotated[str, Field(max_length=100)]
+
+
+class SetupWay(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(max_length=100, min_length=1)]
+    why: Annotated[str, Field(max_length=300, min_length=1)]
+    program: Program | None = None
+    missing: Missing | None = None
+
+
+class ShowAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["show"]
+    at: Annotated[str, Field(max_length=400, min_length=1)]
+    program: Program | None = None
+
+
 type Signature = Annotated[str, Field(pattern="^[A-Za-z0-9_-]{86}$")]
 
 
@@ -1562,7 +1620,7 @@ class StructuredOutput(BaseModel):
         extra="forbid",
     )
     kind: Literal["structured"]
-    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched", "Blueprint", "Craft"]
+    contract: Literal["Intent", "PlanDraft", "NextMove", "TaughtHowTo", "AnswerJudgement", "GuardVerdict", "ResolveVerdict", "Comprehension", "Digest", "Watched", "LearnVerdict", "Searched", "Blueprint", "Craft", "Setup"]
 
 
 class StuckEngine(BaseModel):
@@ -1970,6 +2028,7 @@ class BlueprintRequest(BaseModel):
     notes: Annotated[str, Field(max_length=6000)]
     sources: Annotated[list[BuildSource], Field(max_length=30)]
     adding: BuildAdding | None = None
+    computer: Annotated[str, Field(max_length=8000)] = ""
 
 
 class BuildNeed(BaseModel):
@@ -2142,6 +2201,7 @@ class CraftRequest(BaseModel):
     keys: Annotated[list[CraftKey], Field(max_length=24)]
     feedback: Feedback | None
     history: Annotated[list[CraftStep], Field(max_length=24)]
+    computer: Annotated[str, Field(max_length=8000)] = ""
     pictures: Annotated[list[Picture1], Field(max_length=8)] = []
 
 
@@ -2812,6 +2872,28 @@ class SendScreenSignal(BaseModel):
     signal: ScreenSignal
 
 
+class Setup(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    have: Annotated[list[HaveItem], Field(max_length=12)] = []
+    ways: Annotated[list[SetupWay], Field(max_length=4)]
+    gets: Annotated[list[SetupGet], Field(max_length=8, validate_default=True)] = []
+
+
+class SetupDone(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["ready"]
+    setup: Setup
+    model: Annotated[str, Field(min_length=1)]
+    usage: TokenUsage
+
+
+type SetupReply = Annotated[SetupDone | ReasoningFailed, Field(discriminator="type")]
+
+
 class SignupFinish(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -3030,7 +3112,7 @@ class ConfirmationEvent(BaseModel):
 
 
 type CraftAction = Annotated[
-    WriteAction | EditAction | ReadAction | RunAction | NeedAction | LookAction | HandsAction,
+    WriteAction | EditAction | ReadAction | RunAction | NeedAction | LookAction | HandsAction | ShowAction | GetAction,
     Field(discriminator="kind"),
 ]
 

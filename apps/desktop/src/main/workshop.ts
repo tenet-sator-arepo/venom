@@ -2,17 +2,21 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as rest } from "node:timers/promises";
-import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction } from "@venom/contracts";
+import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction, type Setup, type SetupGet, type SetupReply, type SetupRequest } from "@venom/contracts";
 import { z } from "zod";
 import type { Job } from "../shared/bridge.ts";
-import { isBuilding, type BuildAnswer, type BuildPaper, type BuildState, type BuildView, type KeyStep } from "../shared/build-view.ts";
+import { isBuilding, type BuildAnswer, type BuildAsk, type BuildChoice, type BuildLive, type BuildPaper, type BuildPlan, type BuildState, type BuildView, type KeyStep, type LiveStep } from "../shared/build-view.ts";
 import type { CommandRan, RunOptions } from "./commands.ts";
 import { writeJson } from "./jobs-store.ts";
+import { actionWords, Chosen, chosenFrom, computerTold, installsOnComputer, nothingChosen, sameName } from "./workshop-choices.ts";
+import { noComputer, onHere, programNamed, type Computer } from "./workshop-computer.ts";
 import { FolderRefusal, withoutSecrets, WorkshopFolder } from "./workshop-folder.ts";
 import { factsToTell, grow, jobWords, proposalsOf, underway } from "./workshop-growth.ts";
 import type { UseHands } from "./workshop-hands.ts";
 import { pieceKey, planPaper, proveFacts, remarksPaper, shelve, type FullSource } from "./workshop-papers.ts";
 import { namedPictures, sightOf, type Look } from "./workshop-sight.ts";
+import { editorHere, type Stage } from "./workshop-stage.ts";
+import { brokenIn, changesOf, changesTold, freshGoing, Going, numberOf, standOf, unsureStep, type Marks } from "./workshop-standing.ts";
 
 export interface GatheredSources {
   readonly texts: readonly FullSource[];
@@ -22,6 +26,9 @@ export interface GatheredSources {
 export interface WorkshopOptions {
   readonly kept: string;
   readonly projects: string;
+  readonly setup: (asked: Omit<SetupRequest, "request_id">, signal: AbortSignal) => Promise<SetupReply>;
+  readonly computer: (signal: AbortSignal) => Promise<Computer>;
+  readonly stage: Stage;
   readonly plan: (asked: Omit<BlueprintRequest, "request_id">, signal: AbortSignal) => Promise<BlueprintReply>;
   readonly craft: (asked: Omit<CraftRequest, "request_id">, signal: AbortSignal) => Promise<CraftReply>;
   readonly run: (command: string, signal: AbortSignal, options: RunOptions) => Promise<CommandRan>;
@@ -36,9 +43,17 @@ export interface WorkshopOptions {
   readonly working: (on: boolean) => void;
   readonly now?: () => Date;
   readonly waitsMs?: readonly number[];
+  readonly beatMs?: number;
+  readonly growMs?: number;
 }
 
 export const workshopLimits = { builderSteps: 40, checkerSteps: 14, rounds: 4, stuckInARow: 2, dayMs: 5 * 60 * 60 * 1000, recent: 6, older: 700 } as const;
+
+export function planningWords(ms: number, again: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  const spent = minutes === 0 ? "a big job can take 10 minutes" : `${minutes} ${minutes === 1 ? "minute" : "minutes"} so far`;
+  return `Planning the whole job, part by part: ${spent}${again === 0 ? "" : `, try ${again + 1}`}`;
+}
 
 const Saved = z.object({
   job: z.string(),
@@ -52,20 +67,39 @@ const Saved = z.object({
   finished: z.record(z.string(), z.string()),
   stuck: z.record(z.string(), z.string()),
   waits: z.record(z.string(), z.array(z.string())),
-  state: z.enum(["resting", "stopped", "needs", "done"]),
+  state: z.enum(["ready", "resting", "stopped", "needs", "done"]),
   line: z.string(),
   trouble: z.string().nullable(),
   worked: z.object({ day: z.string(), ms: z.number() }),
   adds: z.array(z.string()).default([]),
   added: z.array(z.string()).default([]),
   dropped: z.array(z.string()).default([]),
+  chosen: Chosen.default(nothingChosen),
+  going: z.record(z.string(), Going).default({}),
+  broken: z.record(z.string(), z.string()).default({}),
+  checked: z.string().nullable().default(null),
   proposals: z.array(z.object({ what: z.string(), why: z.string(), answer: z.enum(["open", "yes", "no"]) })).default([]),
 });
 
 type Saved = z.infer<typeof Saved>;
 type Outcome = { readonly kind: "passed"; readonly summary: string } | { readonly kind: "needs"; readonly keys: readonly string[] } | { readonly kind: "stuck"; readonly why: string };
 
+interface Doing {
+  readonly job: string;
+  readonly piece: string;
+  readonly began: number;
+  steps: LiveStep[];
+  printed: string;
+}
+
+interface Question {
+  readonly job: string;
+  readonly ask: BuildAsk;
+  readonly settle: (choice: BuildChoice) => void;
+}
+
 interface Site {
+  readonly computer: Computer;
   readonly saved: Saved;
   readonly folder: WorkshopFolder;
 }
@@ -105,6 +139,14 @@ const clip = (text: string, limit: number): string => (text.length <= limit ? te
 const dayOf = (now: Date): string => `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
 const defaultWaits = [10_000, 30_000, 90_000, 180_000] as const;
 const smaller: CraftStep = { say: "The last answer did not arrive whole", results: "Make this step smaller: fewer or shorter files in one answer." };
+const stoppedWords = "Stopped. Everything finished is kept";
+const closedWords = "VENOM was closed while it worked. Everything up to the last step is kept";
+const askFirst = "That puts something on her computer itself, so it did not run.";
+const pulseMs = 250;
+const printedRoom = 4000;
+const printedLines = 5;
+const shownSteps = 3;
+const growSteps = 20;
 const restWords = "VENOM worked five hours today. Start it again to go on.";
 const lostWords = "VENOM's thinking did not answer several times in a row. Everything finished is kept. Start it again in a moment.";
 const stuckWords = "Two pieces in a row could not be solved, so VENOM stopped before wasting more. Everything finished is kept.";
@@ -134,6 +176,11 @@ export class Workshop {
   #busy: { readonly job: string; readonly abort: AbortController } | null = null;
   #live: Site | null = null;
   #early: string[] = [];
+  readonly #small = new Set<string>();
+  #question: Question | null = null;
+  #waited = 0;
+  #doing: Doing | null = null;
+  #pulse: NodeJS.Timeout | null = null;
   #saving: Promise<void> = Promise.resolve();
 
   constructor(options: WorkshopOptions) {
@@ -147,6 +194,35 @@ export class Workshop {
   }
 
   async start(job: Job): Promise<BuildAnswer> {
+    return this.#launch(job, "work");
+  }
+
+  async press(job: Job): Promise<BuildAnswer> {
+    await this.#loaded;
+    return this.#launch(job, this.#small.has(job.id) || (await this.#site(job.id)) !== null ? "work" : "plan");
+  }
+
+  async plan(job: string): Promise<BuildPlan | null> {
+    await this.#loaded;
+    const saved = (this.#live?.saved.job === job ? this.#live : await this.#site(job))?.saved;
+    if (saved === undefined) {
+      return null;
+    }
+    const stateOf = (key: string): BuildPlan["parts"][number]["pieces"][number]["state"] => (saved.finished[key] !== undefined ? "done" : saved.stuck[key] !== undefined ? "stuck" : (saved.going[key]?.step ?? 0) > 0 ? "now" : "next");
+    const spots = this.#spots(saved);
+    return {
+      name: saved.blueprint.name,
+      stack: saved.blueprint.stack,
+      parts: saved.blueprint.parts.flatMap((part, index) => {
+        const pieces = spots.filter((spot) => spot.at === index).map(({ key, piece }) => ({ name: piece.name, task: piece.task, state: stateOf(key) }));
+        return pieces.length === 0 ? [] : [{ name: part.name, result: part.result, pieces }];
+      }),
+      needs: saved.needs.map((need) => need.name),
+      remains: saved.blueprint.remains,
+    };
+  }
+
+  async #launch(job: Job, aim: "plan" | "work"): Promise<BuildAnswer> {
     await this.#loaded;
     if (this.#busy !== null) {
       return this.#busy.job === job.id ? { ok: true } : { ok: false, reason: `VENOM is working on ${this.#views.get(this.#busy.job)?.name ?? "another job"}. Stop it or let it finish first.` };
@@ -154,7 +230,7 @@ export class Workshop {
     const abort = new AbortController();
     this.#busy = { job: job.id, abort };
     this.#options.working(true);
-    void this.#work(job, abort.signal)
+    void this.#work(job, aim, abort.signal)
       .catch((error: unknown) => {
         console.error("[venom] the workshop stopped unexpectedly", error);
         this.#fall(job, "Something unexpected stopped the work. Everything finished is kept. Start it again.");
@@ -164,6 +240,8 @@ export class Workshop {
         this.#busy = null;
         this.#live = null;
         this.#early = [];
+        this.#question = null;
+        this.#rest(job.id);
         this.#options.working(false);
         if (late) {
           void this.start(job);
@@ -195,7 +273,7 @@ export class Workshop {
       return { ok: true };
     }
     await this.#keep(site);
-    return this.start(job);
+    return this.#launch(job, saved.state === "ready" ? "plan" : "work");
   }
 
   async answer(job: Job, what: string, yes: boolean): Promise<BuildAnswer> {
@@ -216,6 +294,35 @@ export class Workshop {
     return { ok: true };
   }
 
+  choose(job: string, choice: BuildChoice | null): BuildAnswer {
+    const question = this.#question;
+    if (question?.job !== job || choice === null) {
+      return { ok: false, reason: "That question is already answered." };
+    }
+    this.#question = null;
+    question.settle(choice);
+    return { ok: true };
+  }
+
+  async front(job: string, front: boolean): Promise<BuildAnswer> {
+    await this.#loaded;
+    const site = this.#busy?.job === job ? this.#live : await this.#site(job);
+    if (site === null) {
+      return { ok: false, reason: "Start this job first." };
+    }
+    site.saved.chosen = { ...site.saved.chosen, front };
+    await this.#keep(site);
+    if (this.#live === site) {
+      if (front) {
+        await this.#stand(site);
+      } else {
+        this.#options.stage.end();
+      }
+    }
+    this.#beat(job);
+    return { ok: true };
+  }
+
   async state(job: string): Promise<BuildState | null> {
     await this.#loaded;
     return this.#views.get(job)?.state ?? null;
@@ -230,7 +337,9 @@ export class Workshop {
   async forget(job: string): Promise<void> {
     this.stop(job);
     this.#views.delete(job);
+    this.#small.delete(job);
     await rm(this.#file(job), { force: true }).catch(() => undefined);
+    await rm(this.#marksFile(job), { force: true }).catch(() => undefined);
   }
 
   async open(job: string, what: BuildPaper): Promise<void> {
@@ -274,6 +383,23 @@ export class Workshop {
     return join(this.#options.kept, `${job.replace(/[^\w-]/gu, "")}.json`);
   }
 
+  #marksFile(job: string): string {
+    return this.#file(job).replace(/\.json$/u, ".marks");
+  }
+
+  async #marked(job: string): Promise<Marks | null> {
+    try {
+      const read = z.record(z.string(), z.string()).safeParse(JSON.parse(await readFile(this.#marksFile(job), "utf8")));
+      return read.success ? read.data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async #mark({ saved, folder }: Site): Promise<void> {
+    await writeJson(this.#marksFile(saved.job), await folder.marks()).catch((error: unknown) => console.warn("[venom] could not remember the state of the project files", error));
+  }
+
   async #load(): Promise<void> {
     for (const file of await readdir(this.#options.kept).catch(() => [])) {
       const saved = file.endsWith(".json") ? await this.#read(join(this.#options.kept, file)) : null;
@@ -295,11 +421,16 @@ export class Workshop {
 
   async #site(job: string): Promise<Site | null> {
     const saved = await this.#read(this.#file(job));
-    return saved === null ? null : { saved, folder: new WorkshopFolder(saved.folder) };
+    return saved === null ? null : { saved, folder: new WorkshopFolder(saved.folder), computer: noComputer };
   }
 
   #keep(site: Site): Promise<void> {
     this.#saving = this.#saving.catch(() => undefined).then(() => this.#store(site));
+    return this.#saving;
+  }
+
+  #note({ saved }: Site): Promise<void> {
+    this.#saving = this.#saving.catch(() => undefined).then(() => writeJson(this.#file(saved.job), saved));
     return this.#saving;
   }
 
@@ -331,6 +462,9 @@ export class Workshop {
       need: saved.needs.find((need) => asked.has(need.key) && !ready.has(need.key)) ?? null,
       remarks: state === "done" ? this.#remarks(saved) : [],
       trouble: saved.trouble,
+      live: null,
+      ask: null,
+      stand: standOf(spots.map((spot) => ({ key: spot.key, name: spot.piece.name })), saved.finished, saved.going, saved.checked),
       ideas: saved.proposals.flatMap(({ what, why, answer }) => (answer === "open" ? [{ what, why }] : [])),
     };
   }
@@ -343,15 +477,106 @@ export class Workshop {
         return;
       }
       this.#shown = turn;
-      this.#views.set(saved.job, view);
-      this.#options.changed(view);
+      this.#publish(view);
     });
   }
 
+  #publish(view: BuildView): void {
+    const doing = this.#doing?.job === view.job ? this.#doing : null;
+    const live: BuildLive | null = doing === null ? null : { piece: doing.piece, began: doing.began, steps: doing.steps, printed: doing.printed, front: this.#live?.saved.chosen.front ?? true };
+    const fresh: BuildView = { ...view, live, ask: this.#question?.job === view.job ? this.#question.ask : null };
+    this.#views.set(view.job, fresh);
+    this.#options.changed(fresh);
+  }
+
+  #beat(job: string): void {
+    this.#pulse ??= setTimeout(() => {
+      this.#pulse = null;
+      const view = this.#views.get(job);
+      if (view !== undefined) {
+        this.#publish(view);
+      }
+    }, pulseMs);
+  }
+
+  #rest(job: string): void {
+    if (this.#pulse !== null) {
+      clearTimeout(this.#pulse);
+      this.#pulse = null;
+    }
+    this.#doing = null;
+    const view = this.#views.get(job);
+    if (view !== undefined && (view.live !== null || view.ask !== null)) {
+      this.#publish(view);
+    }
+  }
+
+  #tick(index: number, state: LiveStep["state"]): void {
+    if (this.#doing !== null) {
+      this.#doing.steps = this.#doing.steps.map((step, at) => (at === index ? { ...step, state } : step));
+      this.#beat(this.#doing.job);
+    }
+  }
+
+  #hear(secrets: readonly string[]): { readonly take: (text: string) => void; readonly end: () => void } {
+    let raw = "";
+    let told = "";
+    const tellLines = (last: boolean) => {
+      const ready = last ? raw : raw.slice(0, raw.lastIndexOf("\n") + 1);
+      raw = raw.slice(ready.length);
+      if (ready !== "") {
+        const clean = withoutSecrets(ready.replace(/\r\n?/gu, "\n"), secrets);
+        this.#options.stage.print(clean);
+        told = `${told}${clean}`.slice(-printedRoom);
+        if (this.#doing !== null) {
+          this.#doing.printed = told.trimEnd().split("\n").slice(-printedLines).join("\n");
+          this.#beat(this.#doing.job);
+        }
+      }
+    };
+    return {
+      take: (text) => {
+        raw += text;
+        tellLines(false);
+      },
+      end: () => tellLines(true),
+    };
+  }
+
+  async #ask(job: string, ask: BuildAsk, show: (state: BuildState, line: string) => void, signal: AbortSignal): Promise<BuildChoice> {
+    let leave = (): void => undefined;
+    const answered = new Promise<BuildChoice>((resolve, reject) => {
+      this.#question = { job, ask, settle: resolve };
+      leave = () => reject(new Pause("stopped", stoppedWords));
+      signal.addEventListener("abort", leave, { once: true });
+      if (signal.aborted) {
+        leave();
+      }
+    });
+    const asked = this.#now().getTime();
+    show("asking", ask.kind === "setup" ? "Choose how you want this made" : `May I install ${ask.get.name}?`);
+    try {
+      return await answered;
+    } finally {
+      this.#waited += Math.max(0, this.#now().getTime() - asked);
+      this.#question = null;
+      signal.removeEventListener("abort", leave);
+    }
+  }
+
+  async #stand({ saved, computer, folder }: Site): Promise<void> {
+    if (saved.chosen.front) {
+      await this.#options.stage.begin({ job: saved.job, name: saved.blueprint.name, folder: folder.root, program: this.#editor(saved, computer) }).catch((error: unknown) => console.warn("[venom] could not show the work", error));
+    }
+  }
+
+  #editor(saved: Saved, computer: Computer): ReturnType<typeof programNamed> {
+    return saved.chosen.way === "" ? editorHere(computer) : programNamed(computer, saved.chosen.program);
+  }
+
   #tell(job: Job, state: BuildState, line: string, trouble: string | null = null): void {
-    const view: BuildView = { job: job.id, name: job.title, state, percent: 0, line, folder: "", facts: 0, unproved: 0, parts: [], need: null, remarks: [], trouble, ideas: [] };
-    this.#views.set(job.id, view);
-    this.#options.changed(view);
+    const view: BuildView = { job: job.id, name: job.title, state, percent: 0, line, folder: "", facts: 0, unproved: 0, parts: [], need: null, remarks: [], trouble, ideas: [], live: null, ask: null, stand: null };
+    this.#publish(view);
   }
 
   #fall(job: Job, trouble: string): void {
@@ -364,8 +589,9 @@ export class Workshop {
     this.#options.changed(fallen);
   }
 
-  async #work(job: Job, signal: AbortSignal): Promise<void> {
-    const site = (await this.#site(job.id)) ?? (await this.#begin(job, signal));
+  async #work(job: Job, aim: "plan" | "work", signal: AbortSignal): Promise<void> {
+    const known = await this.#site(job.id);
+    const site = known === null ? await this.#begin(job, aim, signal) : { ...known, computer: await this.#options.computer(signal).catch(() => noComputer) };
     if (site === null) {
       return;
     }
@@ -373,9 +599,25 @@ export class Workshop {
     this.#live = site;
     saved.adds.push(...this.#early.splice(0));
     saved.trouble = null;
+    if (aim === "plan") {
+      await this.#settle(site, signal);
+      return;
+    }
+    const going = known !== null && known.saved.state !== "ready";
     saved.stuck = {};
+    saved.checked = null;
+    saved.state = "stopped";
+    saved.line = closedWords;
+    await this.#note(site);
+    let sure = !going;
     try {
+      await this.#stand(site);
+      if (going) {
+        await this.#recheck(site, signal);
+        sure = true;
+      }
       await this.#build(site, signal);
+      await this.#mark(site);
     } catch (error) {
       if (!(error instanceof Pause)) {
         saved.state = "stopped";
@@ -386,12 +628,84 @@ export class Workshop {
       saved.state = error.state;
       saved.line = error.message;
       saved.trouble = signal.aborted ? null : error.message;
+      if (sure) {
+        await this.#mark(site);
+      }
       await this.#keep(site);
       this.#show(saved, saved.state, saved.line);
     }
   }
 
-  async #begin(job: Job, signal: AbortSignal): Promise<Site | null> {
+  async #settle(site: Site, signal: AbortSignal): Promise<void> {
+    const { saved } = site;
+    const ready = (): string => {
+      const pieces = this.#spots(saved).length;
+      return `The plan is ready: ${pieces} ${pieces === 1 ? "piece" : "pieces"} of work. Read it, change it if you want, then start`;
+    };
+    try {
+      await this.#grow(site, signal, "planning");
+      saved.line = ready();
+    } catch (error) {
+      if (!(error instanceof Pause)) {
+        throw error;
+      }
+      saved.line = signal.aborted ? ready() : error.message;
+      saved.trouble = signal.aborted ? null : error.message;
+    }
+    saved.state = "ready";
+    await this.#mark(site);
+    await this.#keep(site);
+    this.#show(saved, "ready", saved.line);
+  }
+
+  async #recheck(site: Site, signal: AbortSignal): Promise<void> {
+    const { saved, folder } = site;
+    this.#show(saved, "building", "Looking at where I stopped");
+    const [before, now] = await Promise.all([this.#marked(saved.job), folder.marks()]);
+    const changes = before === null ? null : changesOf(before, now);
+    if (changes?.length === 0) {
+      saved.checked = "I checked the files. Nothing changed since I stopped.";
+      await this.#note(site);
+      return;
+    }
+    const spots = this.#spots(saved);
+    const finished = new Set(spots.filter((spot) => saved.finished[spot.key] !== undefined).map((spot) => spot.key));
+    const seen = changes === null ? "VENOM does not know how the files stood when it stopped." : `Files that are not as VENOM left them: ${changesTold(changes)}.`;
+    const open = spots.find((spot) => saved.finished[spot.key] === undefined && (saved.going[spot.key]?.step ?? 0) > 0);
+    if (open !== undefined) {
+      saved.going[open.key]?.history.push({ say: "VENOM stopped here and goes on now", results: `${seen} Look at them before you go on. When she changed something herself, keep what she wants.` });
+    }
+    const count = changes === null ? "I did not know how the files stood" : `${changes.length} ${changes.length === 1 ? "file is" : "files are"} not as I left ${changes.length === 1 ? "it" : "them"}`;
+    if (finished.size === 0) {
+      saved.checked = `${count}. I look at ${changes?.length === 1 ? "it" : "them"} before I go on.`;
+      await this.#note(site);
+      return;
+    }
+    this.#doing = { job: saved.job, piece: "Checking the finished work", began: Date.now(), steps: [], printed: "" };
+    this.#options.stage.print("\nChecking that the finished work still works\n");
+    const verdict = await this.#checker(site, { key: "check", at: -1, part: "Going on after a stop", piece: { name: "Checking the finished work", task: clip(`${seen} Prove that every piece in the list of finished pieces still really works: run the project's build and tests, and look at what the files above touch. A change she made herself is not a fault as long as the piece still does its task. Do not judge pieces that are not finished yet. In fixes, write one line for each finished piece that is broken or missing, and begin it with the number of the piece as the list gives it, such as 1.2: what is broken.`, buildLimits.task), proof: "The build and the tests of the finished pieces pass, and what they made is there.", needs: [] } }, signal);
+    const { broken, loose } = brokenIn(verdict, finished);
+    for (const [key, why] of broken) {
+      delete saved.finished[key];
+      delete saved.going[key];
+      saved.broken[key] = clip(`This piece was finished, but it no longer works. Repair it.\n${why}`, buildLimits.feedback);
+    }
+    if (!verdict.passed && broken.size === 0) {
+      const first = spots.find((spot) => saved.finished[spot.key] === undefined);
+      if (first !== undefined) {
+        saved.broken[first.key] = clip([`Found when VENOM went on after a stop: ${verdict.found}`, ...loose].join("\n"), buildLimits.feedback);
+      }
+    }
+    const names = spots.filter((spot) => broken.has(spot.key)).map((spot) => spot.piece.name).join(", ");
+    saved.checked = clip(verdict.passed ? `${count}. The finished work still works.` : broken.size === 0 ? `${count}. I could not prove all the finished work again, so I look at that first.` : `${count}. No longer working, so I repair it first: ${names}.`, buildLimits.says);
+    await this.#keep(site);
+  }
+
+  async #begin(job: Job, aim: "plan" | "work", signal: AbortSignal): Promise<Site | null> {
+    if (this.#small.has(job.id)) {
+      await this.#errand(job);
+      return null;
+    }
     this.#tell(job, "planning", "Reading everything you gave, in full");
     const gathered = await this.#options.gather(job);
     if (signal.aborted) {
@@ -399,8 +713,27 @@ export class Workshop {
       return null;
     }
     const shelf = shelve(gathered.texts);
-    this.#tell(job, "planning", "Planning the whole job, part by part");
-    const planned = await this.#patiently(signal, () => this.#options.plan({ job: job.description.slice(0, buildLimits.job), notes: notesOf(job), sources: shelf.sources, adding: null }, signal)).catch((error: unknown) => {
+    this.#tell(job, "planning", "Looking at what is on your computer");
+    const computer = await this.#options.computer(signal).catch(() => noComputer);
+    const chosen = await this.#prepare(job, computer, signal);
+    if (chosen === null) {
+      this.#tell(job, "stopped", "Stopped before the plan was ready");
+      return null;
+    }
+    const began = Date.now();
+    let again = 0;
+    const plan = (): void => {
+      if (!signal.aborted) {
+        this.#tell(job, "planning", planningWords(Date.now() - began, again));
+      }
+    };
+    plan();
+    const beat = setInterval(plan, this.#options.beatMs ?? 30_000);
+    const planned = await this.#patiently(signal, (tries) => {
+      again = tries;
+      plan();
+      return this.#options.plan({ job: job.description.slice(0, buildLimits.job), notes: notesOf(job), sources: shelf.sources, adding: null, computer: computerTold(computer, chosen) }, signal);
+    }).finally(() => clearInterval(beat)).catch((error: unknown) => {
       if (error instanceof Pause) {
         this.#tell(job, "stopped", error.message, signal.aborted ? null : error.message);
         return null;
@@ -412,8 +745,12 @@ export class Workshop {
     }
     const { blueprint } = planned;
     if (blueprint.kind === "errand" || blueprint.parts.length === 0) {
-      const sent = await this.#options.errand(job);
-      this.#tell(job, sent.ok ? "done" : "stopped", sent.ok ? "This one is done on your screen, not in the workshop" : sent.reason, sent.ok ? null : sent.reason);
+      if (aim === "plan") {
+        this.#small.add(job.id);
+        this.#tell(job, "ready", "This is one small thing on your screen, so it needs no plan. Start, and I do it");
+      } else {
+        await this.#errand(job);
+      }
       return null;
     }
     const { proved, unproved } = proveFacts(blueprint.facts, job.description, gathered.texts);
@@ -424,6 +761,7 @@ export class Workshop {
       await folder.write(`docs/sources/${String(index + 1).padStart(2, "0")} ${folderName(source.name)}.txt`, source.text);
     }
     const site: Site = {
+      computer,
       folder,
       saved: {
         job: job.id,
@@ -444,11 +782,36 @@ export class Workshop {
         adds: [],
         added: [],
         dropped: [],
+        chosen,
+        going: {},
+        broken: {},
+        checked: null,
         proposals: proposalsOf(blueprint),
       },
     };
     await this.#keep(site);
     return site;
+  }
+
+  async #errand(job: Job): Promise<void> {
+    const sent = await this.#options.errand(job);
+    this.#tell(job, sent.ok ? "done" : "stopped", sent.ok ? "This one is done on your screen, not in the workshop" : sent.reason, sent.ok ? null : sent.reason);
+  }
+
+  async #prepare(job: Job, computer: Computer, signal: AbortSignal): Promise<Chosen | null> {
+    this.#tell(job, "planning", "Thinking of the best ways to make this");
+    const reply = signal.aborted ? null : await this.#options.setup({ job: job.description.slice(0, buildLimits.job), notes: notesOf(job), computer: computerTold(computer, nothingChosen).split("\n").slice(0, 2).join("\n") }, signal).catch(() => null);
+    if (signal.aborted) {
+      return null;
+    }
+    if (reply?.type !== "ready" || reply.setup.ways.length === 0) {
+      return nothingChosen;
+    }
+    const setup: Setup = { ...reply.setup, ways: reply.setup.ways.map((way) => ({ ...way, program: programNamed(computer, way.program)?.name ?? null })) };
+    return this.#ask(job.id, { kind: "setup", have: onHere(computer, setup.have), ways: setup.ways, gets: setup.gets }, (state, line) => this.#tell(job, state, line), signal).then(
+      (choice) => chosenFrom(setup, choice),
+      () => null,
+    );
   }
 
   async #build(site: Site, signal: AbortSignal): Promise<void> {
@@ -472,6 +835,7 @@ export class Workshop {
       if (outcome.kind === "passed") {
         saved.finished[spot.key] = outcome.summary;
         stuckInARow = 0;
+        await this.#mark(site);
       } else if (outcome.kind === "needs") {
         saved.waits[spot.key] = [...outcome.keys];
       } else {
@@ -485,17 +849,17 @@ export class Workshop {
     }
   }
 
-  async #grow(site: Site, signal: AbortSignal): Promise<void> {
+  async #grow(site: Site, signal: AbortSignal, state: BuildState = "building"): Promise<void> {
     const { saved } = site;
     for (let words = saved.adds[0]; words !== undefined; words = saved.adds[0]) {
       const adding = words;
-      this.#show(saved, "building", "Putting what you added into the plan");
-      const { blueprint } = await this.#patiently(signal, () => this.#options.plan({ job: jobWords(saved.words, saved.added), notes: "", sources: [], adding: { words: adding, plan: underway(saved) } }, signal));
+      this.#show(saved, state, "Putting what you added into the plan");
+      const { blueprint } = await this.#patiently(signal, () => this.#options.plan({ job: jobWords(saved.words, saved.added), notes: "", sources: [], adding: { words: adding, plan: underway(saved) }, computer: computerTold(site.computer, saved.chosen) }, signal));
       const parts = grow(saved, blueprint, adding, saved.words);
       saved.adds.shift();
       saved.added.push(adding);
       await this.#keep(site);
-      this.#show(saved, "building", parts.length === 0 ? "Heard. The coming work follows it" : `Added to the plan: ${parts.map((part) => part.name).join(", ")}`);
+      this.#show(saved, state, parts.length === 0 ? "Heard. The coming work follows it" : `Added to the plan: ${parts.map((part) => part.name).join(", ")}`);
     }
   }
 
@@ -535,37 +899,56 @@ export class Workshop {
   }
 
   async #piece(site: Site, spot: Spot, signal: AbortSignal): Promise<Outcome> {
-    let feedback: string | null = null;
-    let history: CraftStep[] = [];
-    for (let round = 1; round <= workshopLimits.rounds; round += 1) {
-      const built = await this.#builder(site, spot, feedback, history, signal);
-      if (built.kind !== "built") {
-        return built;
+    const { saved } = site;
+    const going = (saved.going[spot.key] ??= freshGoing(saved.broken[spot.key] ?? null));
+    if (saved.broken[spot.key] !== undefined) {
+      going.feedback = saved.broken[spot.key] ?? null;
+      delete saved.broken[spot.key];
+    }
+    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "" };
+    this.#options.stage.print(`\n${spot.part}: ${spot.piece.name}\n`);
+    for (; going.round <= workshopLimits.rounds; going.round += 1) {
+      if (going.phase === "build") {
+        const built = await this.#builder(site, spot, going, signal);
+        if (built.kind !== "built") {
+          if (built.kind === "stuck") {
+            delete saved.going[spot.key];
+          }
+          return built;
+        }
+        going.phase = "check";
+        going.summary = built.summary;
+        await this.#note(site);
       }
-      history = built.history;
       const verdict = await this.#checker(site, spot, signal);
       if (verdict.passed) {
-        return { kind: "passed", summary: clip(built.summary, 190) };
+        delete saved.going[spot.key];
+        return { kind: "passed", summary: clip(going.summary, 190) };
       }
-      feedback = clip([verdict.found, ...verdict.fixes.map((fix, index) => `${index + 1}. ${fix}`)].join("\n"), buildLimits.feedback);
+      going.phase = "build";
+      going.feedback = clip([verdict.found, ...verdict.fixes.map((fix, index) => `${index + 1}. ${fix}`)].join("\n"), buildLimits.feedback);
     }
-    return { kind: "stuck", why: clip(feedback ?? "The checker did not accept it.", buildLimits.result) };
+    delete saved.going[spot.key];
+    return { kind: "stuck", why: clip(going.feedback ?? "The checker did not accept it.", buildLimits.result) };
   }
 
-  async #builder(site: Site, spot: Spot, feedback: string | null, before: readonly CraftStep[], signal: AbortSignal): Promise<Outcome | { readonly kind: "built"; readonly summary: string; readonly history: CraftStep[] }> {
-    const history = [...before];
+  async #builder(site: Site, spot: Spot, going: Going, signal: AbortSignal): Promise<Outcome | { readonly kind: "built"; readonly summary: string }> {
     let sight: readonly string[] = [];
     for (let step = 1; step <= workshopLimits.builderSteps; step += 1) {
-      const { craft, refused } = await this.#think(site, spot, "builder", feedback, history, sight, signal);
+      const { craft, refused } = await this.#think(site, spot, "builder", going.feedback, going.history, sight, signal);
       this.#show(site.saved, "building", craft.say);
+      going.step += 1;
+      going.history = [...remember(going.history), { say: craft.say, results: clip(unsureStep(craft.actions), buildLimits.results) }];
+      await this.#note(site);
       const { results, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
       sight = pictures;
+      going.history = [...going.history.slice(0, -1), { say: craft.say, results }];
+      await this.#note(site);
       if (asked.length > 0) {
         return { kind: "needs", keys: asked };
       }
-      history.push({ say: craft.say, results });
       if (craft.done !== null && worked && pictures.length === 0) {
-        return { kind: "built", summary: craft.done, history };
+        return { kind: "built", summary: craft.done };
       }
     }
     return { kind: "stuck", why: "It was not finished after many steps." };
@@ -592,6 +975,10 @@ export class Workshop {
 
   async #think(site: Site, spot: Spot, role: CraftRequest["role"], feedback: string | null, history: readonly CraftStep[], sight: readonly string[], signal: AbortSignal): Promise<{ readonly craft: Craft; readonly refused: readonly RefusedAction[] }> {
     const { saved, folder } = site;
+    if (this.#doing !== null) {
+      this.#doing.steps = [...this.#doing.steps.slice(-shownSteps), { words: role === "checker" ? "Checking the work" : "Thinking about the next step", state: "now" }];
+      this.#beat(saved.job);
+    }
     const started = this.#now();
     if (saved.worked.day !== dayOf(started)) {
       saved.worked = { day: dayOf(started), ms: 0 };
@@ -600,7 +987,7 @@ export class Workshop {
       throw new Pause("resting", restWords);
     }
     const { ready, secrets } = await folder.keys(this.#wanted(saved));
-    const names = new Map(this.#spots(saved).map((known) => [known.key, `${known.part} / ${known.piece.name}`]));
+    const names = new Map(this.#spots(saved).map((known) => [known.key, `${numberOf(known.key)} ${known.part} / ${known.piece.name}`]));
     const asked: Omit<CraftRequest, "request_id"> = {
       role,
       job: jobWords(saved.words, saved.added),
@@ -614,6 +1001,7 @@ export class Workshop {
       keys: saved.needs.map((need) => ({ key: need.key, name: need.name, ready: ready.has(need.key) })),
       feedback,
       history: remember(history),
+      computer: computerTold(site.computer, saved.chosen),
       pictures: [...sight],
     };
     const crafted = await this.#patiently(signal, (tries) => this.#options.craft(withoutSecrets(tries === 0 ? asked : { ...asked, history: remember([...history, smaller]) }, secrets), signal));
@@ -627,20 +1015,28 @@ export class Workshop {
     const speaking = craft.actions.filter((action) => action.kind === "read" || action.kind === "run" || action.kind === "look" || action.kind === "hands").length;
     const room = Math.floor((buildLimits.results - 1200) / Math.max(1, speaking));
     let proved = false;
+    const before = (this.#doing?.steps ?? []).filter((step) => step.state === "done" || step.state === "failed").slice(-1);
+    if (this.#doing !== null) {
+      this.#doing.steps = [...before, ...craft.actions.map((action): LiveStep => ({ words: actionWords(action), state: "next" }))];
+      this.#doing.printed = "";
+    }
     for (const [index, action] of craft.actions.entries()) {
       if (signal.aborted) {
-        throw new Pause("stopped", "Stopped. Everything finished is kept");
+        throw new Pause("stopped", stoppedWords);
       }
       const because = refused.find((no) => no.action === index)?.because;
       const started = this.#now().getTime();
+      this.#waited = 0;
+      this.#tick(before.length + index, "now");
       const done: Acted = because === undefined ? await this.#act(site, action, role, room, spot, pictures.length, signal) : { words: because, worked: false, asked: null };
-      site.saved.worked.ms += Math.max(0, this.#now().getTime() - started);
+      site.saved.worked.ms += Math.max(0, this.#now().getTime() - started - this.#waited);
+      this.#tick(before.length + index, done.worked ? "done" : "failed");
       told.push(`${index + 1}. ${done.words}`);
       pictures.push(...(done.pictures ?? []));
       if (done.asked !== null) {
         return { results: told.join("\n"), worked: false, proved, asked: [done.asked], pictures };
       }
-      proved ||= because === undefined && (action.kind === "run" || (action.kind === "look" && done.worked));
+      proved ||= because === undefined && ((action.kind === "run" && !done.words.startsWith(askFirst)) || (action.kind === "look" && done.worked));
       if (!done.worked) {
         const left = craft.actions.length - index - 1;
         return { results: clip([...told, ...(left === 0 ? [] : [`The ${left} actions after it were not carried out.`])].join("\n"), buildLimits.results), worked: false, proved, asked: [], pictures };
@@ -649,7 +1045,76 @@ export class Workshop {
     return { results: clip(told.length === 0 ? "No actions." : told.join("\n"), buildLimits.results), worked: true, proved, asked: [], pictures };
   }
 
-  async #act({ saved, folder }: Site, action: CraftAction, role: CraftRequest["role"], room: number, spot: Spot, shown: number, signal: AbortSignal): Promise<Acted> {
+  async #command(command: string, seconds: number, room: number, { saved, folder }: Site, signal: AbortSignal): Promise<Acted> {
+    const { secrets } = await folder.keys(this.#wanted(saved));
+    const heard = this.#hear(secrets);
+    this.#options.stage.print(withoutSecrets(`\nPS> ${command}\n`, secrets));
+    const result = await this.#options.run(command, signal, { folder: folder.root, seconds, newest: Math.max(400, room - 200), heard: heard.take }).finally(heard.end);
+    if (result.kind === "stopped") {
+      throw new Pause("stopped", stoppedWords);
+    }
+    if (result.kind === "unrun") {
+      return { words: result.detail, worked: false, asked: null };
+    }
+    const { ran } = result;
+    const ended = ran.code === null ? `It did not finish in ${seconds} s and was stopped.` : `It ended with exit code ${ran.code}.`;
+    return { words: withoutSecrets(`${ended}${ran.cut ? " Only the end of its output is shown." : ""}\n${ran.output === "" ? "It printed nothing." : ran.output}`, secrets), worked: ran.code === 0, asked: null };
+  }
+
+  async #get(site: Site, get: SetupGet, signal: AbortSignal): Promise<boolean> {
+    const { saved } = site;
+    if (saved.chosen.allowed.some((name) => sameName(name, get.name))) {
+      return true;
+    }
+    if (saved.chosen.refused.some((name) => sameName(name, get.name))) {
+      return false;
+    }
+    const choice = await this.#ask(saved.job, { kind: "get", get }, (state, line) => this.#show(saved, state, line), signal);
+    const yes = choice.gets.includes(get.name);
+    saved.chosen = { ...saved.chosen, ...(yes ? { allowed: [...saved.chosen.allowed, get.name] } : { refused: [...saved.chosen.refused, get.name] }) };
+    await this.#keep(site);
+    this.#show(saved, "building", yes ? `Installing ${get.name}` : `Going on without ${get.name}`);
+    return yes;
+  }
+
+  async #write({ saved, folder, computer }: Site, path: string, content: string, signal: AbortSignal): Promise<string> {
+    const { stage, growMs = 110 } = this.#options;
+    const editor = saved.chosen.front ? this.#editor(saved, computer) : null;
+    const target = await folder.place(path);
+    if (!stage.edits(editor)) {
+      return folder.write(path, content);
+    }
+    const lines = content.split("\n");
+    const steps = Math.min(growSteps, Math.floor(lines.length / 4));
+    for (let step = 1; step < steps && !signal.aborted; step += 1) {
+      const upto = Math.ceil((lines.length * step) / steps);
+      await folder.write(path, `${lines.slice(0, upto).join("\n")}\n`);
+      if (step === 1) {
+        stage.file(target, 1, folder.root, editor);
+      }
+      await rest(growMs, undefined, { signal }).catch(() => undefined);
+    }
+    const words = await folder.write(path, content);
+    if (steps <= 1) {
+      stage.file(target, 1, folder.root, editor);
+    }
+    return words;
+  }
+
+  async #edit({ saved, folder, computer }: Site, action: Extract<CraftAction, { kind: "edit" }>): Promise<string> {
+    const words = await folder.edit(action.path, action.find, action.replace);
+    const editor = saved.chosen.front ? this.#editor(saved, computer) : null;
+    if (this.#options.stage.edits(editor)) {
+      const target = await folder.place(action.path);
+      const text = (await readFile(target, "utf8")).replace(/\r\n?/gu, "\n");
+      const at = Math.max(0, text.indexOf(action.replace.replace(/\r\n?/gu, "\n")));
+      this.#options.stage.file(target, text.slice(0, at).split("\n").length, folder.root, editor);
+    }
+    return words;
+  }
+
+  async #act(site: Site, action: CraftAction, role: CraftRequest["role"], room: number, spot: Spot, shown: number, signal: AbortSignal): Promise<Acted> {
+    const { saved, folder } = site;
     try {
       switch (action.kind) {
         case "write":
@@ -657,21 +1122,31 @@ export class Workshop {
           if (role === "checker") {
             return { words: "The checker never changes files.", worked: false, asked: null };
           }
-          return { words: action.kind === "write" ? await folder.write(action.path, action.content) : await folder.edit(action.path, action.find, action.replace), worked: true, asked: null };
+          return { words: action.kind === "write" ? await this.#write(site, action.path, action.content, signal) : await this.#edit(site, action), worked: true, asked: null };
         case "read":
           return { words: await folder.read(action.path, action.line, room), worked: true, asked: null };
         case "run": {
-          const { secrets } = await folder.keys(this.#wanted(saved));
-          const result = await this.#options.run(action.command, signal, { folder: folder.root, seconds: action.seconds, newest: Math.max(400, room - 200) });
-          if (result.kind === "stopped") {
-            throw new Pause("stopped", "Stopped. Everything finished is kept");
+          return installsOnComputer(action.command) ? { words: `${askFirst} Use get, so that VENOM asks her, or work with what she has.`, worked: false, asked: null } : await this.#command(action.command, action.seconds, room, site, signal);
+        }
+        case "get": {
+          if (role === "checker") {
+            return { words: "The checker never installs anything.", worked: false, asked: null };
           }
-          if (result.kind === "unrun") {
-            return { words: result.detail, worked: false, asked: null };
+          if (!(await this.#get(site, { name: action.name, why: action.why, place: "computer" }, signal))) {
+            return { words: `She said no to ${action.name}. Work without it, with what she has.`, worked: false, asked: null };
           }
-          const { ran } = result;
-          const ended = ran.code === null ? `It did not finish in ${action.seconds} s and was stopped.` : `It ended with exit code ${ran.code}.`;
-          return { words: withoutSecrets(`${ended}${ran.cut ? " Only the end of its output is shown." : ""}\n${ran.output === "" ? "It printed nothing." : ran.output}`, secrets), worked: ran.code === 0, asked: null };
+          return await this.#command(action.command, action.seconds, room, site, signal);
+        }
+        case "show": {
+          if (!saved.chosen.front || role === "checker") {
+            return { words: "Not opened, because she is not watching now. Go on.", worked: true, asked: null };
+          }
+          const at = action.at.trim();
+          const page = /^[a-z]+:\/\//iu.test(at);
+          if (page) {
+            await sightOf(at, folder);
+          }
+          return { words: await this.#options.stage.show(page ? at : await folder.place(at), action.program, site.computer), worked: true, asked: null };
         }
         case "look": {
           const seen = await this.#options.look(await sightOf(action.at, folder), signal);
@@ -684,7 +1159,7 @@ export class Workshop {
           }
           const done = await this.#options.hands(action.goal, `${saved.blueprint.name}: ${spot.piece.name}`, signal);
           if (signal.aborted) {
-            throw new Pause("stopped", "Stopped. Everything finished is kept");
+            throw new Pause("stopped", stoppedWords);
           }
           const seen = await this.#options.look({ kind: "screen" }, signal).catch(() => ({ words: "", pictures: [] }));
           const pictures = seen.pictures.slice(0, buildLimits.pictures - shown);
@@ -719,7 +1194,7 @@ export class Workshop {
     for (let tries = 0; ; tries += 1) {
       const answer = signal.aborted ? null : await ask(tries).catch(() => null);
       if (signal.aborted) {
-        throw new Pause("stopped", "Stopped. Everything finished is kept");
+        throw new Pause("stopped", stoppedWords);
       }
       if (answer !== null && answer.type !== "failed") {
         return answer as Exclude<T, { readonly type: "failed" }>;

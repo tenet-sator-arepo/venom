@@ -49,7 +49,7 @@ import type {
   RemoteSpot,
   ScreenSignal,
 } from "@venom/contracts";
-import type { BuildAnswer, BuildPaper, BuildView, KeyStep } from "./build-view.ts";
+import type { BuildAnswer, BuildChoice, BuildPaper, BuildPlan, BuildView, KeyStep } from "./build-view.ts";
 import type { JobCalendar } from "./job-calendar.ts";
 
 export type ConnectionState = "connecting" | "online" | "offline";
@@ -368,6 +368,9 @@ export interface VenomBridge {
   buildKey(id: string, key: string, step: KeyStep): Promise<BuildAnswer>;
   addToBuild(id: string, words: string): Promise<BuildAnswer>;
   answerIdea(id: string, what: string, yes: boolean): Promise<BuildAnswer>;
+  buildPlan(id: string): Promise<BuildPlan | null>;
+  chooseBuild(id: string, choice: BuildChoice): Promise<BuildAnswer>;
+  frontBuild(id: string, front: boolean): Promise<BuildAnswer>;
   openBuild(id: string, what: BuildPaper): Promise<void>;
   jobPlan(): Promise<JobCalendar>;
   saveJobPlan(plan: JobCalendar): Promise<JobCalendar>;
@@ -496,6 +499,9 @@ export const channels = {
   buildKey: "venom:build-key",
   addToBuild: "venom:add-to-build",
   answerIdea: "venom:answer-idea",
+  buildPlan: "venom:build-plan",
+  chooseBuild: "venom:choose-build",
+  frontBuild: "venom:front-build",
   openBuild: "venom:open-build",
   jobPlan: "venom:job-plan",
   jobPlanChanged: "venom:job-plan-changed",

@@ -32,6 +32,7 @@ import { MemoryPlace } from "./MemoryPlace.tsx";
 import { MessageList, type Plans } from "./MessageList.tsx";
 import { engineName, ModelsPlace } from "./ModelsPlace.tsx";
 import { Rail } from "./Rail.tsx";
+import { JobSetup } from "./JobSetup.tsx";
 import { JobsPlace } from "./JobsPlace.tsx";
 import { ScreenPlace } from "./ScreenPlace.tsx";
 import { Sidebar, type PlaceName } from "./Sidebar.tsx";
@@ -303,6 +304,8 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
                 onGuide={(id) => void bridge.openGuide(id)}
                 onAdd={(id, words) => heard(bridge.addToBuild(id, words))}
                 onIdea={(id, what, yes) => heard(bridge.answerIdea(id, what, yes))}
+                onReadPlan={(id) => bridge.buildPlan(id)}
+                onFront={(id, front) => void bridge.frontBuild(id, front)}
                 onBuildOpen={(id, what) => void bridge.openBuild(id, what)}
                 doing={doingNow}
                 asking={askingNow}
@@ -334,6 +337,9 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             quick("");
           }}
         />
+      )}
+      {builds.flatMap(({ job, name, ask }) =>
+        ask === null ? [] : [<JobSetup key={`${job}:${ask.kind === "get" ? ask.get.name : "setup"}`} title={name} ask={ask} onChoose={(choice) => heard(bridge.chooseBuild(job, choice))} onStop={() => void bridge.stopBuild(job)} />],
       )}
       <SealedCard ask={sealed.ask} onSeal={sealed.seal} />
       <ConfirmationGate

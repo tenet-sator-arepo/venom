@@ -4,8 +4,10 @@ import { join } from "node:path";
 import type { Blueprint, BlueprintReply, Craft, CraftReply, CraftRequest, RefusedAction } from "@venom/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuildView } from "../src/shared/build-view.ts";
+import { noComputer } from "../src/main/workshop-computer.ts";
+import { stageOf } from "../src/main/workshop-stage.ts";
 import type { Job } from "../src/shared/bridge.ts";
-import { Workshop, workshopLimits, type WorkshopOptions } from "../src/main/workshop.ts";
+import { planningWords, Workshop, workshopLimits, type WorkshopOptions } from "../src/main/workshop.ts";
 import { projectsPlace, WorkshopFolder, withoutSecrets } from "../src/main/workshop-folder.ts";
 import { proveFacts, shelve } from "../src/main/workshop-papers.ts";
 
@@ -64,6 +66,9 @@ function open(script: Script, plan: Blueprint = blueprint(), more: Partial<Works
   return new Workshop({
     kept: join(home, "kept"),
     projects: join(home, "projects"),
+    setup: async () => ({ type: "failed", reason: "internal", detail: "none" }),
+    computer: async () => noComputer,
+    stage: stageOf({ place: join(home, "shown"), openPath: async () => "", openPage: () => undefined, launch: () => ({ stop: () => undefined }) }),
     plan: async (): Promise<BlueprintReply> => ({ type: "planned", blueprint: plan, model: "m", usage }),
     craft: async (ask): Promise<CraftReply> => {
       asked.push(ask);
@@ -100,7 +105,7 @@ describe("building a whole job in the workshop", () => {
     const done = await ends("done");
     expect(done).toMatchObject({ percent: 100, facts: 1, unproved: 1, need: null, remarks: [{ what: "A payment licence" }] });
     expect(asked.map((ask) => `${ask.role}:${ask.piece.name}`)).toEqual(["builder:Setup", "checker:Setup", "checker:Setup", "builder:Ledger", "checker:Ledger", "checker:Ledger"]);
-    expect(asked[3]?.finished).toEqual(["Core / Setup: Setup works"]);
+    expect(asked[3]?.finished).toEqual(["1.1 Core / Setup: Setup works"]);
     expect(asked[0]?.facts).toEqual(["Fees are 1 percent."]);
     expect(commands.every((ran) => ran.folder === done.folder)).toBe(true);
     expect(await readFile(join(done.folder, "src/Ledger.ts"), "utf8")).toContain("ready");
@@ -144,6 +149,26 @@ describe("building a whole job in the workshop", () => {
     expect(commands.map((ran) => ran.command)).not.toContain("wipe");
     expect(commands.map((ran) => ran.command)).not.toContain("later");
     expect(asked[1]?.history[0]?.results).toBe("1. VENOM never runs that.\nThe 1 actions after it were not carried out.");
+  });
+
+  it("keeps telling her that a long plan is still being made, and stops telling when it is ready", async () => {
+    let tries = 0;
+    const answer: BlueprintReply = { type: "planned", blueprint: blueprint(), model: "m", usage };
+    const slow = async (): Promise<BlueprintReply> => {
+      tries += 1;
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return tries === 1 ? { type: "failed", reason: "timeout", detail: "slow" } : answer;
+    };
+    await open(honest, blueprint(), { plan: slow, beatMs: 10 }).start(job);
+    const done = await ends("done");
+    const planning = views.filter((view) => view.state === "planning").map((view) => view.line);
+    expect(planning.length).toBeGreaterThan(5);
+    expect(planning.at(-1)).toContain("try 2");
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(views.at(-1)).toBe(done);
+    expect(planningWords(20_000, 0)).toBe("Planning the whole job, part by part: a big job can take 10 minutes");
+    expect(planningWords(61_000, 0)).toBe("Planning the whole job, part by part: 1 minute so far");
+    expect(planningWords(200_000, 1)).toBe("Planning the whole job, part by part: 3 minutes so far, try 2");
   });
 
   it("does everything it can without the key, then asks, and goes on once it is pasted outside VENOM", async () => {

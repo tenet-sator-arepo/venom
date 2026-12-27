@@ -1,4 +1,4 @@
-import { BlueprintReply, BlueprintRequest, CraftReply, CraftRequest, engines, guardLimits, type CraftAction, type ReasoningFailed, type RefusedAction, type TokenUsage } from "@venom/contracts";
+import { BlueprintReply, BlueprintRequest, CraftReply, CraftRequest, engines, guardLimits, SetupReply, SetupRequest, type CraftAction, type ReasoningFailed, type RefusedAction, type TokenUsage } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import { judgeMove } from "@venom/safety";
 import type { FastifyInstance } from "fastify";
@@ -9,12 +9,13 @@ import type { GatewayContext } from "../context.ts";
 import { answerPatiently } from "../patient.ts";
 
 const PlanBody = BlueprintRequest.omit({ request_id: true });
+const SetupBody = SetupRequest.omit({ request_id: true });
 const CraftBody = CraftRequest.omit({ request_id: true });
 const bodyLimit = 10 * 1024 * 1024;
 const uncheckedWords = "VENOM could not check this command against her own rules, so it did not run. Try it again.";
 
 function ruinous(action: CraftAction): string | null {
-  if (action.kind !== "run") {
+  if (action.kind !== "run" && action.kind !== "get") {
     return null;
   }
   const judged = judgeMove({ effects: [], move: { name: "run", command: action.command } }, { marks: [], focused: null }, "standard", null);
@@ -43,16 +44,28 @@ export function buildRoutes(app: FastifyInstance, { brain, power, store, stoppin
   }
 
   async function against(rules: readonly string[], job: string, action: CraftAction, signal: AbortSignal): Promise<string | null> {
-    if (action.kind !== "run" || rules.length === 0) {
+    if ((action.kind !== "run" && action.kind !== "get") || rules.length === 0) {
       return null;
     }
-    const reply = await brain.guard({ request_id: uuidv7(), goal: job, rules: [...rules], move: `Run a command: ${action.command}`.slice(0, guardLimits.move), window: "", done: [] }, signal).catch(() => null);
+    const reply = await brain.guard({ request_id: uuidv7(), goal: job, rules: [...rules], move: `${action.kind === "get" ? `Install ${action.name}` : "Run a command"}: ${action.command}`.slice(0, guardLimits.move), window: "", done: [] }, signal).catch(() => null);
     if (reply?.type !== "guarded") {
       return uncheckedWords;
     }
     const rule = reply.rule === null ? undefined : rules[reply.rule - 1];
     return rule === undefined ? null : `Her own rule says: ${rule}`.slice(0, 400);
   }
+
+  app.post("/v1/builds/setup", { bodyLimit }, async (request, reply) => {
+    const device = requireSignedIn(request);
+    const asked = SetupBody.parse(request.body);
+    return answerPatiently(reply, async (left) => {
+      const prepared = await thought(brain.setup({ request_id: request.id, ...asked }, AbortSignal.any([stopping, left])));
+      if (prepared.type === "ready") {
+        await charge(device, request.id, prepared.model, prepared.usage);
+      }
+      return SetupReply.parse(prepared);
+    });
+  });
 
   app.post("/v1/builds/plan", { bodyLimit }, async (request, reply) => {
     const device = requireSignedIn(request);
@@ -83,7 +96,7 @@ export function buildRoutes(app: FastifyInstance, { brain, power, store, stoppin
       );
       const judged = await Promise.all(
         crafted.craft.actions.map(async (action, index): Promise<RefusedAction[]> => {
-          const because = ruinous(action) ?? (rules === null ? (action.kind === "run" ? uncheckedWords : null) : await against(rules, asked.job, action, signal));
+          const because = ruinous(action) ?? (rules === null ? (action.kind === "run" || action.kind === "get" ? uncheckedWords : null) : await against(rules, asked.job, action, signal));
           return because === null ? [] : [{ action: index, because }];
         }),
       );

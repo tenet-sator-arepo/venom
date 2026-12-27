@@ -1,6 +1,6 @@
-import type { BuildIdea, BuildNeed, BuildRemark } from "@venom/contracts";
+import type { BuildIdea, BuildNeed, BuildRemark, SetupGet, SetupWay } from "@venom/contracts";
 
-export type BuildState = "planning" | "building" | "needs" | "resting" | "stopped" | "done";
+export type BuildState = "planning" | "ready" | "asking" | "building" | "needs" | "resting" | "stopped" | "done";
 
 export interface BuildPartView {
   readonly name: string;
@@ -9,7 +9,56 @@ export interface BuildPartView {
   readonly total: number;
 }
 
+export interface LiveStep {
+  readonly words: string;
+  readonly state: "done" | "failed" | "now" | "next";
+}
+
+export interface BuildLive {
+  readonly piece: string;
+  readonly began: number;
+  readonly steps: readonly LiveStep[];
+  readonly printed: string;
+  readonly front: boolean;
+}
+
+export type BuildAsk =
+  | { readonly kind: "setup"; readonly have: readonly string[]; readonly ways: readonly SetupWay[]; readonly gets: readonly SetupGet[] }
+  | { readonly kind: "get"; readonly get: SetupGet };
+
+export interface BuildChoice {
+  readonly way: string | null;
+  readonly gets: readonly string[];
+  readonly front: boolean;
+}
+
+export interface BuildStand {
+  readonly done: number;
+  readonly total: number;
+  readonly at: string | null;
+  readonly step: number;
+  readonly next: string | null;
+  readonly checked: string | null;
+}
+
+export interface PlannedPiece {
+  readonly name: string;
+  readonly task: string;
+  readonly state: "done" | "now" | "next" | "stuck";
+}
+
+export interface BuildPlan {
+  readonly name: string;
+  readonly stack: string;
+  readonly parts: readonly { readonly name: string; readonly result: string; readonly pieces: readonly PlannedPiece[] }[];
+  readonly needs: readonly string[];
+  readonly remains: readonly BuildRemark[];
+}
+
 export interface BuildView {
+  readonly stand: BuildStand | null;
+  readonly live: BuildLive | null;
+  readonly ask: BuildAsk | null;
   readonly job: string;
   readonly name: string;
   readonly state: BuildState;
@@ -30,7 +79,7 @@ export type KeyStep = "page" | "place" | "finished";
 export type BuildAnswer = { readonly ok: true } | { readonly ok: false; readonly reason: string };
 
 export function isBuilding(view: BuildView): boolean {
-  return view.state === "planning" || view.state === "building" || view.state === "needs";
+  return view.state === "planning" || view.state === "asking" || view.state === "building" || view.state === "needs";
 }
 
 export function withBuild(views: readonly BuildView[], next: BuildView): BuildView[] {

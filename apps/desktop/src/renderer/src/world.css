@@ -1,5 +1,6 @@
 .world,
-.guide {
+.guide,
+.plan {
   --world-back: #030a06;
   --world-ink: #effff4;
   --world-soft: #9ab8a5;
@@ -11,7 +12,7 @@
   font-size: 15px;
 }
 
-html[data-theme="light"] :is(.world, .guide) {
+html[data-theme="light"] :is(.world, .guide, .plan) {
   --world-back: #e8f5ec;
   --world-ink: #08190f;
   --world-soft: #466352;

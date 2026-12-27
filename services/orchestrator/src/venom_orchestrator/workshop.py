@@ -1,8 +1,9 @@
 import logging
+import time
 from collections.abc import Sequence
 from contextlib import aclosing
 
-from venom_contracts.models import Blueprint, BlueprintDone, BlueprintRequest, ConversationEntry, Craft, CraftDone, CraftRequest, ReasoningDelta, ReasoningDone, ReasoningFailed, ReasoningRequest, StructuredOutput, TokenUsage
+from venom_contracts.models import Blueprint, BlueprintDone, BlueprintRequest, ConversationEntry, Craft, CraftDone, CraftRequest, ReasoningDelta, ReasoningDone, ReasoningFailed, ReasoningRequest, Setup, SetupDone, SetupRequest, StructuredOutput, TokenUsage
 from venom_contracts.prompts import get_prompt
 from venom_reasoning.reasoner import Reasoner
 
@@ -13,6 +14,9 @@ log = logging.getLogger("venom.workshop")
 ENTRY_ROOM = 16_000
 BLUEPRINT_TOKENS = 24_000
 CRAFT_TOKENS = 32_000
+SETUP_TOKENS = 6000
+TELL_SECONDS = 30.0
+WRITTEN = {"blueprint": "plan", "setup": "choices"}
 FACTS_IN_ONE = 40
 PLAN_PART = 15_000
 PICTURES = "The pictures attached are what your last look showed, in the order its results name them."
@@ -27,8 +31,17 @@ def cost(usage: TokenUsage) -> str:
     return f"{usage.cost_micro_usd / 1_000_000:.4f} USD"
 
 
+def on_computer(computer: str) -> list[ConversationEntry]:
+    return [said(f"Her computer:\n{computer}")] if computer else []
+
+
+def setup_messages(asked: SetupRequest) -> list[ConversationEntry]:
+    return [said(f"The job she wrote:\n{asked.job}\n\nHer notes and what VENOM already understood:\n{asked.notes or 'None.'}"), *on_computer(asked.computer)]
+
+
 def blueprint_messages(asked: BlueprintRequest) -> list[ConversationEntry]:
     entries = [said(f"The job she wrote:\n{asked.job}\n\nHer notes and what VENOM already understood:\n{asked.notes or 'None.'}")]
+    entries.extend(on_computer(asked.computer))
     entries.extend(said(f"Source: {source.name}\n\n{source.text}") for source in asked.sources)
     if asked.adding is not None:
         plan = asked.adding.plan
@@ -42,6 +55,7 @@ def craft_messages(asked: CraftRequest, *, seeing: bool = True) -> list[Conversa
     for first in range(0, len(asked.facts), FACTS_IN_ONE):
         lines = [f"{first + number}. {fact}" for number, fact in enumerate(asked.facts[first : first + FACTS_IN_ONE], 1)]
         entries.append(said("Facts the product must answer:\n" + "\n".join(lines)))
+    entries.extend(on_computer(asked.computer))
     if asked.finished:
         entries.append(said("Already finished and checked:\n" + newest([f"- {line}" for line in asked.finished], ENTRY_ROOM - 100)))
     entries.append(said(f"The files in the project folder:\n{asked.tree or 'The folder is empty.'}"))
@@ -73,6 +87,28 @@ class Workshop:
     def __init__(self, reasoner: Reasoner, catalogue: EngineCatalogue) -> None:
         self._reasoner = reasoner
         self._catalogue = catalogue
+
+    async def setup(self, asked: SetupRequest) -> SetupDone | ReasoningFailed:
+        context = {"request_id": str(asked.request_id)}
+        request = ReasoningRequest(
+            request_id=asked.request_id,
+            role="setup",
+            prompt_version=get_prompt("setup").version,
+            messages=setup_messages(asked),
+            memories=[],
+            remembered=None,
+            connectors=None,
+            picture=None,
+            output=StructuredOutput(kind="structured", contract="Setup"),
+            max_output_tokens=SETUP_TOKENS,
+        )
+        ended = await self._ask(request, self._catalogue.build_models())
+        if isinstance(ended, ReasoningFailed):
+            log.warning("could not prepare the choices for the job: %s", ended.reason, extra=context)
+            return ended
+        setup = Setup.model_validate_json(ended.text)
+        log.info("%s found %d ways to make the job and %d things to download, cost %s", ended.model, len(setup.ways), len(setup.gets), cost(ended.usage), extra=context)
+        return SetupDone(type="ready", setup=setup, model=ended.model, usage=ended.usage)
 
     async def blueprint(self, asked: BlueprintRequest) -> BlueprintDone | ReasoningFailed:
         context = {"request_id": str(asked.request_id)}
@@ -125,10 +161,14 @@ class Workshop:
 
     async def _ask(self, request: ReasoningRequest, models: Sequence[str]) -> ReasoningDone | ReasoningFailed:
         async with aclosing(self._reasoner.reason(request, models)) as events:
+            written, told = 0, time.monotonic()
             async for event in events:
                 match event:
                     case ReasoningDone() | ReasoningFailed():
                         return event
-                    case ReasoningDelta():
-                        continue
+                    case ReasoningDelta(text=text):
+                        written += len(text)
+                        if time.monotonic() - told >= TELL_SECONDS:
+                            told = time.monotonic()
+                            log.info("still writing the %s: %d letters so far", WRITTEN.get(request.role, "next step"), written, extra={"request_id": str(request.request_id)})
         return ReasoningFailed(type="failed", reason="internal", detail="The workshop's thought ended without a result.")

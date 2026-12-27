@@ -4,13 +4,13 @@ from uuid import UUID
 
 import pytest
 
-from venom_contracts.models import BlueprintDone, BlueprintRequest, BuildAdding, BuildPiece, BuildSource, CraftDone, CraftKey, CraftRequest, CraftStep, ReasoningFailed
+from venom_contracts.models import BlueprintDone, BlueprintRequest, BuildAdding, BuildPiece, BuildSource, CraftDone, CraftKey, CraftRequest, CraftStep, ReasoningFailed, SetupDone, SetupRequest
 from venom_orchestrator.engines import EngineCatalogue
 from venom_orchestrator.server import heartbeat
 from venom_orchestrator.workshop import Workshop
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.reasoner import Limits, Reasoner
-from venom_reasoning.testing import ScriptedProvider, structured
+from venom_reasoning.testing import ScriptedProvider, answer, structured
 
 pytestmark = pytest.mark.anyio
 
@@ -109,6 +109,28 @@ async def test_fits_the_fullest_step_in_what_one_thought_may_hold() -> None:
     provider = ScriptedProvider({"maker": [structured(CRAFT, "maker")]})
     full = craft_request("builder", facts=["f" * 300] * 60, finished=["d" * 300] * 160, tree="t" * 12_000, feedback="b" * 6000, history=[CraftStep(say="s" * 300, results="r" * 12_000)] * 24)
     assert isinstance(await workshop(provider).craft(full), CraftDone)
+
+
+async def test_prepares_the_choices_from_what_is_on_her_computer_and_tells_it_to_every_later_thought() -> None:
+    choices = json.dumps({"have": ["Blender"], "ways": [{"name": "In Blender", "why": "You can turn it around.", "program": "Blender"}]})
+    provider = ScriptedProvider({"maker": [structured(choices, "maker"), structured(CRAFT, "maker")], "checker": [structured(PLAN, "checker")]})
+    shop = workshop(provider)
+    ready = await shop.setup(SetupRequest(request_id=REQUEST, job="Model a chair", notes="", computer="Programs: Blender."))
+    assert isinstance(ready, SetupDone)
+    assert ready.setup.ways[0].missing is None and ready.setup.gets == []
+    await shop.blueprint(BlueprintRequest(request_id=REQUEST, job="Model a chair", notes="", sources=[], computer="Programs: Blender."))
+    await shop.craft(craft_request("builder", computer="Programs: Blender."))
+    assert len(provider.calls) == 3
+    assert all("Programs: Blender." in "\n".join(turn.text for turn in call.turns) for call in provider.calls)
+
+
+async def test_tells_how_far_a_long_plan_is_while_it_is_written(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="venom.workshop")
+    monkeypatch.setattr("venom_orchestrator.workshop.TELL_SECONDS", 0.0)
+    provider = ScriptedProvider({"checker": [answer(PLAN, "checker")]})
+    done = await workshop(provider).blueprint(BlueprintRequest(request_id=REQUEST, job="Build a shop", notes="", sources=[]))
+    assert isinstance(done, BlueprintDone)
+    assert f"still writing the plan: {len(PLAN)} letters so far" in caplog.text
 
 
 async def test_says_plainly_when_it_could_not_think() -> None:

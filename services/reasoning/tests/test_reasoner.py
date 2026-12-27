@@ -26,8 +26,8 @@ from venom_contracts.models import (
 )
 from venom_contracts.prompts import get_prompt
 from venom_reasoning.errors import ReasoningError
-from venom_reasoning.provider import Thinking, Turn
-from venom_reasoning.reasoner import Limits, Reasoner, to_turns, with_pictures
+from venom_reasoning.provider import TextChunk, Thinking, Turn
+from venom_reasoning.reasoner import ROLE_LIMITS, Limits, Reasoner, to_turns, with_pictures
 from venom_reasoning.testing import Pause, ScriptedProvider, Step, answer, structured
 
 pytestmark = pytest.mark.anyio
@@ -719,3 +719,39 @@ async def test_gives_up_on_the_same_slow_model_for_any_other_role() -> None:
     assert isinstance(final, ReasoningFailed)
     assert final.reason == "timeout"
     assert provider.calls[0].seconds is None
+
+
+@pytest.mark.parametrize("role", ["blueprint", "craft"])
+async def test_lets_a_long_workshop_answer_be_written_for_as_long_as_it_keeps_growing(role: PromptRole, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(ROLE_LIMITS, role, Limits(first_output=0.1, first_words=0.1, idle=0.1, total=2.0))
+    pieces: list[Step] = [step for _ in range(6) for step in (Pause(0.05), TextChunk("x"))]
+    provider = ScriptedProvider({"primary": [[*pieces, *structured(plan_json(), "primary")]], "fallback": [structured(plan_json(), "fallback")]})
+
+    events = await run(provider, request("Plan it", role=role, output=PLAN_OUTPUT), PLANNERS)
+
+    assert provider.calls[0].drafted
+    assert deltas(events) == "xxxxxx"
+    assert isinstance(events[-1], ReasoningDone) and events[-1].model == "primary"
+
+
+async def test_asks_the_spare_when_a_long_workshop_answer_breaks_in_the_middle() -> None:
+    provider = ScriptedProvider({"primary": [[TextChunk("half"), ReasoningError("unavailable", "It broke.")]], "fallback": [structured(plan_json(), "fallback")]})
+
+    events = await run(provider, request("Plan it", role="blueprint", output=PLAN_OUTPUT), PLANNERS)
+
+    assert isinstance(events[-1], ReasoningDone) and events[-1].model == "fallback"
+
+
+@pytest.mark.parametrize(
+    ("alone", "kind"),
+    [({"command": "node -v", "seconds": 20}, "run"), ({"kind": "look", "at": "a.png"}, "look"), ({"name": "Krita", "why": "To draw", "command": "winget install KDE.Krita", "seconds": 60}, "get")],
+)
+async def test_takes_one_action_given_by_itself_as_the_whole_step(alone: dict[str, object], kind: str) -> None:
+    provider = ScriptedProvider({"primary": [structured(json.dumps(alone), "primary")]})
+
+    events = await run(provider, request("Go on", role="craft", output=StructuredOutput(kind="structured", contract="Craft")), ("primary",))
+
+    assert isinstance(events[-1], ReasoningDone)
+    craft = json.loads(events[-1].text)
+    assert [action["kind"] for action in craft["actions"]] == [kind]
+    assert craft["say"]

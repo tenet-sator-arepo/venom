@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 import ssl
 from collections.abc import Callable, Mapping
 from typing import cast
@@ -407,6 +408,25 @@ async def test_offers_the_answer_tool_to_a_model_that_refuses_to_be_forced_and_r
 
     assert [event.text for event in (first[-1], second[-1]) if isinstance(event, Completion)] == ['{"kind": "task"}', '{"kind": "task"}']
     assert [json.loads(request.content)["tool_choice"] for request in seen] == [{"type": "function", "function": {"name": "respond"}}, "auto", "auto"]
+
+
+async def test_never_ends_with_its_own_words_because_newer_models_refuse_that() -> None:
+    seen: list[httpx2.Request] = []
+    talk = (Turn(role="user", text="Build it"), Turn(role="assistant", text="Which colour?"))
+    await collect(provider(written('{"kind": "task"}'), seen), replace(call({"type": "object"}), turns=talk))
+    sent = json.loads(seen[0].content)["messages"]
+    assert [message["role"] for message in sent] == ["system", "user", "assistant", "user"]
+
+
+async def test_leaves_out_the_limits_google_cannot_count_and_keeps_them_for_others() -> None:
+    shape: dict[str, object] = {"type": "object", "properties": {"pattern": {"type": "string", "maxLength": 9, "pattern": "^a"}, "all": {"type": "array", "maxItems": 40, "items": {"type": "integer", "minimum": 1}}}}
+    for model, kept in (("google/gemini-2.5-flash-lite", False), (MODEL, True)):
+        seen: list[httpx2.Request] = []
+        await collect(provider(written('{"kind": "task"}'), seen), replace(call(shape), model=model))
+        sent = json.loads(seen[0].content)["tools"][0]["function"]["parameters"]
+        assert (sent == shape) is kept
+        assert sent["properties"]["pattern"]["type"] == "string"
+        assert ("maxItems" in sent["properties"]["all"]) is kept
 
 
 async def test_still_turns_down_a_request_refused_for_another_reason() -> None:

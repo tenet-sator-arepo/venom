@@ -35,6 +35,7 @@ from venom_contracts.models import (
     ResolveVerdict,
     ScreenClick,
     Searched,
+    Setup,
     StructuredOutput,
     TaughtHowTo,
     TokenUsage,
@@ -48,9 +49,9 @@ from venom_reasoning.provider import Completion, ModelCall, Provider, ProviderEv
 
 log = logging.getLogger("venom.reasoning")
 
-STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched, "LearnVerdict": LearnVerdict, "Searched": Searched, "Blueprint": Blueprint, "Craft": Craft}
+STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": PlanDraft, "NextMove": NextMove, "TaughtHowTo": TaughtHowTo, "AnswerJudgement": AnswerJudgement, "GuardVerdict": GuardVerdict, "ResolveVerdict": ResolveVerdict, "Comprehension": Comprehension, "Digest": Digest, "Watched": Watched, "LearnVerdict": LearnVerdict, "Searched": Searched, "Blueprint": Blueprint, "Craft": Craft, "Setup": Setup}
 
-FITTED: frozenset[type[BaseModel]] = frozenset({Blueprint, Craft})
+FITTED: frozenset[type[BaseModel]] = frozenset({Blueprint, Craft, Setup})
 
 SHAPE_TRIES = 2
 
@@ -74,6 +75,19 @@ UNPLACED = frozenset({"less_than_equal", "greater_than_equal", "int_type", "int_
 WRITTEN_OUT = frozenset({"list_type", "dict_type", "model_type", "model_attributes_type"})
 FILL_ROUNDS = 4
 
+ACTION_KEYS: Mapping[str, frozenset[str]] = {
+    "run": frozenset({"command", "seconds"}),
+    "write": frozenset({"path", "content"}),
+    "edit": frozenset({"path", "find", "replace"}),
+    "read": frozenset({"path", "line"}),
+    "look": frozenset({"at"}),
+    "show": frozenset({"at", "program"}),
+    "hands": frozenset({"goal"}),
+    "need": frozenset({"need"}),
+    "get": frozenset({"name", "why", "command", "seconds"}),
+}
+UNSAID = "Going on with this piece"
+
 SERVICE_NAMES: Mapping[ConnectorService, str] = {"mail": "Mail", "calendar": "Calendar"}
 
 
@@ -85,9 +99,11 @@ class Limits:
     total: float = 120.0
 
 
-WORKSHOP_LIMITS = Limits(first_output=240.0, first_words=240.0, idle=120.0, total=900.0)
+WORKSHOP_LIMITS = Limits(first_output=600.0, first_words=600.0, idle=600.0, total=900.0)
 
-ROLE_LIMITS: Mapping[str, Limits] = {"watch": Limits(first_output=900.0, first_words=900.0, idle=180.0, total=1200.0), "blueprint": WORKSHOP_LIMITS, "craft": WORKSHOP_LIMITS}
+WORKSHOP_ROLES = frozenset({"setup", "blueprint", "craft"})
+
+ROLE_LIMITS: Mapping[str, Limits] = {"watch": Limits(first_output=900.0, first_words=900.0, idle=180.0, total=1200.0), "setup": WORKSHOP_LIMITS, "blueprint": WORKSHOP_LIMITS, "craft": WORKSHOP_LIMITS}
 
 
 class Reasoner:
@@ -113,6 +129,7 @@ class Reasoner:
         last = ReasoningError("internal", "The model could not answer.")
 
         awake = self._awake(models, request.role)
+        written_apart = request.role in WORKSHOP_ROLES
         for place, model in enumerate(awake, 1):
             hurried = draft is not None and place < len(awake)
             tries = SHAPE_TRIES if shape is not None and not hurried else 1
@@ -122,7 +139,7 @@ class Reasoner:
                 turns=turns,
                 max_output_tokens=request.max_output_tokens,
                 schema=None if shape is None else shape.model_json_schema(),
-                drafted=draft is not None,
+                drafted=draft is not None or written_apart,
                 seconds=limits.total if request.role in ROLE_LIMITS else None,
                 web=request.web,
             )
@@ -135,7 +152,7 @@ class Reasoner:
                         match event:
                             case TextChunk(text=text):
                                 if draft is None:
-                                    emitted = True
+                                    emitted = not written_apart
                                 else:
                                     draft.text += text
                                 yield ReasoningDelta(type="delta", text=text)
@@ -299,6 +316,8 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
     value = loose_json(text)
     if value is None:
         raise first
+    if shape is Craft:
+        value = spoken(value)
     try:
         return shape.model_validate_json(json.dumps(value))
     except ValidationError as error:
@@ -319,6 +338,22 @@ def completed(text: str, shape: type[BaseModel]) -> BaseModel:
         except ValidationError as error:
             first = error
     raise first
+
+
+def spoken(value: object) -> object:
+    if not isinstance(value, dict):
+        return value
+    answer = cast(dict[str, object], value)
+    if answer.get("say"):
+        return answer
+    if "actions" in answer or "done" in answer or "verdict" in answer:
+        return {**answer, "say": UNSAID}
+    keys = frozenset(answer) - {"kind"}
+    kind = next((name for name, wanted in ACTION_KEYS.items() if keys == wanted), None)
+    if kind is None:
+        return answer
+    log.info("a model gave one %s action by itself, so VENOM takes it as the whole step", kind)
+    return {"say": UNSAID, "actions": [{**answer, "kind": kind}]}
 
 
 def loose_json(text: str) -> object | None:

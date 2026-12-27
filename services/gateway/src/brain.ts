@@ -1,5 +1,5 @@
 import { AvailableEngines, ComprehendReply, DigestReply, DoctorReply, EmbeddingFailure, Embeddings, GuardReply, HearReply, JudgeReply, LearnReply, MoveLine, ResolveReply, SearchReply, SpeakReply, TeachReply, TurnEvent, WatchReply, type ComprehendRequest, type DigestRequest, type EmbeddingRequest, type EngineId, type GuardRequest, type HearRequest, type JudgeRequest, type LearnRequest, type MoveReply, type MoveRequest, type NextMove, type ResolveRequest, type SearchRequest, type SpeakRequest, type TeachRequest, type TurnRequest, type WatchRequest } from "@venom/contracts";
-import { BlueprintReply, CraftReply, type BlueprintRequest, type CraftRequest } from "@venom/contracts";
+import { BlueprintReply, CraftReply, SetupReply, type BlueprintRequest, type CraftRequest, type SetupRequest } from "@venom/contracts";
 import type { Embedder } from "@venom/memory";
 import type { z } from "zod";
 
@@ -14,6 +14,7 @@ export interface Brain {
   guard(request: GuardRequest, signal: AbortSignal): Promise<GuardReply>;
   resolve(request: ResolveRequest, signal: AbortSignal): Promise<ResolveReply>;
   comprehend(request: ComprehendRequest, signal: AbortSignal): Promise<ComprehendReply>;
+  setup(request: SetupRequest, signal: AbortSignal): Promise<SetupReply>;
   blueprint(request: BlueprintRequest, signal: AbortSignal): Promise<BlueprintReply>;
   craft(request: CraftRequest, signal: AbortSignal): Promise<CraftReply>;
   digest(request: DigestRequest, signal: AbortSignal): Promise<DigestReply>;
@@ -73,6 +74,7 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
   const guardEndpoint = new URL("/v1/guard", url);
   const resolveEndpoint = new URL("/v1/resolve", url);
   const comprehendEndpoint = new URL("/v1/comprehend", url);
+  const setupEndpoint = new URL("/v1/setup", url);
   const blueprintEndpoint = new URL("/v1/blueprint", url);
   const craftEndpoint = new URL("/v1/craft", url);
   const digestEndpoint = new URL("/v1/digest", url);
@@ -150,6 +152,10 @@ export function createBrainClient({ url, idleMs = 45_000, totalMs = 180_000, emb
 
     async resolve(request, signal) {
       return posted(resolveEndpoint, request, signal, resolveMs, ResolveReply);
+    },
+
+    async setup(request, signal) {
+      return posted(setupEndpoint, request, signal, workshopMs, SetupReply);
     },
 
     async blueprint(request, signal) {
