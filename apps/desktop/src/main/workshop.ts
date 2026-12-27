@@ -499,12 +499,16 @@ export class Workshop {
     }, pulseMs);
   }
 
-  #rest(job: string): void {
+  #still(): void {
     if (this.#pulse !== null) {
       clearTimeout(this.#pulse);
       this.#pulse = null;
     }
     this.#doing = null;
+  }
+
+  #rest(job: string): void {
+    this.#still();
     const view = this.#views.get(job);
     if (view !== undefined && (view.live !== null || view.ask !== null)) {
       this.#publish(view);
@@ -617,7 +621,6 @@ export class Workshop {
         sure = true;
       }
       await this.#build(site, signal);
-      await this.#mark(site);
     } catch (error) {
       if (!(error instanceof Pause)) {
         saved.state = "stopped";
@@ -632,6 +635,7 @@ export class Workshop {
         await this.#mark(site);
       }
       await this.#keep(site);
+      this.#still();
       this.#show(saved, saved.state, saved.line);
     }
   }
@@ -876,7 +880,9 @@ export class Workshop {
       saved.line = Object.keys(saved.stuck).length === 0 ? "Finished, and every piece was checked" : "Finished, with some pieces not solved. See the remarks";
       await writeFile(join(folder.root, "VENOM remarks.md"), remarksPaper(saved.blueprint.name, saved.blueprint.run, this.#remarks(saved)), "utf8");
     }
+    await this.#mark(site);
     await this.#keep(site);
+    this.#still();
     this.#show(saved, saved.state, saved.line);
   }
 
