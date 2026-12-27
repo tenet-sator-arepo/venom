@@ -211,6 +211,22 @@ describe("choosing how the work is made", () => {
 });
 
 describe("opening things in front of her", () => {
+  it("gives the project its own editor window and never takes over one she has open", async () => {
+    const started: { readonly exe: string; readonly args: readonly string[] }[] = [];
+    const editor = computer.programs.find((program) => program.exe === code) ?? null;
+    const project = "C:\\VENOM Projects\\Poster";
+    const file = `${project}\\src\\main.ts`;
+    const stage = stageOf({ place: home, openPath: async () => "", openPage: () => undefined, launch: (exe, args) => (started.push({ exe, args }), { stop: () => undefined }) });
+    await stage.begin({ job: "job-1", name: "Poster", folder: project, program: editor });
+    stage.file(file, 7, project, editor);
+    await stage.show(file, "Visual Studio Code", computer);
+    expect(started.filter(({ exe }) => exe === code).map(({ args }) => args)).toEqual([
+      ["--new-window", project],
+      ["--new-window", project, "--goto", `${file}:7`],
+      ["--new-window", project, "--goto", `${file}:1`],
+    ]);
+  });
+
   it("never starts something that runs when it only has to show it", async () => {
     const paths: string[] = [];
     const stage = stageOf({ place: home, openPath: async (path) => (paths.push(path), ""), openPage: () => undefined, launch: () => ({ stop: () => undefined }) });

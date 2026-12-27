@@ -22,7 +22,7 @@ export interface StageOptions {
 
 type Editor = { readonly folder: (folder: string) => string[]; readonly file: (path: string, line: number, folder: string) => string[] };
 
-const codeLike: Editor = { folder: (folder) => ["--reuse-window", folder], file: (path, line, folder) => ["--reuse-window", folder, "--goto", `${path}:${line}`] };
+const codeLike: Editor = { folder: (folder) => ["--new-window", folder], file: (path, line, folder) => ["--new-window", folder, "--goto", `${path}:${line}`] };
 const jetbrains: Editor = { folder: (folder) => [folder], file: (path, line) => ["--line", String(line), path] };
 const plain: Editor = { folder: () => [], file: (path) => [path] };
 const editors: Readonly<Record<string, Editor>> = {
@@ -64,11 +64,13 @@ function quoted(text: string): string {
 export function stageOf({ place, openPath, openPage, launch = launched }: StageOptions): Stage {
   let terminal: { readonly job: string; readonly stop: () => void } | null = null;
   let feed: string | null = null;
+  let project: string | null = null;
   const nothing = (): void => undefined;
   let written: Promise<unknown> = Promise.resolve();
 
   return {
     begin: async ({ job, name, folder, program }) => {
+      project = folder;
       if (terminal?.job === job) {
         return;
       }
@@ -111,7 +113,7 @@ export function stageOf({ place, openPath, openPage, launch = launched }: StageO
       }
       if (program?.exe != null) {
         const editor = page ? undefined : editorOf(program);
-        launch(program.exe, editor === undefined ? [at] : editor.file(at, 1, win32.dirname(at)), true, nothing);
+        launch(program.exe, editor === undefined ? [at] : editor.file(at, 1, project ?? win32.dirname(at)), true, nothing);
         return `Opened it in ${program.name}, in front of her.`;
       }
       if (page) {
