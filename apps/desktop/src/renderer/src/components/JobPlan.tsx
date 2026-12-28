@@ -4,11 +4,16 @@ import type { BuildPlan } from "../../../shared/build-view.ts";
 import { button } from "../ui.ts";
 import type { WorldJob } from "../world-view.ts";
 import { JobGrow } from "./JobGrow.tsx";
+import { JobLive } from "./JobLive.tsx";
+import { JobStand } from "./JobStand.tsx";
 import "../plan.css";
 
 export interface JobPlanProps {
   readonly job: WorldJob;
   readonly starting: boolean;
+  readonly adding: boolean;
+  readonly onFront: (front: boolean) => void;
+  readonly onUnderstood: () => void;
   readonly onRead: () => Promise<BuildPlan | null>;
   readonly onAdd: (words: string) => Promise<string | null>;
   readonly onIdea: (what: string, yes: boolean) => Promise<string | null>;
@@ -18,12 +23,13 @@ export interface JobPlanProps {
 
 const stateWords = { done: "Done", now: "Working on it", next: "Not started", stuck: "Not solved yet" } as const;
 
-export function JobPlan({ job, starting, onRead, onAdd, onIdea, onStart, onClose }: JobPlanProps) {
+export function JobPlan({ job, starting, adding, onFront, onUnderstood, onRead, onAdd, onIdea, onStart, onClose }: JobPlanProps) {
   const [plan, setPlan] = useState<BuildPlan | null>(null);
   const read = useRef(onRead);
   read.current = onRead;
   const ready = job.state === "ready";
   const changing = ready ? "" : job.line;
+  const change = useRef<HTMLDivElement>(null);
   const moved = `${job.state}:${job.stand?.done}:${job.stand?.total}:${job.stand?.at}`;
 
   useEffect(() => {
@@ -33,6 +39,12 @@ export function JobPlan({ job, starting, onRead, onAdd, onIdea, onStart, onClose
       here = false;
     };
   }, [moved]);
+
+  useEffect(() => {
+    if (adding) {
+      change.current?.querySelector("textarea")?.focus();
+    }
+  }, [adding]);
 
   const pieces = plan?.parts.reduce((sum, part) => sum + part.pieces.length, 0) ?? 0;
 
@@ -47,6 +59,8 @@ export function JobPlan({ job, starting, onRead, onAdd, onIdea, onStart, onClose
           </p>
         </header>
         <div className="plan-body">
+          {job.stand !== null && !ready && job.state !== "done" && <JobStand stand={job.stand} working={job.live !== null} />}
+          {job.live !== null && <JobLive live={job.live} onFront={onFront} />}
           {plan !== null && (
             <>
               <p className="plan-how">{plan.stack}</p>
@@ -97,11 +111,14 @@ export function JobPlan({ job, starting, onRead, onAdd, onIdea, onStart, onClose
             </>
           )}
         </div>
-        <div className="plan-change">
+        <div ref={change} className="plan-change">
           <JobGrow ideas={[]} open onAdd={onAdd} onIdea={onIdea} />
         </div>
         <footer>
           <small role="status">{ready ? "Nothing is made yet. The work begins when you press Start." : changing}</small>
+          <button type="button" className={button.compact} onClick={onUnderstood}>
+            What it understood
+          </button>
           <button type="button" className={button.secondary} onClick={onClose}>
             {ready ? "Later" : "Close"}
           </button>

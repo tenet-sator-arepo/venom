@@ -28,6 +28,7 @@ import { changeJob, changeRun, dropFromPlan, listJobs as readJobsFile, readPlan,
 import type { BuildAnswer } from "../shared/build-view.ts";
 import type { FindResult, Job, JobAsk, NewJob } from "../shared/bridge.ts";
 import { runCommand } from "./commands.ts";
+import { JobCover, type CoverWindow } from "./job-cover.ts";
 import { JobClock, type ClockState } from "./job-clock.ts";
 import { Workshop } from "./workshop.ts";
 import { choiceOf } from "./workshop-choices.ts";
@@ -264,6 +265,32 @@ function createCompanion(): BrowserWindow {
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   companionWindow = window;
   loadRenderer(window, "companion");
+  return window;
+}
+
+function createCover(broken: () => void): CoverWindow {
+  const window = new BrowserWindow({
+    title: "VENOM",
+    show: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    icon: appIcon,
+    webPreferences: securePreferences,
+  });
+  window.setAlwaysOnTop(true, "floating");
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.webContents.on("render-process-gone", broken);
+  loadRenderer(window, "job");
   return window;
 }
 
@@ -536,7 +563,10 @@ function wire(): void {
   });
   const beckon = new Beckon({ window: () => mainWindow, deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null) });
   tray = new VenomTray(appIcon, () => companion.reveal());
-  mainChanged = () => companion.mainChanged();
+  mainChanged = () => {
+    companion.mainChanged();
+    cover.mainChanged();
+  };
   const onboarding = new Onboarding({ api, device, complete: (session) => sessions.signIn(session) });
   let reported: string | null = null;
 
@@ -806,6 +836,40 @@ function wire(): void {
     return started.ok ? { ok: true } : { ok: false, reason: started.reason };
   };
   const stage = stageOf({ place: join(app.getPath("userData"), "shown"), openPath: (path) => shell.openPath(path), openPage: (address) => void openLink(address) });
+  const cover = new JobCover({
+    create: () => createCover(() => cover.broken()),
+    main: () => mainWindow,
+    workArea: () => displays.getDisplayMatching(mainWindow?.getNormalBounds() ?? displays.getPrimaryDisplay().bounds).workArea,
+    hold: (job, on) => builder.hold(job, on),
+    stop: (job) => builder.stop(job),
+    changed: (view) => broadcast(channels.coverChanged, view),
+  });
+  const tones = new Map<string, number>();
+  const wantCover = async (job: Job): Promise<BuildAnswer> => {
+    cover.want(job.id, job.tone);
+    const answer = await builder.press(job);
+    if (!answer.ok) {
+      cover.unwant(job.id);
+    }
+    return answer;
+  };
+  const eyes = eyesOf({
+    shrink: smaller,
+    frames: videoFrames,
+    watch: async (path) => {
+      const whole = await wholeVideo(path);
+      return whole === null ? null : gateway.watch({ job: "Judge the finished video: what is seen and heard, its rhythm, its words and anything broken.", name: basename(path), video: whole.data });
+    },
+  });
+  const useHands = handsOf({
+    start: (job) => gateway.startJob(job),
+    stop: (task) => gateway.stopTask(task, randomUUID()),
+    tasks: async () => {
+      const all = await gateway.tasks();
+      return all.ok ? all.list.tasks : [];
+    },
+    follow: (listener) => gateway.onEvent((event) => event.type === "task" && listener(event.task)),
+  });
   const builder = new Workshop({
     kept: join(app.getPath("userData"), "builds"),
     projects: projectsPlace((name) => app.getPath(name)),
@@ -822,31 +886,22 @@ function wire(): void {
       return gathered;
     },
     errand: onScreen,
-    look: eyesOf({
-      shrink: smaller,
-      frames: videoFrames,
-      watch: async (path) => {
-        const whole = await wholeVideo(path);
-        return whole === null ? null : gateway.watch({ job: "Judge the finished video: what is seen and heard, its rhythm, its words and anything broken.", name: basename(path), video: whole.data });
-      },
-    }),
-    hands: handsOf({
-      start: (job) => gateway.startJob(job),
-      stop: (task) => gateway.stopTask(task, randomUUID()),
-      tasks: async () => {
-        const all = await gateway.tasks();
-        return all.ok ? all.list.tasks : [];
-      },
-      follow: (listener) => gateway.onEvent((event) => event.type === "task" && listener(event.task)),
-    }),
+    look: (sight, signal) => (sight.kind === "screen" ? cover.unseen(() => eyes(sight, signal)) : eyes(sight, signal)),
+    hands: (goal, title, signal) => cover.out(() => useHands(goal, title, signal)),
     openPage: (address) => void openLink(address),
     openText: (path) => void openInNotepad(path),
     openFolder: (path) => void shell.openPath(path),
-    changed: (view) => broadcast(channels.buildChanged, view),
+    changed: (view) => {
+      broadcast(channels.buildChanged, view);
+      cover.follow(view, tones.get(view.job) ?? 0);
+    },
     working: (on) => workshopAwake.set(on ? "system" : "none"),
   });
   workshop = builder;
-  const beginJob = (job: Job): Promise<BuildAnswer> => (job.last === null ? builder.start(job) : onScreen(job));
+  const beginJob = (job: Job): Promise<BuildAnswer> => {
+    tones.set(job.id, job.tone);
+    return job.last === null ? builder.start(job) : onScreen(job);
+  };
   const jobOf = async (id: string): Promise<Job | undefined> => (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
   const stateOf = async (id: string): Promise<ClockState> => {
     const job = await jobOf(id);
@@ -896,6 +951,7 @@ function wire(): void {
       await removeJobFile(jobsFile, id);
       await dropFromPlan(planFile, id, jobsFile);
       await builder.forget(id);
+      cover.forget(id);
     }
   });
   handle(channels.understoodJob, async (id, understanding) => {
@@ -909,7 +965,7 @@ function wire(): void {
     if (job === undefined) {
       return { ok: false as const, reason: "That job is no longer saved." };
     }
-    return job.last === null ? builder.press(job) : onScreen(job);
+    return job.last === null ? wantCover(job) : onScreen(job);
   });
   handle(channels.builds, () => builder.views());
   handle(channels.stopBuild, (id) => (typeof id === "string" ? builder.stop(id) : undefined));
@@ -929,6 +985,14 @@ function wire(): void {
   handle(channels.chooseBuild, (id, choice) => (typeof id === "string" ? builder.choose(id, choiceOf(choice)) : { ok: false as const, reason: "That job is no longer saved." }));
   handle(channels.frontBuild, (id, front) => (typeof id === "string" ? builder.front(id, front === true) : { ok: false as const, reason: "That job is no longer saved." }));
   handle(channels.openBuild, (id, what) => (typeof id === "string" && (what === "folder" || what === "plan" || what === "remarks") ? builder.open(id, what) : undefined));
+  handle(channels.showCover, async (id) => {
+    const job = typeof id === "string" ? await jobOf(id) : undefined;
+    if (job !== undefined && (await builder.state(job.id)) === "building") {
+      cover.want(job.id, job.tone);
+    }
+  });
+  handle(channels.cover, () => cover.view);
+  handle(channels.coverAct, (act) => cover.act(act));
   handle(channels.jobPlan, () => readPlan(planFile, jobsFile));
   handle(channels.saveJobPlan, async (plan) => {
     const kept = await savePlan(planFile, plan, jobsFile);
@@ -980,6 +1044,7 @@ function wire(): void {
   app.on("before-quit", () => {
     companion.close();
     blocker.close();
+    cover.close();
     tray?.destroy();
     awake.set("none");
     clock.close();

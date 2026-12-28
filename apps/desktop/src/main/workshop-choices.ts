@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { buildLimits, type CraftAction, type Setup } from "@venom/contracts";
-import type { BuildChoice } from "../shared/build-view.ts";
+import type { BuildChoice, LiveAct } from "../shared/build-view.ts";
 import { computerWords, type Computer } from "./workshop-computer.ts";
 
 export const Chosen = z.object({
@@ -54,6 +54,24 @@ export function computerTold(computer: Computer, chosen: Chosen): string {
 
 export function installsOnComputer(command: string): boolean {
   return installs.test(command);
+}
+
+export function actOf(action: CraftAction): LiveAct {
+  switch (action.kind) {
+    case "write":
+    case "edit":
+      return "write";
+    case "run":
+    case "get":
+      return "run";
+    case "look":
+    case "show":
+    case "hands":
+      return "look";
+    case "read":
+    case "need":
+      return "read";
+  }
 }
 
 export function actionWords(action: CraftAction): string {

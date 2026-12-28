@@ -211,76 +211,6 @@ html[data-theme="light"] :is(.world, .guide, .plan) {
   box-shadow: inset 0 0 0 2px var(--hue, var(--world-neon));
 }
 
-.world-side {
-  position: absolute;
-  top: 86px;
-  right: 20px;
-  width: 330px;
-  max-height: calc(100% - 172px);
-  overflow: auto;
-  padding: 20px;
-  scrollbar-width: none;
-}
-
-.world-side h3 {
-  font-size: 21px;
-  line-height: 1.2;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.world-side h4 {
-  margin: 16px 0 6px;
-  font-weight: 700;
-}
-
-.world-side p,
-.world-side small {
-  color: var(--world-soft);
-}
-
-.world-side li {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 0;
-  border-top: 1px solid var(--world-line);
-}
-
-.world-side li small {
-  display: block;
-  font-size: 13.5px;
-}
-
-.world-line-now {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-}
-
-.world-built {
-  height: 12px;
-  margin: 14px 0 10px;
-  overflow: hidden;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--hue) 22%, transparent);
-}
-
-.world-built span {
-  display: block;
-  height: 100%;
-  background: var(--hue);
-  transition: width 0.4s;
-}
-
-.world-acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 16px;
-}
-
 .world-say {
   position: absolute;
   top: 92px;
@@ -389,15 +319,6 @@ html[data-theme="light"] :is(.world, .guide, .plan) {
 
   .world-dock {
     left: 20px;
-  }
-
-  .world-side {
-    top: auto;
-    right: 16px;
-    bottom: 76px;
-    left: 16px;
-    width: auto;
-    max-height: 40%;
   }
 }
 

@@ -1,6 +1,6 @@
 import type { Comprehension, Task, TaskStatus } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { cityOf, isActive, shortName, startWords, worldJobs, type WorldSight } from "../src/renderer/src/world-view.ts";
+import { cityOf, isActive, shortName, worldJobs, type WorldSight } from "../src/renderer/src/world-view.ts";
 import type { Job, JobRun } from "../src/shared/bridge.ts";
 import { withBuild, type BuildView } from "../src/shared/build-view.ts";
 import { emptyCalendar, withDay } from "../src/shared/job-calendar.ts";
@@ -8,7 +8,7 @@ import { emptyCalendar, withDay } from "../src/shared/job-calendar.ts";
 const now = new Date(2026, 11, 26, 8, 0);
 const job = (id: string, last: JobRun | null = null): Job => ({ id, title: id, description: `Do ${id}`, folder: null, files: [], notes: [], links: [], understanding: { deliverable: "song.wav" } as Comprehension, tone: 1, last, created_at: "2026-12-26T08:00:00Z" });
 const task = (id: string, status: TaskStatus, more: Partial<Task> = {}) => ({ id, status, checklist: [], asking: null, brief: null, ...more }) as Task;
-const build = (more: Partial<BuildView> = {}): BuildView => ({ job: "wallet", name: "Ovenna Wallet", state: "building", percent: 25, line: "Writing the ledger", folder: "x", facts: 3, unproved: 0, parts: [{ name: "Core", result: "Works", done: 5, total: 20 }], need: null, remarks: [], trouble: null, ideas: [], live: null, ask: null, stand: null, ...more });
+const build = (more: Partial<BuildView> = {}): BuildView => ({ job: "wallet", name: "Ovenna Wallet", state: "building", percent: 25, line: "Writing the ledger", folder: "x", facts: 3, unproved: 0, parts: [{ name: "Core", result: "Works", done: 5, total: 20 }], need: null, remarks: [], trouble: null, ideas: [], live: null, ask: null, stand: null, held: "no", stage: null, ...more });
 const sight = (more: Partial<WorldSight> = {}): WorldSight => ({ tasks: new Map(), builds: [], calendar: emptyCalendar, reading: new Set(), now, doing: () => null, asking: () => false, ...more });
 const see = (one: Job, more: Partial<WorldSight> = {}) => worldJobs([one], sight(more))[0];
 
@@ -24,8 +24,6 @@ describe("jobs as buildings", () => {
     expect(see(job("wallet"), { builds: [build({ state: "needs", need })] })).toMatchObject({ state: "waiting", need: { name: "Map key" } });
     const stopped = see(job("wallet"), { builds: [build({ state: "stopped" })] });
     expect(stopped).toMatchObject({ state: "unfinished", when: "Not finished" });
-    expect([startWords("unfinished"), startWords("ready"), startWords("done")]).toEqual(["Continue", "Start", "Do it again"]);
-    expect([startWords("unfinished", false), startWords("ready", false)]).toEqual(["Make the plan", "Make the plan"]);
     expect(see(job("wallet"))).toMatchObject({ planned: false, when: "No plan yet" });
     expect(see(job("wallet"), { builds: [build({ state: "ready", percent: 0 })] })).toMatchObject({ planned: true, state: "ready", when: "The plan is ready" });
     expect([isActive("waiting"), isActive("unfinished")]).toEqual([true, false]);

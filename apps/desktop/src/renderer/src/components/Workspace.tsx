@@ -306,6 +306,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
                 onIdea={(id, what, yes) => heard(bridge.answerIdea(id, what, yes))}
                 onReadPlan={(id) => bridge.buildPlan(id)}
                 onFront={(id, front) => void bridge.frontBuild(id, front)}
+                onShow={(id) => void bridge.showCover(id)}
                 onBuildOpen={(id, what) => void bridge.openBuild(id, what)}
                 doing={doingNow}
                 asking={askingNow}

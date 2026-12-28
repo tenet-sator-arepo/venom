@@ -22,6 +22,7 @@ export interface JobsPlaceProps {
   readonly onAdd: (id: string, words: string) => Promise<string | null>;
   readonly onIdea: (id: string, what: string, yes: boolean) => Promise<string | null>;
   readonly onFront: (id: string, front: boolean) => void;
+  readonly onShow: (id: string) => void;
   readonly onReadPlan: (id: string) => Promise<BuildPlan | null>;
   readonly onBuildOpen: (id: string, what: BuildPaper) => void;
   readonly doing: (taskId: string) => string | null;
@@ -57,7 +58,7 @@ function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onAdd, onIdea, onFront, onReadPlan, onBuildOpen, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
+export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onAdd, onIdea, onFront, onShow, onReadPlan, onBuildOpen, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [reading, setReading] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -367,6 +368,7 @@ export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onA
         onBuildStop={onBuildStop}
         onBuildOpen={onBuildOpen}
         onFront={onFront}
+        onShow={onShow}
         onReadPlan={onReadPlan}
         onGuide={onGuide}
         onAdd={onAdd}

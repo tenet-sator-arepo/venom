@@ -1,18 +1,8 @@
-.world-side .world-acts {
-  position: sticky;
-  bottom: -20px;
-  z-index: 1;
-  margin: 16px -20px -20px;
-  padding: 14px 20px 20px;
-  border-top: 1px solid var(--world-line);
-  background: var(--world-back);
-}
-
 .grow-ideas {
   margin-top: 16px;
 }
 
-:is(.world-side, .plan) .grow-ideas h4 {
+.plan .grow-ideas h4 {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -124,7 +114,7 @@
   box-shadow: none;
 }
 
-.world-side .grow-trouble {
+.grow-trouble {
   margin-top: 8px;
   color: var(--world-gold);
 }

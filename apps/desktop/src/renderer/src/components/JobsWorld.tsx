@@ -4,13 +4,12 @@ import type { Job } from "../../../shared/bridge.ts";
 import type { BuildPaper, BuildPlan, BuildView } from "../../../shared/build-view.ts";
 import { copyWeek, dayFrom, dayKey, dayMinutes, dayPlan, emptyDays, fillDays, lengthWords, mondayOf, monthDays, openAt, plannedMinutes, putDay, queueLimit, queueMinutes, ruledDays, takeOut, withDay, type DayRule, type JobCalendar } from "../../../shared/job-calendar.ts";
 import { button } from "../ui.ts";
-import { isActive, shortName, startWords, worldJobs, type WorldJob, type WorldPlace } from "../world-view.ts";
+import { isActive, shortName, worldJobs, type WorldJob, type WorldPlace } from "../world-view.ts";
 import { WorldScene, type WorldHit } from "../world-scene.ts";
 import { Icon } from "./Icon.tsx";
-import { JobGrow } from "./JobGrow.tsx";
-import { JobLive } from "./JobLive.tsx";
+import type { BoxPress } from "../box-view.ts";
+import { JobBoxes, type BoxTool } from "./JobBoxes.tsx";
 import { JobPlan } from "./JobPlan.tsx";
-import { JobStand } from "./JobStand.tsx";
 import "../world.css";
 
 export interface JobsWorldProps {
@@ -32,6 +31,7 @@ export interface JobsWorldProps {
   readonly onAdd: (id: string, words: string) => Promise<string | null>;
   readonly onIdea: (id: string, what: string, yes: boolean) => Promise<string | null>;
   readonly onFront: (id: string, front: boolean) => void;
+  readonly onShow: (id: string) => void;
   readonly onReadPlan: (id: string) => Promise<BuildPlan | null>;
   readonly onWatch: () => void;
   readonly onRemove: (id: string) => void;
@@ -56,6 +56,7 @@ const places: readonly { readonly id: WorldPlace; readonly name: string; readonl
 const lengths = [15, 30, 60, 120, dayMinutes] as const;
 const fullDay = "5 hours is the most for one day";
 const sayMs = 2400;
+const letterMs = 75;
 const clockMs = 30_000;
 
 const hued = (hue: string): CSSProperties => ({ "--hue": hue }) as CSSProperties;
@@ -73,111 +74,7 @@ function Row({ label, choices }: { readonly label: string; readonly choices: rea
   );
 }
 
-function Remove({ onRemove }: { readonly onRemove: () => void }) {
-  const [sure, setSure] = useState(false);
-  return sure ? (
-    <>
-      <button type="button" className={button.compact} onClick={() => setSure(false)}>
-        Keep it
-      </button>
-      <button type="button" className={button.destructive} onClick={onRemove}>
-        Delete it
-      </button>
-    </>
-  ) : (
-    <button type="button" className={button.icon} aria-label="Delete this job" title="Delete this job" onClick={() => setSure(true)}>
-      <Icon name="trash" className="h-4 w-4" />
-    </button>
-  );
-}
-
-function Side({ job, starting, onStart, onStop, onWatch, onOpen, onGuide, onAdd, onIdea, onFront, onPlan, onRemove }: { readonly job: WorldJob; readonly starting: boolean; readonly onStart: () => void; readonly onStop: () => void; readonly onWatch: () => void; readonly onOpen: (what: BuildPaper) => void; readonly onGuide: () => void; readonly onAdd: (words: string) => Promise<string | null>; readonly onIdea: (what: string, yes: boolean) => Promise<string | null>; readonly onFront: (front: boolean) => void; readonly onPlan: () => void; readonly onRemove: () => void }) {
-  const active = isActive(job.state);
-  return (
-    <aside className="world-glass world-side" style={hued(job.color)} aria-label={job.title}>
-      <h3>{job.title}</h3>
-      <p>{job.when}</p>
-      <div className="world-built" role="progressbar" aria-valuenow={job.percent} aria-valuemin={0} aria-valuemax={100}>
-        <span style={{ width: `${job.percent}%` }} />
-      </div>
-      <p className="world-line-now" title={job.line} aria-live="polite">
-        {job.line}
-      </p>
-      {job.stand !== null && job.state !== "ready" && job.state !== "done" && <JobStand stand={job.stand} working={job.live !== null} />}
-      {job.live !== null && <JobLive live={job.live} onFront={onFront} />}
-      <JobGrow key={job.id} ideas={job.ideas} open={job.papers} onAdd={onAdd} onIdea={onIdea} />
-      {job.remarks.length > 0 && (
-        <>
-          <h4>What remains, outside VENOM</h4>
-          <ul>
-            {job.remarks.map((remark) => (
-              <li key={remark.what}>
-                <span>
-                  <b>{remark.what}</b>
-                  <small>{remark.why}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {job.parts.length > 0 && (
-        <>
-          <h4>The parts</h4>
-          <ul>
-            {job.parts.map((part) => (
-              <li key={part.name} title={part.result}>
-                <span>{part.name}</span>
-                <span className="tabular-nums">
-                  {part.done}/{part.total}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <div className="world-acts">
-        {job.need !== null && (
-          <button type="button" className={button.primary} onClick={onGuide}>
-            Get the {job.need.name}
-          </button>
-        )}
-        {!active && !(job.state === "done" && job.papers) && (
-          <button type="button" className={button.primary} disabled={starting} onClick={onStart}>
-            {startWords(job.state, job.planned)}
-          </button>
-        )}
-        {active && job.taskId !== null && (
-          <button type="button" className={button.compact} onClick={onWatch}>
-            Watch it work
-          </button>
-        )}
-        {(job.state === "working" || (job.state === "waiting" && job.taskId === null) || (active && job.taskId !== null)) && (
-          <button type="button" className={button.destructive} onClick={onStop}>
-            <Icon name="stop" className="h-4 w-4" />
-            Stop
-          </button>
-        )}
-        {job.papers && (
-          <>
-            <button type="button" className={button.compact} onClick={onPlan}>
-              Read the plan
-            </button>
-            <button type="button" className={button.compact} onClick={() => onOpen("plan")}>
-              What it understood
-            </button>
-            <button type="button" className={button.compact} onClick={() => onOpen("folder")}>
-              Open the project
-            </button>
-          </>
-        )}
-        {!active && <Remove key={job.id} onRemove={onRemove} />}
-      </div>
-    </aside>
-  );
-}
-
-export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onFront, onReadPlan, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
+export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onFront, onShow, onReadPlan, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
   const [place, setPlace] = useState<WorldPlace>("city");
   const [now, setNow] = useState(() => new Date());
   const [length, setLength] = useState<number>(dayMinutes);
@@ -188,7 +85,7 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
   const [starting, setStarting] = useState(false);
   const [theme, setTheme] = useState(() => document.documentElement.dataset["theme"]);
   const [flat, setFlat] = useState(false);
-  const [reads, setReads] = useState<string | null>(null);
+  const [reads, setReads] = useState<{ readonly job: string; readonly adding: boolean } | null>(null);
   const planning = useRef<ReadonlySet<string>>(new Set());
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef<HTMLDivElement>(null);
@@ -196,7 +93,7 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
   const stroke = useRef<{ readonly days: Set<string>; readonly taking: boolean } | null>(null);
   const seen = useMemo(() => worldJobs(jobs, { tasks, builds, calendar, reading, now, doing, asking }), [asking, builds, calendar, doing, jobs, now, reading, tasks]);
   const chosen = seen.find((job) => job.id === picked) ?? seen.find((job) => job.need !== null) ?? seen.find((job) => isActive(job.state)) ?? seen[0] ?? null;
-  const shownPlan = seen.find((job) => job.id === reads && job.papers);
+  const shownPlan = seen.find((job) => job.id === reads?.job && job.papers);
   const today = dayKey(now);
   const needing = seen.filter((job) => job.need !== null);
 
@@ -214,7 +111,7 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
     if (said === null) {
       return;
     }
-    const timer = window.setTimeout(() => setSaid(null), sayMs);
+    const timer = window.setTimeout(() => setSaid(null), Math.max(sayMs, said.length * letterMs));
     return () => window.clearTimeout(timer);
   }, [said]);
 
@@ -223,9 +120,18 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
     planning.current = new Set(builds.filter((view) => view.state === "planning" || view.state === "asking").map((view) => view.job));
     if (ready !== undefined) {
       onPick(ready.job);
-      setReads(ready.job);
     }
   }, [builds, onPick]);
+
+  const troubles = useRef<ReadonlyMap<string, string> | null>(null);
+  useEffect(() => {
+    const told = troubles.current;
+    troubles.current = new Map(builds.flatMap(({ job, trouble }) => (trouble === null ? [] : [[job, trouble] as const])));
+    const fresh = told === null ? undefined : [...troubles.current].find(([job, trouble]) => told.get(job) !== trouble);
+    if (fresh !== undefined) {
+      setSaid(fresh[1]);
+    }
+  }, [builds]);
 
   const pick = (hit: WorldHit) => {
     if (hit.need !== undefined) {
@@ -313,6 +219,23 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
     }
   };
 
+  const press = (job: WorldJob, what: BoxPress) =>
+    ({
+      start: () => start(job.id),
+      guide: () => onGuide(job.id),
+      watch: onWatch,
+      show: () => onShow(job.id),
+      folder: () => onBuildOpen(job.id, "folder"),
+    })[what]();
+  const use = (job: WorldJob, tool: BoxTool) =>
+    ({
+      add: () => setReads({ job: job.id, adding: true }),
+      plan: () => setReads({ job: job.id, adding: false }),
+      folder: () => onBuildOpen(job.id, "folder"),
+      remove: () => onRemove(job.id),
+      stop: () => (job.taskId === null ? onBuildStop(job.id) : onStop(job.taskId)),
+    })[tool]();
+
   const chips: Choice[] = seen.map((job) => ({ key: job.id, words: shortName(job.title), on: job.id === chosen?.id, hue: job.color, press: () => onPick(job.id) }));
   const { queue } = calendar;
   const at = Math.min(stop, queue.length - 1);
@@ -379,24 +302,14 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
         ))}
       </nav>
       {place === "city" && chosen !== null && (
-        <Side
-          job={chosen}
-          starting={starting}
-          onStart={() => start(chosen.id)}
-          onStop={() => (chosen.taskId === null ? onBuildStop(chosen.id) : onStop(chosen.taskId))}
-          onWatch={onWatch}
-          onOpen={(what) => onBuildOpen(chosen.id, what)}
-          onGuide={() => onGuide(chosen.id)}
-          onAdd={(words) => onAdd(chosen.id, words)}
-          onIdea={(what, yes) => onIdea(chosen.id, what, yes)}
-          onFront={(front) => onFront(chosen.id, front)}
-          onPlan={() => setReads(chosen.id)}
-          onRemove={() => onRemove(chosen.id)}
-        />
+        <JobBoxes jobs={seen} chosen={chosen} theme={theme} starting={starting} onPick={onPick} onPress={press} onTool={use} onIdea={(id, what) => onIdea(id, what, true)} onSay={setSaid} />
       )}
       {shownPlan !== undefined && (
         <JobPlan
           job={shownPlan}
+          adding={reads?.adding === true}
+          onFront={(front) => onFront(shownPlan.id, front)}
+          onUnderstood={() => onBuildOpen(shownPlan.id, "plan")}
           starting={starting}
           onRead={() => onReadPlan(shownPlan.id)}
           onAdd={(words) => onAdd(shownPlan.id, words)}
@@ -413,7 +326,7 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
           {said}
         </p>
       )}
-      <div className="world-dock">
+      <div className={place === "city" ? "world-dock world-dock-city" : "world-dock"}>
         {place === "queue" ? (
           <>
             {queue.length > 0 && (

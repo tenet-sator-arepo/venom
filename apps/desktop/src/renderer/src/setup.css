@@ -167,7 +167,7 @@
   margin-top: 7px;
 }
 
-.world-side .live li {
+.live li {
   display: grid;
   grid-template-columns: 18px 1fr;
   justify-content: start;
@@ -200,7 +200,7 @@
   background: var(--world-gold);
 }
 
-.world-side .live li span {
+.live li span {
   min-width: 0;
   overflow-wrap: anywhere;
 }

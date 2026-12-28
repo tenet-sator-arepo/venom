@@ -9,7 +9,16 @@ export interface BuildPartView {
   readonly total: number;
 }
 
+export type LiveAct = "think" | "read" | "write" | "run" | "look";
+export type BuildHeld = "no" | "soon" | "yes";
+
+export interface PlanStage {
+  readonly at: 0 | 1 | 2 | 3;
+  readonly began: number;
+}
+
 export interface LiveStep {
+  readonly act: LiveAct;
   readonly words: string;
   readonly state: "done" | "failed" | "now" | "next";
 }
@@ -56,6 +65,8 @@ export interface BuildPlan {
 }
 
 export interface BuildView {
+  readonly held: BuildHeld;
+  readonly stage: PlanStage | null;
   readonly stand: BuildStand | null;
   readonly live: BuildLive | null;
   readonly ask: BuildAsk | null;
@@ -80,6 +91,15 @@ export type BuildAnswer = { readonly ok: true } | { readonly ok: false; readonly
 
 export function isBuilding(view: BuildView): boolean {
   return view.state === "planning" || view.state === "asking" || view.state === "building" || view.state === "needs";
+}
+
+export type CoverSize = "full" | "mini";
+export type CoverAct = "hold" | "resume" | "aside" | "corner" | "open" | "stop";
+
+export interface CoverView {
+  readonly size: CoverSize;
+  readonly tone: number;
+  readonly build: BuildView;
 }
 
 export function withBuild(views: readonly BuildView[], next: BuildView): BuildView[] {

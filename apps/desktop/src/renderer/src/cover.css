@@ -1,0 +1,161 @@
+.cover,
+.mini {
+  --cover-ink: #f2f7ff;
+  --cover-soft: #a5b2c4;
+  --cover-plate: #0d131c;
+  --cover-line: #2b3747;
+  --cover-near: rgba(6, 9, 16, 0.94);
+  --cover-far: rgba(6, 9, 16, 0.66);
+  color: var(--cover-ink);
+  font-family: "Bahnschrift", var(--font-sans);
+  user-select: none;
+}
+
+html[data-theme="light"] :is(.cover, .mini) {
+  --cover-ink: #0b1420;
+  --cover-soft: #4b5a6c;
+  --cover-plate: #ffffff;
+  --cover-line: #c6d1de;
+  --cover-near: rgba(244, 247, 251, 0.97);
+  --cover-far: rgba(236, 241, 247, 0.7);
+}
+
+.cover {
+  position: fixed;
+  inset: 0;
+}
+
+.cover::before {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 42%, var(--cover-near) 0 26%, var(--cover-far) 62%);
+  content: "";
+  transition: opacity 0.4s;
+}
+
+.cover-paused::before {
+  opacity: 0.45;
+}
+
+.cover canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.cover section {
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  width: min(560px, calc(100vw - 32px));
+  padding: 18px 20px;
+  border: 1px solid var(--cover-line);
+  border-radius: 20px;
+  background: var(--cover-plate);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  transform: translateX(-50%);
+}
+
+.cover h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.cover h1 i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+}
+
+.cover time {
+  margin-left: auto;
+  color: var(--cover-soft);
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cover p {
+  margin: 4px 0 14px;
+  overflow: hidden;
+  color: var(--cover-soft);
+  font-family: var(--font-mono);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cover section > div {
+  display: flex;
+  gap: 10px;
+}
+
+.cover button {
+  height: 46px;
+  padding: 0 20px;
+  border: 1px solid var(--cover-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--cover-plate) 90%, var(--cover-ink));
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cover button:hover {
+  border-color: var(--color-green-400);
+}
+
+.cover .cover-wide {
+  flex: 1;
+}
+
+.cover .cover-go {
+  border-color: transparent;
+  background: #2df06a;
+  color: #02200e;
+  font-weight: 800;
+}
+
+.mini {
+  position: fixed;
+  inset: 8px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  border: 4px solid #ffb020;
+  border-radius: 24px;
+  background: var(--cover-plate);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mini b {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.mini-working {
+  border-color: #2df06a;
+  animation: mini-beat 1.8s ease-in-out infinite;
+}
+
+@keyframes mini-beat {
+  50% {
+    border-color: #12b5ff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-working {
+    animation: none;
+  }
+
+  .cover::before {
+    transition: none;
+  }
+}

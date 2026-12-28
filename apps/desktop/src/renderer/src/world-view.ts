@@ -1,6 +1,6 @@
 import type { BuildIdea, BuildNeed, BuildRemark, Task } from "@venom/contracts";
 import type { Job } from "../../shared/bridge.ts";
-import type { BuildLive, BuildPartView, BuildStand, BuildView } from "../../shared/build-view.ts";
+import type { BuildHeld, BuildLive, BuildPartView, BuildStand, BuildState, BuildView, PlanStage } from "../../shared/build-view.ts";
 import { nextTime, type JobCalendar } from "../../shared/job-calendar.ts";
 
 export type WorldState = "ready" | "reading" | "working" | "held" | "waiting" | "done" | "unfinished";
@@ -11,6 +11,13 @@ export interface WorldJob {
   readonly id: string;
   readonly title: string;
   readonly color: string;
+  readonly body: string;
+  readonly glow: string;
+  readonly phase: BuildState | null;
+  readonly held: BuildHeld;
+  readonly stage: PlanStage | null;
+  readonly pieces: number;
+  readonly finished: number;
   readonly shape: WorldShape;
   readonly floors: number;
   readonly built: number;
@@ -41,6 +48,19 @@ export interface WorldSight {
 
 export const worldColors = ["#2ee6a8", "#ff5fa8", "#4fb0ff", "#ffb52e", "#b07bff", "#ff7a59"] as const;
 
+export const boxColors = [
+  { body: "#00a37a", glow: "#7dffd9" },
+  { body: "#ff2566", glow: "#ff9dbd" },
+  { body: "#0a7bff", glow: "#4fd2ff" },
+  { body: "#ff8a00", glow: "#ffd48a" },
+  { body: "#6a35ff", glow: "#c29bff" },
+  { body: "#f0461f", glow: "#ffb29b" },
+] as const;
+
+export function boxColor(tone: number): { readonly body: string; readonly glow: string } {
+  return boxColors[tone % boxColors.length] ?? boxColors[0];
+}
+
 const shapes: readonly WorldShape[] = ["twist", "disc", "box", "hex"];
 const mostFloors = 44;
 const usualFloors = 8;
@@ -50,10 +70,6 @@ const stateWords: Record<WorldState, string> = { ready: "Ready to start", readin
 
 export function isActive(state: WorldState): boolean {
   return state === "working" || state === "held" || state === "waiting";
-}
-
-export function startWords(state: WorldState, planned = true): string {
-  return !planned && (state === "unfinished" || state === "ready") ? "Make the plan" : state === "unfinished" ? "Continue" : state === "done" ? "Do it again" : "Start";
 }
 
 export function shortName(title: string, letters = 24): string {
@@ -103,6 +119,12 @@ export function worldJobs(jobs: readonly Job[], sight: WorldSight): readonly Wor
       id: job.id,
       title: build === undefined || build.parts.length === 0 ? job.title : build.name,
       color: worldColors[job.tone % worldColors.length] ?? worldColors[0],
+      ...boxColor(job.tone),
+      phase: build?.state ?? null,
+      held: build?.held ?? "no",
+      stage: build?.stage ?? null,
+      pieces: pieces === 0 ? usualFloors : pieces,
+      finished: build?.parts.reduce((total, part) => total + part.done, 0) ?? 0,
       shape: shapes[job.tone % shapes.length] ?? "box",
       floors,
       built: state === "done" ? floors : Math.min(floors - 1, Math.floor((percent / 100) * floors)),

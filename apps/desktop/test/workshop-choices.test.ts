@@ -193,6 +193,41 @@ describe("choosing how the work is made", () => {
     expect(lives.some((live) => live.piece === "Sketch" && live.steps.some((step) => step.words === "Write src/a.ts" && step.state === "now"))).toBe(true);
   });
 
+  it("pauses after the step it is on, keeps still, and goes on from the same step", async () => {
+    const shop = open([[run("one"), run("two")]], {
+      run: async (command) => {
+        ran.push(command);
+        if (command === "one") {
+          expect(shop.hold(job.id, true)).toEqual({ ok: true });
+        }
+        return { kind: "ran", ran: { command, output: "", code: 0, cut: false }, worked: true, summary: "" };
+      },
+    });
+    await shop.start(job);
+    await comes("asking");
+    shop.choose(job.id, { way: "In Photoshop", gets: [], front: false });
+    await vi.waitFor(() => expect(views.at(-1)?.held).toBe("yes"));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(ran).toEqual(["one"]);
+    shop.hold(job.id, false);
+    await comes("done");
+    expect(ran.slice(0, 2)).toEqual(["one", "two"]);
+    expect(views.at(-1)?.held).toBe("no");
+    expect(shop.hold(job.id, true).ok).toBe(false);
+  });
+
+  it("can be stopped while it is paused", async () => {
+    const shop = open([[run("one")]]);
+    await shop.start(job);
+    await comes("asking");
+    shop.hold(job.id, true);
+    shop.choose(job.id, { way: "In Photoshop", gets: [], front: false });
+    await vi.waitFor(() => expect(views.at(-1)?.held).toBe("yes"));
+    shop.stop(job.id);
+    expect(await comes("stopped")).toMatchObject({ held: "no" });
+    expect(ran).toEqual([]);
+  });
+
   it("works quietly the moment she turns watching off", async () => {
     let shop: Workshop | null = null;
     shop = open([[run("one")], [{ kind: "show", at: "poster.png", program: null }]], {
