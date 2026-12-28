@@ -1,7 +1,7 @@
 import type { Device, Message, Task, TaskStatus } from "@venom/contracts";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { answerWords, foldTitle, jobTitle, tookWords } from "../chat-folds.ts";
+import { answerWords, bareWords, foldTitle, jobTitle, tookWords } from "../chat-folds.ts";
 import { text } from "../ui.ts";
 import { eyeRing } from "./Decision.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -192,7 +192,7 @@ export function TaskFold({ task, request, messages, said, deviceId, devices, bod
         <span aria-hidden="true" className={`absolute top-3.5 bottom-3.5 left-3 w-[4px] rounded-full ${look.bar}`} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="truncate text-[16.5px] font-bold text-ink">{title}</span>
-          {answer !== null && <span className="line-clamp-2 text-[14.5px] leading-snug text-ink">{answer}</span>}
+          {answer !== null && <span className="line-clamp-2 text-[14.5px] leading-snug text-ink">{bareWords(answer)}</span>}
           {task !== null && (
             <span className={`mt-1.5 inline-flex self-start sm:hidden ${look.status}`}>
               <Icon name={look.icon} className="h-3.5 w-3.5" />

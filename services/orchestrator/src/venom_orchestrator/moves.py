@@ -61,6 +61,7 @@ QUICK: EngineId = "turbo"
 STUCK_MOVES = 2
 DOUBTED = "You were about to say done, but you have not made a single move for this job yet. An answer from an earlier job, your notes or your own knowledge may be old and is not enough. Look at the picture: say done only when what the user asked for is really there on the screen now, and write the words that show it into seen. Otherwise do the job now and choose its first move. What you were about to answer:"
 STARTING_MOVES = 1
+ENTRY_ROOM = 16_000
 READ_PART = 15_000
 TRAIL_TEXT = 40
 CLICKED_NAME = re.compile(r"mark \d+ '([^']*)'")
@@ -329,7 +330,7 @@ def trail(move: PastMove) -> str | None:
 
 
 def said(text: str) -> ConversationEntry:
-    return ConversationEntry(speaker="user", text=text)
+    return ConversationEntry(speaker="user", text=text[:ENTRY_ROOM])
 
 
 def past(number: int, move: PastMove) -> str:

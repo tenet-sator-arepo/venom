@@ -267,6 +267,7 @@ interface Turn {
   deadline: number;
   spent: TokenUsage;
   budget: number;
+  reached: number;
   failures: number;
   held: Held | null;
   hiccups: number;
@@ -812,6 +813,7 @@ export class GoalLoop {
       deadline: Date.now() + driving.work.totalMs,
       spent: addUsage(recalled.usage, known.usage),
       budget: driving.work.moves,
+      reached: 0,
       failures: 0,
       held: null,
       hiccups: 0,
@@ -830,6 +832,7 @@ export class GoalLoop {
     };
     await this.#room(driving);
     turn.deadline = Date.now() + driving.work.totalMs;
+    turn.reached = turn.on;
     const named = task.title === null && howto !== null ? await goals.track(task.account_id, task.id, task.checklist, howto.name).catch(() => null) : null;
     if (named !== null) {
       turn.task = named;
@@ -842,6 +845,12 @@ export class GoalLoop {
       if (Date.now() > turn.deadline) {
         await this.#end(driving, turn, "failed", timeUpWords(turn.task, Math.round(driving.work.totalMs / 60_000)), endBriefs.time);
         return;
+      }
+      if (turn.task.moves >= turn.budget && turn.on > turn.reached && turn.task.moves < this.#limits.jobMoves) {
+        turn.reached = turn.on;
+        turn.budget = turn.task.moves + driving.work.moves;
+        turn.deadline = Date.now() + driving.work.totalMs;
+        continue;
       }
       if (turn.task.moves >= turn.budget) {
         if (!(await this.#keepGoing(driving, turn))) {
@@ -1649,6 +1658,7 @@ export class GoalLoop {
     const carry = await this.#listen(driving, turn, keepGoingWords(turn.task, turn.task.moves, more));
     if (carry) {
       turn.budget = turn.task.moves + more;
+      turn.reached = turn.on;
     }
     return carry;
   }

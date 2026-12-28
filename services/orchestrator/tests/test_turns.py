@@ -296,6 +296,19 @@ TAUGHT = [
 ]
 
 
+async def test_still_answers_when_venom_has_learned_very_much() -> None:
+    many = [HowToChoice(number=number, name=f"Job {number}", app="Chrome", asked="look at every workflow " * 8, does=["Open the next repository and read its workflow file to the end"] * 40) for number in range(1, 41)]
+    left = [ResumableJob(number=number, title=None, goal="word " * 700) for number in (1, 2, 3)]
+    provider = ScriptedProvider({"quick": [question()], PRIMARY: [answer("It is app.", PRIMARY)]})
+    final = (await run(provider, turn("tell me the name of the one that hasn't", task_mode="loop", howtos=many, jobs=left)))[-1]
+
+    assert isinstance(final, TurnDone)
+    assert final.text == "It is app."
+    known = provider.calls[0].turns[0].text
+    assert all(f"\n{number}. Job {number} (Chrome)" in known for number in range(1, 41))
+    assert "; and more" in known
+
+
 async def test_picks_the_taught_howto_the_user_means_however_they_say_it() -> None:
     provider = ScriptedProvider({"quick": [structured('{"kind": "task", "howto": 2, "step_by_step": true}', "quick")]})
     events = await run(provider, turn("do my calculator thing, slowly please", task_mode="loop", howtos=TAUGHT))

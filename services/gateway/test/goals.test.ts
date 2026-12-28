@@ -1724,6 +1724,30 @@ describe("Definition of done 7 and 8: stop wins, and long goals ask to keep goin
     expect(near.stops).toHaveLength(1);
   });
 
+  it("does not ask while the job really moves on, and asks when it stays on the same step", async () => {
+    const limited = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { moves: 2, retryMs: 10 } });
+    const steps = ["Read the first file", "Read the second file", "Say what I found"];
+    limited.brain.script = handToLoop;
+    limited.brain.mover = movesWith([{ ...waiting, steps, on: 1 }, { ...waiting, on: 2 }, { ...waiting, on: 2 }, { ...waiting, on: 3 }, { ...waiting, on: 3 }, { ...waiting, on: 3 }, finished]);
+    accounts += 1;
+    const here = await signUpOverHttp(limited.base, environment.mailer, `goals-${accounts}@venom.test`, "goals secret word");
+    await call(limited.base, "PUT", "/v1/devices/current/capabilities", {
+      token: here.device_token,
+      body: { device_id: here.device.id, capabilities: { ...here.device.capabilities, screen_control: true } },
+    });
+    const near = await actingDevice(limited.base, here, { screen: notepad, speed: 20 });
+    try {
+      await call(limited.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Read both files" } });
+      const paused = (await near.until(venom("report", "Shall I keep going?"))) as MessageEvent;
+      expect(paused.message.text).toContain("I made 6 moves");
+      await call(limited.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "yes" } });
+      expect(((await near.until(goal("completed"))) as TaskEvent).task.moves).toBe(6);
+    } finally {
+      near.close();
+      await limited.stop();
+    }
+  }, drillMs);
+
   it("pauses after the move limit and carries on after a yes", async () => {
     const limited = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { moves: 2, retryMs: 10 } });
     limited.brain.script = handToLoop;
@@ -1737,7 +1761,7 @@ describe("Definition of done 7 and 8: stop wins, and long goals ask to keep goin
     const near = await actingDevice(limited.base, here, { screen: notepad, speed: 20 });
     try {
       await call(limited.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "Keep waiting" } });
-      const paused = (await near.until(venom("report", "I have made 2 moves"))) as MessageEvent;
+      const paused = (await near.until(venom("report", "Shall I keep going? I made 2 moves"))) as MessageEvent;
       expect(paused.message.text).toContain("Say yes for 2 more, or no to stop here.");
       await call(limited.base, "POST", "/v1/messages", { token: here.device_token, body: { text: "yes" } });
       const done = (await near.until(goal("completed"))) as TaskEvent;

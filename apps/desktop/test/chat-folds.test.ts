@@ -1,6 +1,6 @@
 import type { Message, Task } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { briefWords, foldTasks, foldTitle, isSettled, jobTitle } from "../src/renderer/src/chat-folds.ts";
+import { bareWords, briefWords, foldTasks, foldTitle, isSettled, jobTitle } from "../src/renderer/src/chat-folds.ts";
 
 const account = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e01";
 const laptop = "0199d2a0-7c1e-7a3b-9f2d-1a2b3c4d5e02";
@@ -117,5 +117,7 @@ describe("finished jobs fold into one box in the chat", () => {
     expect(briefWords({ ...task(done, "completed"), result: "Done. I opened Notepad and typed sed. It is still open." })).toBe("I opened Notepad and typed sed");
     expect(briefWords({ ...task(done, "completed"), result: `Done. ${"word ".repeat(40)}` })).toHaveLength(90);
     expect(briefWords({ ...task(done, "completed"), result: null })).toBeNull();
+    expect(briefWords({ ...task(done, "completed"), result: "Done. **shop** and `app` are hosted. More below." })).toBe("shop and app are hosted");
+    expect(bareWords("## Found\n- **shop**: hosted\n- app_dhdealz: 2 * 3")).toBe("Found\nshop: hosted\napp_dhdealz: 2 * 3");
   });
 });

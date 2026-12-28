@@ -45,6 +45,13 @@ export function tookWords(task: Task): string {
   return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
 }
 
+export function bareWords(text: string): string {
+  return text
+    .replace(/\*\*|__|`/gu, "")
+    .replace(/^(?:#{1,6}|[-*])\s+/gmu, "")
+    .trim();
+}
+
 export function answerWords(task: Task | null): string | null {
   const result = task?.result?.replace(/^Done\.\s*/u, "").trim() ?? "";
   return result.length === 0 ? null : result;
@@ -54,8 +61,8 @@ export function briefWords(task: Task): string | null {
   if (task.brief !== null) {
     return task.brief;
   }
-  const answer = answerWords(task);
-  if (answer === null) {
+  const answer = bareWords(answerWords(task) ?? "");
+  if (answer === "") {
     return null;
   }
   const first = answer.split(/(?<=[.!?])\s/u)[0] ?? answer;

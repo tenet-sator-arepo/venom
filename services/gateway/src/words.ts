@@ -310,7 +310,7 @@ export function goalFailedWords(task: Task, detail: string): string {
 }
 
 export function keepGoingWords(task: Task, made: number, more: number): string {
-  return `I have made ${moves(made)} on ${quoted(task.request_text)} and I am not done yet, so I paused. Shall I keep going? Say yes for ${more} more, or no to stop here.`;
+  return `Shall I keep going? I made ${moves(made)} and it is not finished yet: ${quoted(task.request_text)}. Say yes for ${more} more, or no to stop here.`;
 }
 
 function spent(minutes: number): string {
