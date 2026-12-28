@@ -135,6 +135,34 @@ describe("building a whole job in the workshop", () => {
     expect(again?.history).toHaveLength(1);
   });
 
+  it("takes the verdict that comes with the clean-up, but not when the clean-up fails", async () => {
+    let failing = true;
+    const shop = open((ask) => (ask.role === "builder" ? honest(ask) : ask.history.length === 0 ? craft({ actions: [run("prove")] }) : craft({ actions: [run("clean")], verdict: passed })), blueprint({ parts: [{ name: "Core", result: "Works", pieces: [piece("Setup")] }] }), {
+      run: async (command) => {
+        commands.push({ command, folder: undefined });
+        const code = command === "clean" && failing ? 1 : 0;
+        failing &&= command !== "clean";
+        return { kind: "ran", ran: { command, output: "ok", code, cut: false }, worked: true, summary: "" };
+      },
+    });
+    await shop.start(job);
+    await ends("done");
+    expect(commands.map((ran) => ran.command)).toEqual(["test", "prove", "clean", "clean"]);
+    expect(asked.filter((ask) => ask.role === "checker")).toHaveLength(3);
+  });
+
+  it("shows the builder the files it just wrote, so it need not read them again", async () => {
+    const big = "x".repeat(11_000);
+    let steps = 0;
+    const shop = open((ask) => (ask.role === "builder" && steps++ === 0 ? craft({ actions: [{ kind: "write", path: "big.txt", content: big }, { kind: "write", path: "small.txt", content: "one small file" }, run()] }) : honest(ask)));
+    await shop.start(job);
+    await ends("done");
+    const results = asked[1]?.history[0]?.results ?? "";
+    expect(results).toContain("2. Wrote small.txt, 1 lines. It holds exactly this now:\none small file");
+    expect(results).not.toContain("xxxx");
+    expect(results).toContain("exit code 0");
+  });
+
   it("stops the step at a refused command and never runs it", async () => {
     let first = true;
     const shop = open((ask) => {

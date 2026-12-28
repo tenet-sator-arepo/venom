@@ -69,6 +69,19 @@ export function grow(state: Growing, change: Blueprint, words: string, job: stri
   return change.parts;
 }
 
+export function together(adds: readonly string[]): string[] {
+  const taken: string[] = [];
+  let room: number = buildLimits.adding;
+  for (const words of adds) {
+    room -= words.length + (taken.length === 0 ? 0 : 2);
+    if (room < 0 && taken.length > 0) {
+      break;
+    }
+    taken.push(words);
+  }
+  return taken;
+}
+
 export function factsToTell(facts: readonly BuildFact[]): string[] {
   const told = facts.length <= factRoom ? facts : [...facts.slice(0, oldestFacts), ...facts.slice(oldestFacts - factRoom)];
   return told.map((fact) => fact.says);

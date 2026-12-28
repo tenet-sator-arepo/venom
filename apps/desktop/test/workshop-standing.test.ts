@@ -196,6 +196,77 @@ describe("going on after a stop", () => {
     expect(await readFile(join(view.folder, "Home.ts"), "utf8")).toBe("her own words");
   });
 
+  const closedAt = async (name: string, step: number, role: Ask["role"] = "builder"): Promise<void> => {
+    let dead = false;
+    const never = new Promise<never>(() => undefined);
+    const shop = open((ask) => {
+      if (dead) {
+        return never;
+      }
+      if (ask.piece.name === name && ask.role === role && ask.history.length === step) {
+        dead = true;
+        return never;
+      }
+      return ask.piece.name === name && ask.role === "builder" && role === "builder" ? craft({ say: `Step ${ask.history.length + 1}`, actions: [write(`${name}-${ask.history.length + 1}.ts`)] }) : honest(ask);
+    }, [plan()], { changed: (view) => void (dead || views.push(view)) });
+    await shop.start(job);
+    await vi.waitFor(() => expect(dead).toBe(true), { timeout: 5000 });
+    [views, asked, ran] = [[], [], []];
+  };
+
+  it("goes on at once from the same step when VENOM was closed in the middle of a piece, and checks nothing again", async () => {
+    await closedAt("Rooms", 2);
+    const later = open();
+    expect(await later.views()).toMatchObject([{ state: "stopped", stand: { done: 1, at: "Rooms", step: 2 } }]);
+    await later.press(job);
+    const done = await comes("done");
+    expect(planned).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ role: "builder", piece: { name: "Rooms" } });
+    expect(asked[0]?.history.map((step) => step.say)).toEqual(["Step 1", "Step 2"]);
+    expect(done.stand?.checked).toContain("Nothing changed");
+  });
+
+  it("knows the file it was writing when it was closed as its own work", async () => {
+    let writing = false;
+    const stuck = open((ask) => (ask.piece.name === "Rooms" && ask.role === "builder" ? craft({ say: "Two files", actions: [write("Rooms-1.ts"), prove] }) : honest(ask)), [plan()], {
+      changed: (view) => void (writing || views.push(view)),
+      run: async (command) => {
+        if ((asked.at(-1)?.piece.name ?? "") === "Rooms") {
+          writing = true;
+          return new Promise(() => undefined);
+        }
+        return { kind: "ran", ran: { command, output: "ok", code: 0, cut: false }, worked: true, summary: "" };
+      },
+    });
+    await stuck.start(job);
+    await vi.waitFor(() => expect(writing).toBe(true), { timeout: 5000 });
+    asked = [];
+    await open().press(job);
+    await comes("done");
+    expect(asked[0]).toMatchObject({ role: "builder", piece: { name: "Rooms" } });
+    expect(asked[0]?.history[0]?.results).toContain("not known which of its actions were carried out");
+  });
+
+  it("keeps what the checker already proved when VENOM was closed during the check", async () => {
+    await closedAt("Rooms", 1, "checker");
+    await open().press(job);
+    await comes("done");
+    expect(asked[0]).toMatchObject({ role: "checker", piece: { name: "Rooms" } });
+    expect(asked[0]?.history).toHaveLength(1);
+  });
+
+  it("shows that it goes on before it looks at the computer again", async () => {
+    await closedAt("Rooms", 1);
+    let line: string | undefined;
+    await open(honest, [], { computer: async () => {
+      await vi.waitFor(() => expect(views).not.toHaveLength(0));
+      line = views.at(-1)?.line;
+      return noComputer;
+    } }).press(job);
+    await comes("done");
+    expect(line).toBe("Going on from where it stopped");
+  });
+
   it("goes back to the check, not to the building, when it was stopped while checking", async () => {
     const shop = open((ask, signal) => (ask.role === "checker" ? waits(signal) : honest(ask)));
     await shop.start(job);

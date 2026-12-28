@@ -89,16 +89,17 @@ describe("commands for a project VENOM builds", () => {
     await rm(inside, { recursive: true, force: true });
   });
 
-  it("never hands her own keys and passwords on this computer to a project's commands", async () => {
+  it("never hands her own keys, or VENOM's own settings, to a project's commands", async () => {
     const hers = ["OPENROUTER_API_KEY", "GITHUB_TOKEN", "DB_PASSWORD", "AWS_SECRET_ACCESS_KEY", "OPENAI_APIKEY"];
+    const venoms = ["NODE_ENV", "NODE_ENV_ELECTRON_VITE", "ELECTRON_RENDERER_URL"];
     const harmless = ["VENOM_KEYBOARD", "NODE_USE_SYSTEM_CA"];
-    for (const name of [...hers, ...harmless]) {
+    for (const name of [...hers, ...venoms, ...harmless]) {
       vi.stubEnv(name, "private");
     }
     const done = await run("say-names", { folder });
     vi.unstubAllEnvs();
     const names = done.kind === "ran" ? done.ran.output.split(" ") : [];
-    expect(names.filter((name) => hers.includes(name))).toEqual([]);
+    expect(names.filter((name) => [...hers, ...venoms].includes(name))).toEqual([]);
     expect(names).toEqual(expect.arrayContaining(harmless));
   });
 

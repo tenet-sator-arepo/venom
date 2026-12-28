@@ -22,6 +22,7 @@ const lingerMs = 1500;
 const toolErrors = 'if ($_ -is [System.Management.Automation.ErrorRecord]) { if ("$($_.FullyQualifiedErrorId)" -like "NativeCommandError*") { $_.Exception.Message } else { $venomShown = $true; $_ } } else { $_ }';
 const freshPath = "$env:PATH = (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User'), $env:PATH) | Where-Object { $_ }) -join [IO.Path]::PathSeparator";
 const privateName = /(?:^|_)(?:\w*KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS?)(?:_|$)/iu;
+const ownName = /^(?:NODE_ENV|NODE_ENV_ELECTRON_VITE|ELECTRON_\w+)$/iu;
 const escapes = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
 function clip(text: string, limit = detailLimit): string {
@@ -43,7 +44,7 @@ function script(command: string, fresh: boolean): string {
 }
 
 export function withoutHers(all: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(all).filter(([name]) => !privateName.test(name)));
+  return Object.fromEntries(Object.entries(all).filter(([name]) => !privateName.test(name) && !ownName.test(name)));
 }
 
 function stopTree(pid: number | undefined): void {

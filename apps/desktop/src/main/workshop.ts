@@ -11,12 +11,12 @@ import { writeJson } from "./jobs-store.ts";
 import { actionWords, actOf, Chosen, chosenFrom, computerTold, installsOnComputer, nothingChosen, sameName } from "./workshop-choices.ts";
 import { noComputer, onHere, programNamed, type Computer } from "./workshop-computer.ts";
 import { FolderRefusal, withoutSecrets, WorkshopFolder } from "./workshop-folder.ts";
-import { factsToTell, grow, jobWords, proposalsOf, underway } from "./workshop-growth.ts";
+import { factsToTell, grow, jobWords, proposalsOf, together, underway } from "./workshop-growth.ts";
 import type { UseHands } from "./workshop-hands.ts";
 import { pieceKey, planPaper, proveFacts, remarksPaper, shelve, type FullSource } from "./workshop-papers.ts";
 import { namedPictures, sightOf, type Look } from "./workshop-sight.ts";
 import { editorHere, type Stage } from "./workshop-stage.ts";
-import { brokenIn, changesOf, changesTold, freshGoing, Going, numberOf, standOf, unsureStep, type Marks } from "./workshop-standing.ts";
+import { brokenIn, changesOf, changesTold, freshGoing, Going, numberOf, standOf, touchedBy, unsureStep, type Marks } from "./workshop-standing.ts";
 
 export interface GatheredSources {
   readonly texts: readonly FullSource[];
@@ -155,6 +155,7 @@ const printedRoom = 4000;
 const printedLines = 5;
 const shownSteps = 3;
 const growSteps = 20;
+const resultsRoom = buildLimits.results - 1200;
 const restWords = "VENOM worked five hours today. Start it again to go on.";
 const lostWords = "VENOM's thinking did not answer several times in a row. Everything finished is kept. Start it again in a moment.";
 const stuckWords = "Two pieces in a row could not be solved, so VENOM stopped before wasting more. Everything finished is kept.";
@@ -168,6 +169,18 @@ function notesOf(job: Job): string {
   const known = job.understanding;
   const read = known === null ? [] : [`Goal: ${known.goal}`, `She gets: ${known.deliverable}`, ...known.steps.map((step, index) => `Step ${index + 1}: ${step}`), ...known.files.map((file) => `${file.name}: ${file.about} ${file.points.join("; ")}`)];
   return clip([...job.notes.map((note) => `Her note: ${note}`), ...read].join("\n"), buildLimits.notes);
+}
+
+function echoOf(actions: readonly CraftAction[], most: number): Set<CraftAction> {
+  const shown = new Set<CraftAction>();
+  let room = most;
+  for (const action of actions) {
+    if (action.kind === "write" && action.content.length <= room) {
+      room -= action.content.length;
+      shown.add(action);
+    }
+  }
+  return shown;
 }
 
 export function remember(history: readonly CraftStep[]): CraftStep[] {
@@ -671,6 +684,9 @@ export class Workshop {
     if (known !== null && aim === "plan" && known.saved.adds.length > 0) {
       this.#show(known.saved, "planning", addingWords);
     }
+    if (known !== null && aim === "work") {
+      this.#show(known.saved, "building", known.saved.state === "ready" ? "Starting the work" : "Going on from where it stopped");
+    }
     const site = known === null ? await this.#begin(job, aim, signal) : { ...known, computer: await this.#options.computer(signal).catch(() => noComputer) };
     if (site === null) {
       return;
@@ -689,7 +705,9 @@ export class Workshop {
     saved.state = "stopped";
     saved.line = closedWords;
     await this.#note(site);
-    this.#show(saved, "building", going ? "Going on from where it stopped" : "Starting the work");
+    if (known === null) {
+      this.#show(saved, "building", "Starting the work");
+    }
     let sure = !going;
     try {
       await this.#stand(site);
@@ -743,11 +761,15 @@ export class Workshop {
     const { saved, folder } = site;
     this.#show(saved, "building", "Looking at where I stopped");
     const [before, now] = await Promise.all([this.#marked(saved.job), folder.marks()]);
-    const changes = before === null ? null : changesOf(before, now);
+    const mine = new Set(Object.values(saved.going).flatMap((going) => going.touching));
+    const changes = before === null ? null : changesOf(before, now).filter((change) => !mine.has(change.path));
     if (changes?.length === 0) {
       saved.checked = "I checked the files. Nothing changed since I stopped.";
       await this.#note(site);
       return;
+    }
+    for (const going of Object.values(saved.going)) {
+      going.looked = null;
     }
     const spots = this.#spots(saved);
     const finished = new Set(spots.filter((spot) => saved.finished[spot.key] !== undefined).map((spot) => spot.key));
@@ -933,13 +955,13 @@ export class Workshop {
 
   async #grow(site: Site, signal: AbortSignal, state: BuildState = "building"): Promise<void> {
     const { saved } = site;
-    for (let words = saved.adds[0]; words !== undefined; words = saved.adds[0]) {
-      const adding = words;
+    for (let batch = together(saved.adds); batch.length > 0; batch = together(saved.adds)) {
+      const adding = batch.join("\n\n");
       this.#show(saved, state, addingWords);
       const { blueprint } = await this.#patiently(signal, () => this.#options.plan({ job: jobWords(saved.words, saved.added), notes: "", sources: [], adding: { words: adding, plan: underway(saved) }, computer: computerTold(site.computer, saved.chosen) }, signal));
       const parts = grow(saved, blueprint, adding, saved.words);
-      saved.adds.shift();
-      saved.added.push(adding);
+      saved.adds.splice(0, batch.length);
+      saved.added.push(...batch);
       await this.#keep(site);
       this.#show(saved, state, parts.length === 0 ? "Heard. The coming work follows it" : `Added to the plan: ${parts.map((part) => part.name).join(", ")}`);
     }
@@ -1002,9 +1024,11 @@ export class Workshop {
         }
         going.phase = "check";
         going.summary = built.summary;
+        going.looked = null;
         await this.#note(site);
       }
-      const verdict = await this.#checker(site, spot, signal);
+      const verdict = await this.#checker(site, spot, signal, going);
+      going.looked = null;
       if (verdict.passed) {
         delete saved.going[spot.key];
         return { kind: "passed", summary: clip(going.summary, 190) };
@@ -1023,10 +1047,13 @@ export class Workshop {
       this.#show(site.saved, "building", craft.say);
       going.step += 1;
       going.history = [...remember(going.history), { say: craft.say, results: clip(unsureStep(craft.actions), buildLimits.results) }];
+      going.touching = touchedBy(craft.actions);
       await this.#note(site);
       const { results, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
       sight = pictures;
       going.history = [...going.history.slice(0, -1), { say: craft.say, results }];
+      going.touching = [];
+      await this.#mark(site);
       await this.#note(site);
       if (asked.length > 0) {
         return { kind: "needs", keys: asked };
@@ -1038,21 +1065,30 @@ export class Workshop {
     return { kind: "stuck", why: "It was not finished after many steps." };
   }
 
-  async #checker(site: Site, spot: Spot, signal: AbortSignal): Promise<CraftVerdict> {
-    const history: CraftStep[] = [];
-    let proved = false;
+  async #checker(site: Site, spot: Spot, signal: AbortSignal, going: Going | null = null): Promise<CraftVerdict> {
+    const history: CraftStep[] = [...(going?.looked?.history ?? [])];
+    let proved = going?.looked?.proved ?? false;
     let sight: readonly string[] = [];
-    for (let step = 1; step <= workshopLimits.checkerSteps; step += 1) {
+    for (let step = history.length + 1; step <= workshopLimits.checkerSteps; step += 1) {
       const { craft, refused } = await this.#think(site, spot, "checker", null, history, sight, signal);
       this.#show(site.saved, "building", `Checking: ${craft.say}`);
-      if (craft.verdict !== null && (proved || !craft.verdict.passed) && craft.actions.length === 0) {
+      const ready = craft.verdict !== null && (proved || (!craft.verdict.passed && craft.actions.length === 0));
+      if (craft.verdict !== null && ready && craft.actions.length === 0) {
         return craft.verdict;
       }
       const carried = await this.#carry(site, craft, refused, "checker", spot, signal);
+      if (craft.verdict !== null && ready && carried.worked && carried.pictures.length === 0) {
+        return craft.verdict;
+      }
       proved ||= carried.proved;
       sight = carried.pictures;
       const early = craft.verdict === null ? "" : "\nYour verdict was not taken: run the proof yourself first, then answer with the verdict and no actions.";
       history.push({ say: craft.say, results: clip(carried.results + early, buildLimits.results) });
+      if (going !== null) {
+        going.looked = { history: [...history], proved };
+        await this.#mark(site);
+        await this.#note(site);
+      }
     }
     return { passed: false, found: "The checker could not reach a verdict.", fixes: ["Make the proof of this piece quick and clear to run, then prove it again."] };
   }
@@ -1098,7 +1134,8 @@ export class Workshop {
     const told: string[] = [];
     const pictures: string[] = [];
     const speaking = craft.actions.filter((action) => action.kind === "read" || action.kind === "run" || action.kind === "look" || action.kind === "hands").length;
-    const room = Math.floor((buildLimits.results - 1200) / Math.max(1, speaking));
+    const echoed = role === "builder" ? echoOf(craft.actions, resultsRoom * (speaking === 0 ? 1 : 0.6)) : new Set<CraftAction>();
+    const room = Math.floor((resultsRoom - [...echoed].reduce((sum, action) => sum + (action.kind === "write" ? action.content.length : 0), 0)) / Math.max(1, speaking));
     let proved = false;
     const before = (this.#doing?.steps ?? []).filter((step) => step.state === "done" || step.state === "failed").slice(-1);
     if (this.#doing !== null) {
@@ -1117,7 +1154,7 @@ export class Workshop {
       const done: Acted = because === undefined ? await this.#act(site, action, role, room, spot, pictures.length, signal) : { words: because, worked: false, asked: null };
       site.saved.worked.ms += Math.max(0, this.#now().getTime() - started - this.#waited);
       this.#tick(before.length + index, done.worked ? "done" : "failed");
-      told.push(`${index + 1}. ${done.words}`);
+      told.push(`${index + 1}. ${done.words}${action.kind === "write" && done.worked && echoed.has(action) ? ` It holds exactly this now:\n${action.content}` : ""}`);
       pictures.push(...(done.pictures ?? []));
       if (done.asked !== null) {
         return { results: told.join("\n"), worked: false, proved, asked: [done.asked], pictures };

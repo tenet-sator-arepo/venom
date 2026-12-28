@@ -106,6 +106,22 @@ describe("adding to a job while VENOM works on it", () => {
     expect(await readFile(join(done.folder, "VENOM plan.md"), "utf8")).toContain("Colour (no longer wanted)");
   });
 
+  it("puts everything she added in the meantime into the plan with one thought", async () => {
+    let shop: Workshop | null = null;
+    shop = open(async (ask) => {
+      if (ask.role === "builder" && ask.piece.name === "Sketch") {
+        await shop?.add(job, "A dark version");
+        await shop?.add(job, "A ticket");
+        await shop?.add(job, "long ".repeat(399));
+      }
+      return honest(ask);
+    }, [plan(), plan({ parts: [part("More", "Dark", "Ticket")] })]);
+    await shop.start(job);
+    await ends("done");
+    expect(planned.slice(1).map((ask) => ask.adding?.words)).toEqual(["A dark version\n\nA ticket", "long ".repeat(399).trim()]);
+    expect(made()).toEqual(["Sketch", "Colour", "Dark", "Ticket"]);
+  });
+
   it("opens a finished job again for something new, also after a restart of VENOM", async () => {
     await open(honest, [plan()]).start(job);
     await ends("done");
