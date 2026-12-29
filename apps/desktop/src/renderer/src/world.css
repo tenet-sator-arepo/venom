@@ -56,14 +56,14 @@ html[data-theme="light"] :is(.world, .guide, .plan) {
   text-align: center;
   white-space: nowrap;
   font-weight: 700;
-  text-shadow: 0 0 8px var(--world-back), 0 0 3px var(--world-back);
+  text-shadow: 0 0 2px var(--world-back), 0 0 5px var(--world-back), 0 0 5px var(--world-back), 0 0 12px var(--world-back);
 }
 
 .world-tag small {
   display: block;
   font-size: 13px;
-  font-weight: 500;
-  color: var(--world-soft);
+  font-weight: 600;
+  color: color-mix(in srgb, var(--world-ink) 80%, var(--world-soft));
 }
 
 .world-tag-on {
@@ -126,6 +126,11 @@ html[data-theme="light"] :is(.world, .guide, .plan) {
 .world-top p {
   margin-top: 3px;
   color: var(--world-soft);
+}
+
+.world-top > button:not(:last-child) {
+  background: var(--world-glass);
+  backdrop-filter: blur(14px);
 }
 
 .world-bell {

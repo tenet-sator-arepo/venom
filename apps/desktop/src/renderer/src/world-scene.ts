@@ -1,7 +1,7 @@
-import { AdditiveBlending, BoxGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, ExtrudeGeometry, Fog, GridHelper, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, NoToneMapping, OctahedronGeometry, PerspectiveCamera, PMREMGenerator, PointLight, Raycaster, Scene, Shape, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D } from "three";
+import { AdditiveBlending, BoxGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, ExtrudeGeometry, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, NoToneMapping, OctahedronGeometry, PerspectiveCamera, PMREMGenerator, PointLight, Raycaster, Scene, Shape, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { closeAt, dayFrom, dayKey, dayMinutes, dayPlan, lastDayOf, lengthWords, mondayOf, monthDays, openAt, plannedMinutes, weekdayNames, weekdayOf, type JobCalendar } from "../../shared/job-calendar.ts";
-import { beam, deck, Ocean, seaLimits } from "./ocean.ts";
+import { beam, deck, Ocean, seaLimits, type Island } from "./ocean.ts";
 import { apart, cityOf, crowdScale, Pace, paceLimits, shortName, type WorldJob, type WorldPlace } from "./world-view.ts";
 
 export interface WorldSceneView {
@@ -36,15 +36,19 @@ interface Tag {
 
 const looks: Record<WorldPlace, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number] }> = {
   city: { from: [0, 7, 25.2], to: [0, 4.05, 0] },
-  queue: { from: [0, 8.4, 13.4], to: [0, 0.2, 0] },
-  week: { from: [-0.4, 5.4, 18.6], to: [-0.4, 1.75, 0] },
-  month: { from: [-0.4, 13.4, 8.6], to: [-0.4, 0, 0.75] },
+  queue: { from: [0, 7, 15.4], to: [0, 1.5, 0] },
+  week: { from: [-0.4, 5.6, 18.6], to: [-0.4, 1.9, 0] },
+  month: { from: [-0.4, 10.3, 13.4], to: [-0.4, 0.75, 0.2] },
 };
 const spots = [[0, 0], [-6.7, 1.9], [6.3, 2.1], [-4.4, -6], [4.9, -6], [-11.2, -3.4], [11.2, -3.2], [-10, -8.4], [10, -8.8]] as const;
 const gold = "#ffc940";
 const neon = "#5dff95";
 const floorHeight = 0.17;
 const bigOf = (job: WorldJob): number => 1.2 + Math.min(1.1, job.floors / 40);
+const dayPlace = (index: number): { readonly turn: number; readonly x: number; readonly z: number } => {
+  const turn = (index - 3) * 0.2;
+  return { turn, x: Math.sin(turn) * 10.5, z: 9.5 - Math.cos(turn) * 10.5 };
+};
 const heightOf = (minute: number): number => ((minute - openAt) / 60) * 0.42 + 0.12;
 
 function painted(width: number, height: number, draw: (brush: CanvasRenderingContext2D) => void): CanvasTexture {
@@ -146,22 +150,10 @@ export class WorldScene {
     this.#view = view;
     this.#light = document.documentElement.dataset["theme"] === "light";
     this.#clear();
-    const ground = new Color(this.#light ? "#e8f5ec" : "#030a06");
-    this.#scene.background = ground;
-    this.#scene.fog = new Fog(ground, 24, 48);
     this.#scene.environmentIntensity = this.#light ? 0.62 : 0.3;
     this.#fill.intensity = this.#light ? 0 : 26;
-    const sea = view.place === "city";
-    this.#ocean.group.visible = sea;
-    if (sea) {
-      this.#scene.background = new Color(this.#light ? "#e4f6ec" : "#010603");
-      this.#scene.fog = null;
-      const jobs = cityOf(view.jobs, view.picked);
-      const towers = jobs.map((job, index) => ({ x: spots[index]?.[0] ?? 0, z: spots[index]?.[1] ?? 0, wide: bigOf(job) * 1.76 * crowdScale(jobs.length), color: job.color }));
-      this.#ocean.show(this.#light, towers);
-    } else {
-      this.#ground();
-    }
+    this.#scene.background = new Color(this.#light ? "#e4f6ec" : "#010603");
+    this.#ocean.show(this.#light, this.#islands(view));
     ({ city: () => this.#city(view), queue: () => this.#queue(view), week: () => this.#week(view), month: () => this.#month(view) })[view.place]();
   }
 
@@ -188,6 +180,10 @@ export class WorldScene {
 
   #glass(opacity: number): MeshStandardMaterial {
     return new MeshStandardMaterial({ color: this.#light ? "#ffffff" : "#0d3a1f", roughness: 0.35, metalness: 0, transparent: true, opacity, envMapIntensity: this.#light ? 0.7 : 0.4, depthWrite: false });
+  }
+
+  #metal(): MeshStandardMaterial {
+    return new MeshStandardMaterial({ color: this.#light ? "#33443c" : "#0b110e", roughness: 0.32, metalness: 0.7, envMapIntensity: this.#light ? 0.9 : 0.7 });
   }
 
   #put(shape: BufferGeometry, skin: Material, at: readonly [number, number, number] = [0, 0, 0], into: Object3D = this.#world): Mesh {
@@ -231,12 +227,16 @@ export class WorldScene {
     return tag;
   }
 
-  #ground(): void {
-    this.#put(new CircleGeometry(30, 64), new MeshStandardMaterial({ color: this.#light ? "#d3eedb" : "#041009", roughness: 0.85, metalness: 0, envMapIntensity: this.#light ? 0.9 : 0.25 }), [0, -0.02, 0]).rotation.x = -Math.PI / 2;
-    const grid = new GridHelper(60, 60, this.#light ? "#6fbf8b" : "#1b7a42", this.#light ? "#b4dcc2" : "#0b2c18");
-    grid.material.transparent = true;
-    grid.material.opacity = 0.55;
-    this.#world.add(grid);
+  #islands(view: WorldSceneView): readonly Island[] {
+    if (view.place === "city") {
+      const jobs = cityOf(view.jobs, view.picked);
+      return jobs.map((job, index) => ({ x: spots[index]?.[0] ?? 0, z: spots[index]?.[1] ?? 0, wide: bigOf(job) * 1.76 * crowdScale(jobs.length), color: job.color }));
+    }
+    if (view.place === "week") {
+      const today = weekdayOf(view.today);
+      return weekdayNames.map((_, index) => ({ ...dayPlace(index), wide: 0.95, color: view.week === 0 && index === today ? neon : "#1c7a45" }));
+    }
+    return [];
   }
 
   #city(view: WorldSceneView): void {
@@ -398,9 +398,7 @@ export class WorldScene {
     const tall = heightOf(closeAt);
     for (const [index, name] of weekdayNames.entries()) {
       const day = dayFrom(monday, index);
-      const turn = (index - 3) * 0.2;
-      const x = Math.sin(turn) * 10.5;
-      const z = 9.5 - Math.cos(turn) * 10.5;
+      const { turn, x, z } = dayPlace(index);
       const now = dayKey(day) === dayKey(view.today);
       const over = day < dayFrom(view.today);
       const plan = dayPlan(view.calendar, day);
@@ -409,7 +407,9 @@ export class WorldScene {
       tower.position.set(x, 0, z);
       tower.rotation.y = -turn;
       this.#world.add(tower);
-      this.#touchable(this.#put(new BoxGeometry(1.35, tall, 1.05), this.#glass(this.#light ? 0.35 : 0.3), [0, tall / 2, 0], tower), { day });
+      this.#put(tile(1.72, 0.16, 1.42), this.#metal(), [0, -0.05, 0], tower);
+      this.#wire(tile(1.72, 0.16, 1.42), now ? neon : this.#light ? "#3d9c62" : "#2a9a58", now ? 1 : 0.7, [0, -0.05, 0], tower);
+      this.#touchable(this.#put(new BoxGeometry(1.35, tall, 1.05), this.#glass(this.#light ? 0.6 : 0.62), [0, tall / 2, 0], tower), { day });
       this.#wire(new BoxGeometry(1.35, tall, 1.05), now ? neon : this.#light ? "#3d9c62" : "#2a9a58", now ? 1 : 0.45, [0, tall / 2, 0], tower);
       for (let minute = openAt + 60; minute < closeAt; minute += 60) {
         this.#put(new BoxGeometry(minute % 180 === 0 ? 0.3 : 0.12, 0.012, 0.012), this.#solid("#6dffa4", 0.6), [-0.55, heightOf(minute), 0.54], tower);
@@ -417,7 +417,7 @@ export class WorldScene {
       for (const block of plan) {
         const color = view.jobs.find((job) => job.id === block.job)?.color ?? neon;
         const high = Math.max(0.05, (block.minutes / 60) * 0.42 - 0.035);
-        this.#touchable(this.#put(new BoxGeometry(1.18, high, 0.9), this.#solid(color, 0.55, over ? 0.4 : 0.96), [0, heightOf(block.start + block.minutes / 2), 0], tower), { day, start: block.start });
+        this.#touchable(this.#put(new BoxGeometry(1.18, high, 0.9), this.#solid(color, 0.55, over ? 0.4 : 0.96), [0, heightOf(block.start + block.minutes / 2), 0], tower), { day, start: block.start }).renderOrder = 1;
       }
       if (used >= dayMinutes) {
         this.#glow(neon, 1.6, [0, tall + 0.05, 0], tower, 0.6);
@@ -434,7 +434,7 @@ export class WorldScene {
     const offset = weekdayOf(days[0] ?? view.today);
     const rows = Math.ceil((offset + days.length) / 7);
     for (const [index, name] of weekdayNames.entries()) {
-      this.#tag("", name, new Vector3((index - 3) * 1.62, 0.15, -(rows / 2) * 1.42 - 0.8));
+      this.#tag("", name, new Vector3((index - 3) * 1.62, 0.15, -(rows / 2) * 1.42 - 1.7));
     }
     const ends = view.jobs.map((job) => ({ job, last: lastDayOf(view.calendar, job.id) })).filter(({ last }) => last !== null);
     for (const [index, day] of days.entries()) {
@@ -493,7 +493,7 @@ export class WorldScene {
     }
     this.#held.moved ||= Math.abs(event.clientX - this.#held.x) > 5;
     const spin = this.#held.spin + (event.clientX - this.#held.x) * 0.006;
-    this.#spin = this.#view?.place === "city" ? Math.max(-seaLimits.sway, Math.min(seaLimits.sway, spin)) : spin;
+    this.#spin = Math.max(-seaLimits.sway, Math.min(seaLimits.sway, spin));
   };
 
   readonly #up = (event: PointerEvent): void => {
@@ -509,11 +509,11 @@ export class WorldScene {
     this.#frame = requestAnimationFrame(this.#draw);
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     const passed = ms - this.#drawn;
-    if (this.#view === null || width === 0 || height === 0 || document.hidden || (this.#view.place === "city" && passed < paceLimits.restMs)) {
+    if (this.#view === null || width === 0 || height === 0 || document.hidden || passed < paceLimits.restMs) {
       return;
     }
     this.#drawn = ms;
-    if (this.#view.place === "city" && this.#pace.add(passed)) {
+    if (this.#pace.add(passed)) {
       this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.#pace.level === 1 ? 1 : 0.75));
       this.#ocean.rest(this.#pace.level);
       this.#size = "";
@@ -543,7 +543,7 @@ export class WorldScene {
       const seen = at.clone().project(this.#camera);
       return { element, seen, x: ((seen.x + 1) / 2) * width, y: ((1 - seen.y) / 2) * height, wide: element.offsetWidth, high: element.offsetHeight };
     });
-    const heights = this.#view.place === "city" ? apart(plates) : plates.map(({ y }) => y);
+    const heights = this.#view.place === "city" || this.#view.place === "queue" ? apart(plates) : plates.map(({ y }) => y);
     for (const [index, { element, seen, x, y }] of plates.entries()) {
       element.style.transform = `translate(-50%, -50%) translate(${x}px, ${heights[index] ?? y}px)`;
       element.style.visibility = seen.z < 1 ? "visible" : "hidden";
