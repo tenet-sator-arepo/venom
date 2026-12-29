@@ -1,6 +1,6 @@
 import { nothingChanged, Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, worksSameBox } from "../src/loop.ts";
+import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -51,6 +51,23 @@ describe("working the same box again and again", () => {
     expect(worksSameBox(typing, seen, [typed(2, "11"), clicked(2), clicked(1), typed(2, "110"), clicked(2)])).toBe(false);
     expect(worksSameBox(onMark(2), seen, [clicked(2), clicked(2), clicked(2), clicked(2)])).toBe(false);
     expect(worksSameBox(typing, seen, [typed(4, "a"), typed(4, "b"), typed(4, "c"), typed(4, "d")])).toBe(false);
+  });
+});
+
+describe("leaving a step that does not move", () => {
+  const after = (moves: readonly boolean[]) => moves.reduce<StepTries | undefined>((tries, moved) => triedStep(tries, moved), undefined);
+
+  it("says so when half of the last eight moves changed nothing, and gives up only when it goes on like that", () => {
+    expect(after([true, false, true, false, true, false])?.told).toBe(false);
+    const stuck = after([true, false, true, false, true, false, false]);
+    expect(stuck).toMatchObject({ told: true, wasted: 0 });
+    expect(triedEnough([false, false, false].reduce(triedStep, stuck as StepTries))).toBe(false);
+    expect(triedEnough([false, false, true, false, false].reduce(triedStep, stuck as StepTries))).toBe(true);
+  });
+
+  it("never minds a long step that really moves on", () => {
+    const long = after(Array.from({ length: 60 }, (_, index) => index % 4 !== 0));
+    expect(long).toMatchObject({ told: false, wasted: 0 });
   });
 });
 

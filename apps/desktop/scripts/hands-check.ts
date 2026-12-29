@@ -86,6 +86,7 @@ const page = [
   "<button onclick=\"document.title = 'Hello from VENOM'; this.textContent = 'Hello received'\">Say hello</button>",
   '<div style="position: relative; margin-top: 24px"><button>Say hello</button><div style="position: absolute; inset: 0; background: white"></div></div>',
   '<p><input aria-label="Name box" value="old name" style="font-size: 18px; padding: 6px"></p>',
+  '<p><input aria-label="Speed box" value="120" oninput="this.value = Math.min(240, Math.max(40, Number(this.value) || 40))" style="font-size: 18px; padding: 6px"></p>',
   "</body></html>",
 ].join("\n");
 
@@ -502,6 +503,25 @@ const checks: readonly Check[] = [
       }
       console.log("      the page did not load from the typed address, so the old address was not replaced");
       return "failed";
+    },
+  },
+  {
+    name: "Set a number in a box that corrects every key it gets",
+    run: async () => {
+      if (chrome === null) {
+        return "skipped";
+      }
+      const looked = await helper.send({ op: "observe", window: chrome });
+      const seen = Observed.safeParse(looked.data["observation"]);
+      const box = seen.success ? seen.data.marks.find((mark) => mark.editable && mark.name === "Speed box") : undefined;
+      if (box === undefined) {
+        say(looked);
+        return "failed";
+      }
+      const set = await helper.send({ op: "move", move: { kind: "type", text: "128", mark: box.id, enter: true } });
+      say(set);
+      console.log(`      the way that worked: ${String(set.data["way"])}`);
+      return set.ok && set.data["verified"] === "match" ? "passed" : "failed";
     },
   },
   {

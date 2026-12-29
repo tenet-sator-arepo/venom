@@ -1281,6 +1281,75 @@ function Get-TypeCheck($Before, $After, [string]$Text, [string]$How) {
     return 'different'
 }
 
+function Get-Number([string]$Text) {
+    if ($Text -notmatch '^\D{0,3}?([+-]?\d+(?:[.,]\d+)?)\D{0,12}$') { return $null }
+    return [double]::Parse($Matches[1].Replace(',', '.'), [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-Focused {
+    try { return $Automation::FocusedElement } catch { return $null }
+}
+
+function Test-NumberBox($Element) {
+    if ($null -eq $Element) { return $false }
+    try { $type = $Element.Current.ControlType.ProgrammaticName -replace '^ControlType\.', '' } catch { return $false }
+    return ($type -eq 'Edit' -or $type -eq 'Spinner') -and $null -ne (Get-Number ([string](Read-Element $Element)).Trim())
+}
+
+function Read-Element($Element) {
+    if ($null -eq $Element) { return $null }
+    try { return [string]$Element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { }
+    try { return [string]$Element.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(-1) } catch { }
+    return $null
+}
+
+function Send-Number($Window, $Element, [string]$Way, [string]$Text) {
+    if ($Way -eq 'set') {
+        try {
+            $Element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($Text)
+            return $true
+        }
+        catch { return $false }
+    }
+    if (-not [Venom.Hands]::Chord($Window.Handle, [int[]]@(0x11, 0x41))) { return $false }
+    Start-Sleep -Milliseconds 120
+    if ($Way -eq 'paste') { return (Send-Paste $Window.Handle $Text) }
+    return ([Venom.Hands]::Type($Window.Handle, $Text, 40) -eq $Text.Length)
+}
+
+function Set-NumberBox($Window, $Target, [string]$Text, [bool]$Enter) {
+    $wanted = Get-Number $Text
+    $shown = $null
+    foreach ($way in @('type', 'paste', 'set')) {
+        $clicks = if ($way -eq 'paste') { 2 } else { 1 }
+        if (-not [Venom.Hands]::ClickTimes($Window.Handle, $Target.Point[0], $Target.Point[1], $clicks)) { break }
+        Start-Sleep -Milliseconds 200
+        $element = Get-Focused
+        if (-not (Test-NumberBox $element)) { break }
+        if (-not (Send-Number $Window $element $way $Text)) { continue }
+        Start-Sleep -Milliseconds 200
+        if ($Enter) {
+            [void][Venom.Hands]::Chord($Window.Handle, [int[]]@(0x0D))
+            Start-Sleep -Milliseconds 350
+        }
+        $after = Read-Element $element
+        if ($null -eq $after) { return @{ Verified = 'unreadable'; Shown = $null; Way = $way } }
+        $shown = $after.Trim()
+        if ((Get-Number $shown) -eq $wanted) { return @{ Verified = 'match'; Shown = $shown; Way = $way } }
+    }
+    return @{ Verified = 'different'; Shown = $shown; Way = 'every' }
+}
+
+function Invoke-NumberBox($Window, $Target, [string]$Text, [bool]$Enter) {
+    $set = Set-NumberBox $Window $Target $Text $Enter
+    $data = @{ window = $Window.Handle; verified = $set.Verified; typed = $Text.Length; way = $set.Way }
+    $pressed = if ($Enter) { ' and pressed Enter' } else { '' }
+    if ($set.Verified -eq 'match') { return New-Result $true "Set $($Target.Label) to $Text$pressed, and checked that it now shows '$($set.Shown)'." $data }
+    if ($set.Verified -eq 'unreadable') { return New-Result $true "Typed $Text into $($Target.Label)$pressed, but the box does not show its number back, so look whether it is right." $data }
+    if ($null -ne $set.Shown) { $data['arrived'] = $set.Shown }
+    return New-Result $false "$($Target.Label) still shows '$($set.Shown)' and not $Text. I typed it, pasted it and set it directly, so this box does not take the number this way." $data
+}
+
 function Invoke-MoveType($Window, $Move) {
     $text = [string](Get-Arg $Move 'text')
     if ($text.Length -eq 0 -or $text.Length -gt $TypeLimit) { return New-Result $false "I can type 1 to $TypeLimit characters in one move." }
@@ -1295,6 +1364,9 @@ function Invoke-MoveType($Window, $Move) {
     $how = 'here'
     if ($null -ne $target -and $null -ne $target.Mark -and $target.Mark.Editable -eq $true) {
         $how = if ($target.Mark.Line -eq $true -and -not (ConvertTo-Lines ([string](Read-FocusedText))).Contains("`n")) { 'replace' } else { 'end' }
+    }
+    if ($how -ne 'end' -and $null -ne $target -and $null -ne $target.Mark -and $null -ne (Get-Number $text.Trim()) -and (Test-NumberBox (Get-Focused))) {
+        return (Invoke-NumberBox $Window $target $text.Trim() ((Get-Arg $Move 'enter') -eq $true))
     }
     $place = if ($how -eq 'replace') { [int[]]@(0x11, 0x41) } elseif ($how -eq 'end') { [int[]]@(0x11, 0x23) } else { $null }
     if ($null -ne $place) {

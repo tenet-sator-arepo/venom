@@ -65,7 +65,9 @@ function handsNow({ task, moves }: CoverHands, vision: Vision | null): Now {
     return { ring: 0, word: "You have the computer", detail: "I go on when you leave the mouse and keyboard" };
   }
   const { state, verb, what } = actOf(moves.at(-1) ?? null, vision);
-  return { ring: handRings[state], word: what === null ? verb : `${verb} ${what}`, detail: task.checklist.find((step) => step.state === "now")?.words ?? task.title ?? "" };
+  const at = task.checklist.findIndex((step) => step.state === "now");
+  const step = task.checklist[at];
+  return { ring: handRings[state], word: what === null ? verb : `${verb} ${what}`, detail: step === undefined ? (task.title ?? "") : `Step ${at + 1} of ${task.checklist.length}: ${step.words}` };
 }
 
 function nowOf({ build, hands }: CoverView, vision: Vision | null): Now {

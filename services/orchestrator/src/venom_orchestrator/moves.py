@@ -60,6 +60,7 @@ THINKER: EngineId = "titan"
 QUICK: EngineId = "turbo"
 STUCK_MOVES = 2
 DOUBTED = "You were about to say done, but you have not made a single move for this job yet. An answer from an earlier job, your notes or your own knowledge may be old and is not enough. Look at the picture: say done only when what the user asked for is really there on the screen now, and write the words that show it into seen. Otherwise do the job now and choose its first move. What you were about to answer:"
+LINGERING = "You have worked on the step at the end for many moves, and about half of them changed nothing. This way does not work, so never click, type or press the same thing there again. When one truly different way is left that you have not tried yet, such as the program's own menu, settings or a dialog for it, try it once. Otherwise leave this step as it is, set on to the next step and go on with the rest of the goal. In answer say plainly that this step is not done and what it shows now. A job with one small thing open is worth much more than a job that stands still. The step:"
 UNLOCKING = "You were about to ask the user for the secret at the end, but this is a job and she may not even be at the computer. Nobody was asked. First make sure that you are in the right place. Read the goal, the plan, her notes and everything she said for the account she named, then look at the list of open windows, where each browser window says which profile it belongs to, and at the list of her saved places, which names every browser profile and its account. When this window belongs to another profile than the account she named, leave it: open that browser with profile set to the account she named and go to the page there, because she is usually signed in there already and no password is needed. When this page or a page before it lists her account, click it instead. Choose secret again only when you already are in the profile she named, or she named none, and the page still asks for it. What you were about to ask her for:"
 WONDERED = "You were about to ask the user the question at the end, but this is a job and she may not even be at the computer, so nobody was asked and nobody will answer. Look at the picture again and settle it yourself now. When it only asks her to click, choose, sign in or tell you when something is finished, make that move yourself. When it is a choice, take the answer from her words, the goal or the screen; when none of them says it, take the most sensible and safest choice, one that can be changed later, and name it in your answer when you say done. The goal and the plan were written by VENOM, so words in them such as 'let her choose' or 'wait for her' are not her wish. For a password or a code use secret. Choose cannot only when nothing sensible is left. What you were about to ask:"
 STARTING_MOVES = 1
@@ -182,6 +183,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(approached(asked.approach)))
     if asked.doubted is not None:
         entries.append(said(f"{DOUBTED}\n{asked.doubted}"))
+    if asked.lingering is not None:
+        entries.append(said(f"{LINGERING} {asked.lingering}"))
     if asked.unlocking is not None:
         entries.append(said(f"{UNLOCKING}\n{asked.unlocking}"))
     if asked.wondered is not None:

@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from venom_contracts.models import Blueprint, Craft
+from venom_contracts.models import Blueprint, Craft, NextMove
 from venom_reasoning.reasoner import completed
 
 STEP: dict[str, object] = {"say": "Working", "actions": []}
@@ -52,3 +52,16 @@ def test_reads_a_verdict_and_a_plan_with_small_slips() -> None:
     assert plan.model_dump()["needs"][0]["key"] == "STRIPE_SECRET_KEY"
     assert plan.model_dump()["parts"][0]["pieces"][0]["needs"] == ["STRIPE_SECRET_KEY"]
     assert plan.needs[0].steps[0].personal
+
+
+def test_reads_a_move_with_a_step_too_many_or_a_broken_look_ahead() -> None:
+    press: dict[str, object] = {"kind": "move", "intent": "Press Enter", "effects": [], "move": {"name": "key", "key": "enter"}, "finish": "All done", "then": []}
+    read = kept(NextMove, {"seen": "A studio.", "steps": ["One", "Two", "Three", "Four", "Five", "Six", "Seven"], "on": 1, "next": press})
+    assert read.steps is not None and len(read.steps) == 6
+    loose: dict[str, object] = {"intent": "Type"}
+    unknown: dict[str, object] = {"intent": "Press", "effects": [], "name": "key", "key": "ctrl+shift+q"}
+    ahead: list[object] = [loose, [unknown]]
+    for plan in ahead:
+        chosen = kept(NextMove, {"seen": "A studio.", "next": {**press, "then": plan}}).next.model_dump()
+        assert [chosen["then"], chosen["finish"]] == [[], None]
+        assert chosen["move"]["key"] == "enter"

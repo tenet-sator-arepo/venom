@@ -93,6 +93,7 @@ interface Doing {
   steps: LiveStep[];
   printed: string;
   hands: string | null;
+  share: number;
 }
 
 interface Question {
@@ -153,6 +154,7 @@ const addingWords = "Putting what you added into the plan";
 const closedWords = "VENOM was closed while it worked. Everything up to the last step is kept";
 const askFirst = "That puts something on her computer itself, so it did not run.";
 const pulseMs = 250;
+const shareMost = 0.9;
 const liveMs = 50;
 const printedRoom = 4000;
 const printedLines = 5;
@@ -162,6 +164,12 @@ const resultsRoom = buildLimits.results - 1200;
 const restWords = "VENOM worked five hours today. Start it again to go on.";
 const lostWords = "VENOM's thinking did not answer several times in a row. Everything finished is kept. Start it again in a moment.";
 const stuckWords = "Two pieces in a row could not be solved, so VENOM stopped before wasting more. Everything finished is kept.";
+
+export function percentWith({ parts }: Pick<BuildView, "parts">, share: number): number {
+  const total = parts.reduce((sum, part) => sum + part.total, 0);
+  const done = parts.reduce((sum, part) => sum + part.done, 0);
+  return total === 0 ? 0 : Math.floor(((Math.min(done, total - 1) + share * shareMost) / total) * 100);
+}
 
 function folderName(name: string): string {
   const clean = name.replace(/[^\p{L}\p{N} _-]+/gu, " ").replace(/\s+/gu, " ").trim().slice(0, 60).trim();
@@ -535,7 +543,7 @@ export class Workshop {
     const doing = this.#doing?.job === view.job ? this.#doing : null;
     const live: BuildLive | null = doing === null ? null : { piece: doing.piece, began: doing.began, steps: doing.steps, printed: doing.printed, front: this.#live?.saved.chosen.front ?? true, hands: doing.hands };
     const held = this.#held === null || this.#busy?.job !== view.job ? "no" : this.#held.waiting ? "yes" : "soon";
-    const fresh: BuildView = { ...view, live, held, stage: view.state === "planning" ? this.#stage : null, ask: this.#question?.job === view.job ? this.#question.ask : null };
+    const fresh: BuildView = { ...view, percent: Math.max(view.percent, percentWith(view, doing?.share ?? 0)), live, held, stage: view.state === "planning" ? this.#stage : null, ask: this.#question?.job === view.job ? this.#question.ask : null };
     this.#views.set(view.job, fresh);
     this.#options.changed(fresh);
   }
@@ -600,6 +608,13 @@ export class Workshop {
   #handed(job: string, task: string | null): void {
     if (this.#doing !== null) {
       this.#doing.hands = task;
+      this.#beat(job);
+    }
+  }
+
+  #went(job: string, share: number): void {
+    if (this.#doing !== null && share > this.#doing.share) {
+      this.#doing.share = share;
       this.#beat(job);
     }
   }
@@ -795,7 +810,7 @@ export class Workshop {
       await this.#note(site);
       return;
     }
-    this.#doing = { job: saved.job, piece: "Checking the finished work", began: Date.now(), steps: [], printed: "", hands: null };
+    this.#doing = { job: saved.job, piece: "Checking the finished work", began: Date.now(), steps: [], printed: "", hands: null, share: 0 };
     this.#options.stage.print("\nChecking that the finished work still works\n");
     const verdict = await this.#checker(site, { key: "check", at: -1, part: "Going on after a stop", piece: { name: "Checking the finished work", task: clip(`${seen} Prove that every piece in the list of finished pieces still really works: run the project's build and tests, and look at what the files above touch. A change she made herself is not a fault as long as the piece still does its task. Do not judge pieces that are not finished yet. In fixes, write one line for each finished piece that is broken or missing, and begin it with the number of the piece as the list gives it, such as 1.2: what is broken.`, buildLimits.task), proof: "The build and the tests of the finished pieces pass, and what they made is there.", needs: [] } }, signal);
     const { broken, loose } = brokenIn(verdict, finished);
@@ -1024,7 +1039,7 @@ export class Workshop {
       going.feedback = saved.broken[spot.key] ?? null;
       delete saved.broken[spot.key];
     }
-    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "", hands: null };
+    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "", hands: null, share: 0 };
     this.#options.stage.print(`\n${spot.part}: ${spot.piece.name}\n`);
     for (; going.round <= workshopLimits.rounds; going.round += 1) {
       if (going.phase === "build") {
@@ -1284,6 +1299,7 @@ export class Workshop {
               title: `${saved.blueprint.name}: ${spot.piece.name}`,
               brief: screenBrief(saved),
               began: (task) => this.#handed(saved.job, task),
+              went: (share) => this.#went(saved.job, share),
               heard: (words) => {
                 saved.heard = hearing(saved.heard, words);
                 void this.#note(site).catch((error: unknown) => console.warn("[venom] could not keep what she said", error));

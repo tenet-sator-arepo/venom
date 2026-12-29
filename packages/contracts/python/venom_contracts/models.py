@@ -737,6 +737,9 @@ type MoveOutcome = Literal["done", "failed", "refused", "declined", "stopped"]
 type Doubted = Annotated[str, Field(max_length=4000, min_length=1)]
 
 
+type Lingering = Annotated[str, Field(max_length=40, min_length=1)]
+
+
 type Unlocking = Annotated[str, Field(max_length=500, min_length=1)]
 
 
@@ -3849,6 +3852,7 @@ class MoveRequest(BaseModel):
     recent: Annotated[list[RecentJob], Field(max_length=6, validate_default=True)] = []
     direct: bool = False
     doubted: Doubted | None = None
+    lingering: Lingering | None = None
     unlocking: Unlocking | None = None
     wondered: Wondered | None = None
     moves: Annotated[list[PastMove], Field(max_length=40)]

@@ -54,6 +54,7 @@ STRUCTURED: Mapping[str, type[BaseModel]] = {"Intent": Intent, "PlanDraft": Plan
 FITTED: frozenset[type[BaseModel]] = frozenset({Blueprint, Craft, Setup})
 
 SHAPE_TRIES = 2
+MOST_STEPS = 6
 
 STRIKES = 2
 
@@ -388,6 +389,8 @@ def settled(value: object) -> bool:
 
 
 def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
+    if place[0] == "next" and "then" in place:
+        return unplanned(value)
     *path, last = place
     here = value
     passed: list[dict[str, object]] = []
@@ -405,6 +408,9 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
     if name == "on" and kind in UNPLACED:
         fields[name] = None
         return True
+    if name == "steps" and kind == "too_long" and isinstance(fields.get(name), list):
+        fields[name] = cast(list[object], fields[name])[:MOST_STEPS]
+        return True
     if kind in WRITTEN_OUT and isinstance(fields.get(name), str):
         inner = loose_json(cast(str, fields[name]))
         if isinstance(inner, (list, dict)):
@@ -421,6 +427,14 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
             del holder[name]
             return True
     return False
+
+
+def unplanned(value: object) -> bool:
+    chosen = cast(dict[str, object], value).get("next") if isinstance(value, dict) else None
+    if not isinstance(chosen, dict):
+        return False
+    cast(dict[str, object], chosen).update(then=[], finish=None)
+    return True
 
 
 def broken(error: ValidationError) -> list[str]:

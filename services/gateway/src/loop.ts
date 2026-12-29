@@ -243,6 +243,9 @@ interface Thought {
 
 interface Turn {
   doubted: string | null;
+  lingering: string | null;
+  readonly tries: Map<number, StepTries>;
+  flopped: boolean;
   unlocking: string | null;
   unlocked: boolean;
   wondered: string | null;
@@ -551,6 +554,24 @@ export function noteStill(made: string | null, changed: readonly string[] | null
   }
 }
 
+export interface StepTries {
+  readonly lately: readonly boolean[];
+  readonly told: boolean;
+  readonly wasted: number;
+}
+
+const triesSeen = 8;
+const triesWasted = 4;
+
+export function triedStep({ lately, told, wasted }: StepTries = { lately: [], told: false, wasted: 0 }, moved: boolean): StepTries {
+  const seen = [...lately, moved].slice(-triesSeen);
+  return { lately: seen, told: told || seen.filter((one) => !one).length >= triesWasted, wasted: told && !moved ? wasted + 1 : wasted };
+}
+
+export function triedEnough({ wasted }: StepTries): boolean {
+  return wasted >= triesWasted;
+}
+
 export function fetchedAgain(move: ScreenMove, observation: Observation, fetched: ReadonlySet<string>): string | null {
   const key = clickedKey(move, observation);
   return key !== null && fetched.has(key) ? fetchedAgainWords(observation.downloads?.finished ?? []) : null;
@@ -793,6 +814,9 @@ export class GoalLoop {
     }
     const turn: Turn = {
       doubted: null,
+      lingering: null,
+      tries: new Map(),
+      flopped: false,
       unlocking: null,
       unlocked: false,
       wondered: null,
@@ -915,6 +939,18 @@ export class GoalLoop {
     await this.#noteFetched(driving, turn, observation);
     noteStill(driving.made, observation.changed, driving.still);
     driving.made = null;
+    const step = driving.work.brief === null ? undefined : turn.steps[turn.on - 1];
+    if (step !== undefined && (turn.flopped || observation.changed !== null)) {
+      const tries = triedStep(turn.tries.get(turn.on), !turn.flopped && observation.changed?.includes(nothingChanged) !== true);
+      turn.tries.set(turn.on, tries);
+      turn.lingering = tries.told ? step : null;
+      if (triedEnough(tries)) {
+        return this.#alone(driving, turn, `"${step}" did not work in any way I tried.`, endBriefs.failing);
+      }
+    } else {
+      turn.lingering = null;
+    }
+    turn.flopped = false;
     const picture = thumbnailOf(observation.picture);
     const start = startable(turn.start, observation);
     turn.start = null;
@@ -1086,6 +1122,7 @@ export class GoalLoop {
       recent: [...turn.recent],
       direct: turn.task.direct,
       doubted: turn.doubted,
+      lingering: turn.lingering,
       unlocking: turn.unlocking,
       wondered: turn.wondered,
       moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
@@ -1270,6 +1307,7 @@ export class GoalLoop {
     if (answer.kind === "lost" && this.#offline(turn)) {
       return this.#reconnect(driving, turn);
     }
+    turn.flopped = outcome !== "done";
     turn.failures = outcome === "done" ? 0 : turn.failures + 1;
     if (turn.failures >= this.#limits.failuresInARow) {
       await this.#end(driving, turn, "failed", goalFailedWords(finished.task, `${this.#limits.failuresInARow} moves in a row did not work.`), endBriefs.failing);

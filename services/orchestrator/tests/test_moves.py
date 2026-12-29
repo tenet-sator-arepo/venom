@@ -37,7 +37,7 @@ from venom_contracts.models import (
     SkillDraft,
 )
 from venom_orchestrator.engines import EngineCatalogue
-from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, PREPARED, SOURCES, UNLOCKING, WONDERED, MoveChooser, briefing, opened, preferred
+from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, LINGERING, PREPARED, SOURCES, UNLOCKING, WONDERED, MoveChooser, briefing, opened, preferred
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.provider import TextChunk, Thinking
@@ -223,6 +223,13 @@ def test_checks_the_browser_profile_before_it_asks_for_a_password() -> None:
 
     assert f"{UNLOCKING}\nGoogle wants the password of Novemba." in texts
     assert all(UNLOCKING not in entry.text for entry in briefing(asked()))
+
+
+def test_tells_the_model_to_leave_a_step_that_does_not_move() -> None:
+    texts = [entry.text for entry in briefing(asked().model_copy(update={"lingering": "Set the tempo"}))]
+
+    assert f"{LINGERING} Set the tempo" in texts
+    assert all(LINGERING not in entry.text for entry in briefing(asked()))
 
 
 def test_says_which_profile_a_browser_window_belongs_to() -> None:

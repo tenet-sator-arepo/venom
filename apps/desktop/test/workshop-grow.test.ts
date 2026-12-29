@@ -7,7 +7,7 @@ import type { Job, TaskResult } from "../src/shared/bridge.ts";
 import type { BuildView } from "../src/shared/build-view.ts";
 import { noComputer } from "../src/main/workshop-computer.ts";
 import { stageOf } from "../src/main/workshop-stage.ts";
-import { Workshop, type WorkshopOptions } from "../src/main/workshop.ts";
+import { percentWith, Workshop, type WorkshopOptions } from "../src/main/workshop.ts";
 import { WorkshopFolder } from "../src/main/workshop-folder.ts";
 import { factsToTell, hearing, herNotes, jobWords, screenBrief } from "../src/main/workshop-growth.ts";
 import { handsOf, type HandsErrand } from "../src/main/workshop-hands.ts";
@@ -231,8 +231,8 @@ describe("eyes and hands in the workshop", () => {
 });
 
 describe("one job for VENOM's hands", () => {
-  const task = (status: Task["status"], result: string | null = null) => ({ id: "t", status, result, brief: null }) as Task;
-  const errand = (more: Partial<HandsErrand> = {}): HandsErrand => ({ goal: "Draw", title: "Poster", brief: { plan: [], deliverable: null, notes: ["Use the novemba account"], sources: [] }, began: () => undefined, heard: () => undefined, ...more });
+  const task = (status: Task["status"], result: string | null = null) => ({ id: "t", status, result, brief: null, checklist: [] }) as unknown as Task;
+  const errand = (more: Partial<HandsErrand> = {}): HandsErrand => ({ goal: "Draw", title: "Poster", brief: { plan: [], deliverable: null, notes: ["Use the novemba account"], sources: [] }, began: () => undefined, heard: () => undefined, went: () => undefined, ...more });
   const hands = (more: Partial<Parameters<typeof handsOf>[0]> = {}) => {
     let tell: (task: Task) => void = () => undefined;
     const stop = vi.fn(async () => undefined);
@@ -248,6 +248,20 @@ describe("one job for VENOM's hands", () => {
     tell({ ...task("completed", "Other"), id: "other" });
     tell(task("completed", "Saved it"));
     expect(await done).toEqual({ worked: true, words: "Saved it" });
+  });
+
+  it("tells how much of its steps is done, so the percent moves while it works", async () => {
+    const shares: number[] = [];
+    const { use, tell } = hands();
+    const done = use(errand({ went: (share) => void shares.push(share) }), new AbortController().signal);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    tell({ ...task("running"), checklist: [{ words: "Sign in", state: "done" }, { words: "Set the tempo", state: "now" }] });
+    tell(task("completed", "Saved it"));
+    await done;
+    expect(shares).toEqual([0.5]);
+    const parts = [{ name: "Studio", result: "", done: 0, total: 12 }];
+    expect([0, 0.5, 1].map((share) => percentWith({ parts }, share))).toEqual([0, 3, 7]);
+    expect(percentWith({ parts: [{ name: "Studio", result: "", done: 3, total: 4 }] }, 1)).toBe(97);
   });
 
   it("notices an end it was not told about, a hand that cannot start, and her stop", async () => {
@@ -296,9 +310,9 @@ describe("what she already said about a job", () => {
     let say: (event: MessageEvent) => void = () => undefined;
     let tell: (task: Task) => void = () => undefined;
     const heard: string[] = [];
-    const at = (asking: unknown, status = "awaiting_confirmation") => ({ id: "t", status, result: "Ok", brief: null, asking }) as Task;
+    const at = (asking: unknown, status = "awaiting_confirmation") => ({ id: "t", status, result: "Ok", brief: null, asking, checklist: [] }) as unknown as Task;
     const use = handsOf({ start: async (): Promise<TaskResult> => ({ ok: true, task: at(null, "running") }), stop: async () => undefined, tasks: async () => [], follow: (listener) => ((tell = listener), () => undefined), hear: (listener) => ((say = listener), () => undefined) });
-    const done = use({ goal: "Open", title: "Beat", brief: screenBrief({ words: "x", added: [], notes: [], heard: [] }), began: () => undefined, heard: (words) => void heard.push(words) }, new AbortController().signal);
+    const done = use({ goal: "Open", title: "Beat", brief: screenBrief({ words: "x", added: [], notes: [], heard: [] }), began: () => undefined, heard: (words) => void heard.push(words), went: () => undefined }, new AbortController().signal);
     await new Promise((resolve) => setTimeout(resolve, 5));
     tell(at({ question: "Which account?", choices: [], stuck: null, pause: null }));
     say(spoken("1", "user", "novemba"));

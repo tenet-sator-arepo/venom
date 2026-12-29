@@ -21,6 +21,7 @@ export interface HandsErrand {
   readonly brief: JobBrief;
   readonly began: (task: string) => void;
   readonly heard: (words: string) => void;
+  readonly went: (share: number) => void;
 }
 
 export type UseHands = (errand: HandsErrand, signal: AbortSignal) => Promise<HandsDone>;
@@ -36,7 +37,7 @@ function told(task: Task): HandsDone {
 }
 
 export function handsOf({ start, stop, tasks, follow, hear, everyMs = checkMs }: HandsOptions): UseHands {
-  return async ({ goal, title, brief, began, heard }, signal) => {
+  return async ({ goal, title, brief, began, heard, went }, signal) => {
     if (signal.aborted) {
       return { worked: false, words: stoppedWords };
     }
@@ -48,6 +49,9 @@ export function handsOf({ start, stop, tasks, follow, hear, everyMs = checkMs }:
     });
     const notice = (task: Task): void => {
       seen.set(task.id, task);
+      if (task.id === mine && task.checklist.length > 0) {
+        went(task.checklist.filter(({ state }) => state === "done").length / task.checklist.length);
+      }
       if (task.id === mine && ended.has(task.status)) {
         settle(told(task));
       }
