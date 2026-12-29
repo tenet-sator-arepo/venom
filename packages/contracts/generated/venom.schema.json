@@ -2224,6 +2224,11 @@
             }
           ]
         },
+        "notes": {
+          "default": "",
+          "type": "string",
+          "maxLength": 6000
+        },
         "history": {
           "maxItems": 24,
           "type": "array",

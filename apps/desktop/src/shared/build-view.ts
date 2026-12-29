@@ -29,6 +29,7 @@ export interface BuildLive {
   readonly steps: readonly LiveStep[];
   readonly printed: string;
   readonly front: boolean;
+  readonly hands: string | null;
 }
 
 export type BuildAsk =

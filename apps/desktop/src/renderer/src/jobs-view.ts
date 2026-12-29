@@ -118,6 +118,17 @@ export function talkToSend(talk: readonly TalkLine[], keep = 20): readonly JobLi
     .map(({ speaker, text }) => ({ speaker, text }));
 }
 
+const addedMark = "Add this: ";
+
+export function addedWords(text: string): string {
+  return `${addedMark}${text}`;
+}
+
+export function keptWords(talk: readonly TalkLine[], keep: number): readonly string[] {
+  const said = talk.flatMap(({ speaker, text }) => (speaker === "user" ? [text.startsWith(addedMark) ? text.slice(addedMark.length) : text] : []));
+  return said.filter((text, index) => said.lastIndexOf(text) === index).slice(-keep);
+}
+
 export function answerWords(question: string, choice: string): string {
   return `${question.replace(/\?+$/u, "").trim()}: ${choice}`;
 }

@@ -1,4 +1,4 @@
-import type { ConfirmRequest, DeviceAction, Effect, SkippableEffect, Task, TaskMove } from "@venom/contracts";
+import { heardReplies, type ConfirmRequest, type DeviceAction, type Effect, type SkippableEffect, type Task, type TaskMove } from "@venom/contracts";
 
 const because: Record<Effect, string> = {
   deletes: "it deletes something",
@@ -344,8 +344,8 @@ export function backToWords(task: Task, question: string | null): string {
 
 export const stillAskingWords = "I still need your yes or no on what I asked you.";
 
-export const guidedWords = "Got it. I will use that in my next move.";
+export const guidedWords = heardReplies.guided;
 
-export const carryOnWords = "Okay, carrying on.";
+export const carryOnWords = heardReplies.agreed;
 
-export const answeredWords = "Got it, carrying on with that.";
+export const answeredWords = heardReplies.answered;

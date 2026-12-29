@@ -2200,6 +2200,7 @@ class CraftRequest(BaseModel):
     tree: Annotated[str, Field(max_length=12000)]
     keys: Annotated[list[CraftKey], Field(max_length=24)]
     feedback: Feedback | None
+    notes: Annotated[str, Field(max_length=6000)] = ""
     history: Annotated[list[CraftStep], Field(max_length=24)]
     computer: Annotated[str, Field(max_length=8000)] = ""
     pictures: Annotated[list[Picture1], Field(max_length=8)] = []

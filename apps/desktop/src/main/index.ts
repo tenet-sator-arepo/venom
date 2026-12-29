@@ -869,6 +869,7 @@ function wire(): void {
       return all.ok ? all.list.tasks : [];
     },
     follow: (listener) => gateway.onEvent((event) => event.type === "task" && listener(event.task)),
+    hear: (listener) => gateway.onEvent((event) => event.type === "message" && listener(event)),
   });
   const builder = new Workshop({
     kept: join(app.getPath("userData"), "builds"),
@@ -887,7 +888,7 @@ function wire(): void {
     },
     errand: onScreen,
     look: (sight, signal) => (sight.kind === "screen" ? cover.unseen(() => eyes(sight, signal)) : eyes(sight, signal)),
-    hands: (goal, title, signal) => cover.out(() => useHands(goal, title, signal)),
+    hands: (errand, signal) => cover.out(() => useHands(errand, signal)),
     openPage: (address) => void openLink(address),
     openText: (path) => void openInNotepad(path),
     openFolder: (path) => void shell.openPath(path),

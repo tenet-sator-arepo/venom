@@ -125,6 +125,7 @@ export const CraftRequest = z
     tree: z.string().max(buildLimits.tree),
     keys: z.array(CraftKey).max(buildLimits.needs * 2),
     feedback: z.string().max(buildLimits.feedback).nullable(),
+    notes: z.string().max(buildLimits.notes).default(""),
     history: z.array(CraftStep).max(buildLimits.history),
     computer: z.string().max(buildLimits.computer).default(""),
     pictures: z.array(z.string().min(1).max(buildLimits.picture).regex(/^[A-Za-z0-9+/]+={0,2}$/)).max(buildLimits.pictures).default([]),

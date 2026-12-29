@@ -72,14 +72,15 @@ async def test_plans_from_the_job_and_every_source_with_the_careful_model() -> N
 async def test_builds_with_one_model_and_checks_with_another() -> None:
     provider = ScriptedProvider({"maker": [structured(CRAFT, "maker")], "checker": [structured(CRAFT, "checker")]})
     shop = workshop(provider)
-    built = await shop.craft(craft_request("builder", feedback="The fee is a stub.", history=[CraftStep(say="Looked", results="a.ts")]))
+    built = await shop.craft(craft_request("builder", notes="- Use the novemba account", feedback="The fee is a stub.", history=[CraftStep(say="Looked", results="a.ts")]))
     await shop.craft(craft_request("checker"))
     assert isinstance(built, CraftDone)
     assert built.craft.actions[0].kind == "write"
     assert [call.model for call in provider.calls] == ["maker", "checker"]
     said = "\n".join(turn.text for turn in provider.calls[0].turns)
-    order = [said.index(part) for part in ("Fees are 1 percent.", "Core / Setup: works", "a.ts (1 bytes)", "STRIPE_SECRET_KEY (Stripe test key): still empty", "You are the builder", "The fee is a stub.", "Your step 1: Looked")]
+    order = [said.index(part) for part in ("Use the novemba account", "Fees are 1 percent.", "Core / Setup: works", "a.ts (1 bytes)", "STRIPE_SECRET_KEY (Stripe test key): still empty", "You are the builder", "The fee is a stub.", "Your step 1: Looked")]
     assert order == sorted(order)
+    assert "Her notes" not in "\n".join(turn.text for turn in provider.calls[1].turns)
     assert "You are the checker" in provider.calls[1].turns[-1].text
 
 

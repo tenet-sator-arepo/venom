@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Comprehension, Task, TaskKind, TaskStatus } from "@venom/contracts";
 import { placeNames, placeView } from "../src/renderer/src/places-nav.ts";
-import { answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, thinkWaits, wasPasted, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
+import { addedWords, answerWords, canHand, clockWords, countTo, jobCard, jobCards, jobStamp, jobStatusWord, keptWords, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, thinkWaits, wasPasted, type JobActivity, type TalkLine } from "../src/renderer/src/jobs-view.ts";
 
 function goal(over: { readonly id: string; readonly updated_at: string; readonly title?: string | null; readonly request_text?: string; readonly status?: TaskStatus; readonly moves?: number; readonly percent?: number; readonly kind?: TaskKind }): Task {
   return {
@@ -121,6 +121,13 @@ describe("inside VENOM's understanding", () => {
   it("knows when the job or its files changed since VENOM last understood it", () => {
     expect(jobStamp(" Sum up ", ["a.pdf"])).toBe(jobStamp("Sum up", ["a.pdf"]));
     expect(jobStamp("Sum up", ["a.pdf"])).not.toBe(jobStamp("Sum up", ["a.pdf", "b.pdf"]));
+  });
+
+  it("keeps everything she said about the job when it is saved, answers too", () => {
+    const line = (speaker: TalkLine["speaker"], text: string): TalkLine => ({ key: text, speaker, text, local: false });
+    const talk = [line("user", answerWords("Which account?", "novemba")), line("venom", "Got it."), line("user", addedWords("Slow tempo")), line("user", "Slow tempo")];
+    expect(keptWords(talk, 20)).toEqual(["Which account: novemba", "Slow tempo"]);
+    expect(keptWords(talk, 1)).toEqual(["Slow tempo"]);
   });
 
   it("turns a picked choice into her answer", () => {

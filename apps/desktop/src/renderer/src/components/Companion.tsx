@@ -9,6 +9,7 @@ import { movesOf } from "../tasks-state.ts";
 import { headLook, headView, type HeadChoice } from "../head-view.ts";
 import { keptHead, painted } from "../head/kept-head.ts";
 import { useEar } from "../use-ear.ts";
+import { useJobHands } from "../use-job-hands.ts";
 import { useVoice } from "../use-voice.ts";
 import { useBlocker } from "../use-blocker.ts";
 import { useSealed } from "../use-sealed.ts";
@@ -24,6 +25,8 @@ import { SealedBody, useSealing } from "./SealedCard.tsx";
 import { EngineSwitch, stuckChoices, stuckLook } from "./StuckBrain.tsx";
 
 type Tone = "green" | "amber";
+
+const longQuestion = 70;
 
 const scheduler: Scheduler = {
   frame: (run) => {
@@ -113,12 +116,13 @@ interface HeadProps {
   readonly eyebrow: string;
   readonly title: string;
   readonly tone: Tone;
+  readonly whole?: boolean;
   readonly onStop: (() => void) | null;
   readonly onOpen: () => void;
   readonly onHide: () => void;
 }
 
-function Head({ eyebrow, title, tone, onStop, onOpen, onHide }: HeadProps) {
+function Head({ eyebrow, title, tone, whole = false, onStop, onOpen, onHide }: HeadProps) {
   return (
     <div className="relative flex items-center gap-3">
       <button type="button" onClick={onOpen} className="shrink-0 rounded-full" aria-label="Open VENOM">
@@ -132,7 +136,7 @@ function Head({ eyebrow, title, tone, onStop, onOpen, onHide }: HeadProps) {
           </span>
           {eyebrow}
         </span>
-        <h1 className="line-clamp-3 text-[18.5px] leading-snug font-bold text-ink">{title}</h1>
+        <h1 className={`${whole ? "max-h-[210px] overflow-y-auto" : "line-clamp-3"} ${whole && title.length > longQuestion ? "text-[15.5px]" : "text-[18.5px]"} leading-snug font-bold text-ink`}>{title}</h1>
       </div>
       {onStop !== null && <StopOrb onClick={onStop} />}
       <Close onClick={onHide} />
@@ -525,6 +529,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list), (open) => talkDuring(messages, answers, open));
   const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
   const vision = useVision(bridge, task?.id ?? null);
+  const job = useJobHands(bridge, task?.id ?? null);
   const [called, setCalled] = useState(false);
   const seen = headView(live, true);
   const free = held === null && sealing.shown === null;
@@ -688,7 +693,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       )}
       {sealing.shown === null && view.kind === "working" && (
         <Shell tone="green">
-          <Head eyebrow={view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
+          <Head eyebrow={job !== null ? "VENOM · Your job" : view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={job ?? title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
           <Lens task={view.task} move={view.move} vision={vision} />
           {view.held !== null && <HeldJob task={view.held} />}
           <Said lines={said} />
@@ -705,7 +710,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       )}
       {sealing.shown === null && view.kind === "ask" && (
         <Shell tone="amber">
-          <Head eyebrow="VENOM needs you" title={view.question.question} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
+          <Head eyebrow={job !== null ? "Your job needs you" : "VENOM needs you"} title={view.question.question} tone="amber" whole onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone="amber" />
           <Choices
             choices={view.question.choices}

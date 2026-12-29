@@ -11,7 +11,7 @@ import { writeJson } from "./jobs-store.ts";
 import { actionWords, actOf, Chosen, chosenFrom, computerTold, installsOnComputer, nothingChosen, sameName } from "./workshop-choices.ts";
 import { noComputer, onHere, programNamed, type Computer } from "./workshop-computer.ts";
 import { FolderRefusal, withoutSecrets, WorkshopFolder } from "./workshop-folder.ts";
-import { factsToTell, grow, jobWords, proposalsOf, together, underway } from "./workshop-growth.ts";
+import { factsToTell, grow, hearing, herNotes, jobWords, proposalsOf, screenBrief, together, underway } from "./workshop-growth.ts";
 import type { UseHands } from "./workshop-hands.ts";
 import { pieceKey, planPaper, proveFacts, remarksPaper, shelve, type FullSource } from "./workshop-papers.ts";
 import { namedPictures, sightOf, type Look } from "./workshop-sight.ts";
@@ -74,6 +74,8 @@ const Saved = z.object({
   adds: z.array(z.string()).default([]),
   added: z.array(z.string()).default([]),
   dropped: z.array(z.string()).default([]),
+  notes: z.array(z.string()).default([]),
+  heard: z.array(z.string()).default([]),
   chosen: Chosen.default(nothingChosen),
   going: z.record(z.string(), Going).default({}),
   broken: z.record(z.string(), z.string()).default({}),
@@ -90,6 +92,7 @@ interface Doing {
   began: number;
   steps: LiveStep[];
   printed: string;
+  hands: string | null;
 }
 
 interface Question {
@@ -530,7 +533,7 @@ export class Workshop {
 
   #publish(view: BuildView): void {
     const doing = this.#doing?.job === view.job ? this.#doing : null;
-    const live: BuildLive | null = doing === null ? null : { piece: doing.piece, began: doing.began, steps: doing.steps, printed: doing.printed, front: this.#live?.saved.chosen.front ?? true };
+    const live: BuildLive | null = doing === null ? null : { piece: doing.piece, began: doing.began, steps: doing.steps, printed: doing.printed, front: this.#live?.saved.chosen.front ?? true, hands: doing.hands };
     const held = this.#held === null || this.#busy?.job !== view.job ? "no" : this.#held.waiting ? "yes" : "soon";
     const fresh: BuildView = { ...view, live, held, stage: view.state === "planning" ? this.#stage : null, ask: this.#question?.job === view.job ? this.#question.ask : null };
     this.#views.set(view.job, fresh);
@@ -591,6 +594,13 @@ export class Workshop {
     const view = this.#views.get(job);
     if (view !== undefined && (view.live !== null || view.ask !== null)) {
       this.#publish(view);
+    }
+  }
+
+  #handed(job: string, task: string | null): void {
+    if (this.#doing !== null) {
+      this.#doing.hands = task;
+      this.#beat(job);
     }
   }
 
@@ -693,6 +703,7 @@ export class Workshop {
     }
     const { saved } = site;
     this.#live = site;
+    saved.notes = [...job.notes];
     saved.adds.push(...this.#early.splice(0));
     saved.trouble = null;
     if (aim === "plan") {
@@ -784,7 +795,7 @@ export class Workshop {
       await this.#note(site);
       return;
     }
-    this.#doing = { job: saved.job, piece: "Checking the finished work", began: Date.now(), steps: [], printed: "" };
+    this.#doing = { job: saved.job, piece: "Checking the finished work", began: Date.now(), steps: [], printed: "", hands: null };
     this.#options.stage.print("\nChecking that the finished work still works\n");
     const verdict = await this.#checker(site, { key: "check", at: -1, part: "Going on after a stop", piece: { name: "Checking the finished work", task: clip(`${seen} Prove that every piece in the list of finished pieces still really works: run the project's build and tests, and look at what the files above touch. A change she made herself is not a fault as long as the piece still does its task. Do not judge pieces that are not finished yet. In fixes, write one line for each finished piece that is broken or missing, and begin it with the number of the piece as the list gives it, such as 1.2: what is broken.`, buildLimits.task), proof: "The build and the tests of the finished pieces pass, and what they made is there.", needs: [] } }, signal);
     const { broken, loose } = brokenIn(verdict, finished);
@@ -856,7 +867,7 @@ export class Workshop {
       }
       return null;
     }
-    const { proved, unproved } = proveFacts(blueprint.facts, job.description, gathered.texts);
+    const { proved, unproved } = proveFacts(blueprint.facts, [job.description, ...job.notes].join("\n"), gathered.texts);
     const root = join(this.#options.projects, `${folderName(blueprint.name)} ${randomUUID().slice(0, 4)}`);
     const folder = new WorkshopFolder(root);
     await folder.prepare();
@@ -885,6 +896,8 @@ export class Workshop {
         adds: [],
         added: [],
         dropped: [],
+        notes: [...job.notes],
+        heard: [],
         chosen,
         going: {},
         broken: {},
@@ -958,7 +971,7 @@ export class Workshop {
     for (let batch = together(saved.adds); batch.length > 0; batch = together(saved.adds)) {
       const adding = batch.join("\n\n");
       this.#show(saved, state, addingWords);
-      const { blueprint } = await this.#patiently(signal, () => this.#options.plan({ job: jobWords(saved.words, saved.added), notes: "", sources: [], adding: { words: adding, plan: underway(saved) }, computer: computerTold(site.computer, saved.chosen) }, signal));
+      const { blueprint } = await this.#patiently(signal, () => this.#options.plan({ job: jobWords(saved.words, saved.added), notes: herNotes(saved), sources: [], adding: { words: adding, plan: underway(saved) }, computer: computerTold(site.computer, saved.chosen) }, signal));
       const parts = grow(saved, blueprint, adding, saved.words);
       saved.adds.splice(0, batch.length);
       saved.added.push(...batch);
@@ -1011,7 +1024,7 @@ export class Workshop {
       going.feedback = saved.broken[spot.key] ?? null;
       delete saved.broken[spot.key];
     }
-    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "" };
+    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "", hands: null };
     this.#options.stage.print(`\n${spot.part}: ${spot.piece.name}\n`);
     for (; going.round <= workshopLimits.rounds; going.round += 1) {
       if (going.phase === "build") {
@@ -1121,6 +1134,7 @@ export class Workshop {
       tree: clip(`${folder.root}\n${await folder.tree(buildLimits.tree - folder.root.length - 2)}`, buildLimits.tree),
       keys: saved.needs.map((need) => ({ key: need.key, name: need.name, ready: ready.has(need.key) })),
       feedback,
+      notes: herNotes(saved),
       history: remember(history),
       computer: computerTold(site.computer, saved.chosen),
       pictures: [...sight],
@@ -1280,7 +1294,19 @@ export class Workshop {
           if (role === "checker") {
             return { words: "The checker looks and measures, and never works on the screen.", worked: false, asked: null };
           }
-          const done = await this.#options.hands(action.goal, `${saved.blueprint.name}: ${spot.piece.name}`, signal);
+          const done = await this.#options.hands(
+            {
+              goal: action.goal,
+              title: `${saved.blueprint.name}: ${spot.piece.name}`,
+              brief: screenBrief(saved),
+              began: (task) => this.#handed(saved.job, task),
+              heard: (words) => {
+                saved.heard = hearing(saved.heard, words);
+                void this.#note(site).catch((error: unknown) => console.warn("[venom] could not keep what she said", error));
+              },
+            },
+            signal,
+          ).finally(() => this.#handed(saved.job, null));
           if (signal.aborted) {
             throw new Pause("stopped", stoppedWords);
           }

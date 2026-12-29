@@ -4,7 +4,7 @@ import type { Comprehension, Skill, Task } from "@venom/contracts";
 import type { Explored, Job, JobAsk, JobUnderstanding, NewJob } from "../../../shared/bridge.ts";
 import type { JobCalendar } from "../../../shared/job-calendar.ts";
 import { readyKeys, readyPaths, sameEntry, searchesPerJob, withoutFailed, type ExploreRow, type ExploreTab } from "../explore-view.ts";
-import { answerWords, canHand, clockWords, jobStamp, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, wasPasted, type JobActivity, type TalkLine } from "../jobs-view.ts";
+import { addedWords, answerWords, canHand, clockWords, jobStamp, keptWords, latestActivity, steadySure, talkToSend, talkWaiting, thinkDelay, wasPasted, type JobActivity, type TalkLine } from "../jobs-view.ts";
 import type { BuildPaper, BuildPlan, BuildView } from "../../../shared/build-view.ts";
 import { button } from "../ui.ts";
 import { InsideCore, type InsideOrigin, type TalkMode } from "./InsideCore.tsx";
@@ -234,7 +234,7 @@ export function JobsPlace({ shown, jobs, tasks, plan, builds, onBuildStop, onGui
         return;
       }
       const nextNotes = mode === "add" ? [...notes, text].slice(-notesLimit) : notes;
-      const nextTalk = [...talk, line("user", mode === "add" ? `Add this: ${text}` : text)];
+      const nextTalk = [...talk, line("user", mode === "add" ? addedWords(text) : text)];
       setNotes(nextNotes);
       setTalk(nextTalk);
       void think(nextNotes, nextTalk);
@@ -265,7 +265,7 @@ export function JobsPlace({ shown, jobs, tasks, plan, builds, onBuildStop, onGui
     const asked = { job: desc, paths, explored, notes, talk: talkToSend(talk) };
     const underway = thinking && going.current?.stamp === current ? going.current.answer : null;
     setSaving(true);
-    const saved = await onSave({ description: desc, folder, files, notes, links, understanding: known });
+    const saved = await onSave({ description: desc, folder, files, notes: keptWords(talk, notesLimit), links, understanding: known });
     setSaving(false);
     if (saved === null) {
       setTrouble(notSaved);

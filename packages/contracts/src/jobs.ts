@@ -6,6 +6,8 @@ import { contracts } from "./registry.ts";
 
 export const jobLimits = { hoursADay: 5, moves: 200, plan: 8, step: 300, notes: 20, note: 600, sources: 16, name: 260, where: 2048, about: 600, points: 12, point: 300, facts: 8000 } as const;
 
+export const heardReplies = { guided: "Got it. I will use that in my next move.", agreed: "Okay, carrying on.", answered: "Got it, carrying on with that." } as const;
+
 const said = (limit: number) => z.string().min(1).max(limit).regex(/\S/);
 
 export const JobSource = z

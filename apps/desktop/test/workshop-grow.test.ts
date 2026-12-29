@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Blueprint, BlueprintReply, BlueprintRequest, Craft, CraftAction, CraftReply, CraftRequest, Task } from "@venom/contracts";
+import { heardReplies, StartJob, type Blueprint, type BlueprintReply, type BlueprintRequest, type Craft, type CraftAction, type CraftReply, type CraftRequest, type MessageEvent, type Task } from "@venom/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, TaskResult } from "../src/shared/bridge.ts";
 import type { BuildView } from "../src/shared/build-view.ts";
@@ -9,8 +9,8 @@ import { noComputer } from "../src/main/workshop-computer.ts";
 import { stageOf } from "../src/main/workshop-stage.ts";
 import { Workshop, type WorkshopOptions } from "../src/main/workshop.ts";
 import { WorkshopFolder } from "../src/main/workshop-folder.ts";
-import { factsToTell, jobWords } from "../src/main/workshop-growth.ts";
-import { handsOf } from "../src/main/workshop-hands.ts";
+import { factsToTell, hearing, herNotes, jobWords, screenBrief } from "../src/main/workshop-growth.ts";
+import { handsOf, type HandsErrand } from "../src/main/workshop-hands.ts";
 import { sightOf } from "../src/main/workshop-sight.ts";
 
 type Ask = Omit<CraftRequest, "request_id">;
@@ -203,7 +203,7 @@ describe("eyes and hands in the workshop", () => {
       }
       return ask.role === "builder" ? craft({ done: "Drawn" }) : craft({ verdict: { passed: false, found: "x", fixes: [] } });
     }, [plan({ parts: [part("Art", "Sketch")] })], {
-      hands: async (goal) => {
+      hands: async ({ goal }) => {
         goals.push(goal);
         return { worked: true, words: "Drew the hall." };
       },
@@ -232,16 +232,17 @@ describe("eyes and hands in the workshop", () => {
 
 describe("one job for VENOM's hands", () => {
   const task = (status: Task["status"], result: string | null = null) => ({ id: "t", status, result, brief: null }) as Task;
+  const errand = (more: Partial<HandsErrand> = {}): HandsErrand => ({ goal: "Draw", title: "Poster", brief: { plan: [], deliverable: null, notes: ["Use the novemba account"], sources: [] }, began: () => undefined, heard: () => undefined, ...more });
   const hands = (more: Partial<Parameters<typeof handsOf>[0]> = {}) => {
     let tell: (task: Task) => void = () => undefined;
     const stop = vi.fn(async () => undefined);
-    const use = handsOf({ start: async (): Promise<TaskResult> => ({ ok: true, task: task("running") }), stop, tasks: async () => [], follow: (listener) => ((tell = listener), () => undefined), everyMs: 10, ...more });
+    const use = handsOf({ start: async (): Promise<TaskResult> => ({ ok: true, task: task("running") }), stop, tasks: async () => [], follow: (listener) => ((tell = listener), () => undefined), hear: () => () => undefined, everyMs: 10, ...more });
     return { use, stop, tell: (next: Task) => tell(next) };
   };
 
   it("waits through her questions until the hands really end", async () => {
     const { use, tell } = hands();
-    const done = use("Draw", "Poster", new AbortController().signal);
+    const done = use(errand(), new AbortController().signal);
     await new Promise((resolve) => setTimeout(resolve, 5));
     tell(task("awaiting_confirmation"));
     tell({ ...task("completed", "Other"), id: "other" });
@@ -250,14 +251,79 @@ describe("one job for VENOM's hands", () => {
   });
 
   it("notices an end it was not told about, a hand that cannot start, and her stop", async () => {
-    expect(await hands({ tasks: async () => [task("failed", "The program closed")] }).use("Draw", "Poster", new AbortController().signal)).toEqual({ worked: false, words: "VENOM's hands did not finish: The program closed" });
-    expect(await hands({ start: async () => ({ ok: false, code: "network", reason: "No gateway." }) }).use("Draw", "Poster", new AbortController().signal)).toMatchObject({ worked: false, words: expect.stringContaining("No gateway.") as string });
+    expect(await hands({ tasks: async () => [task("failed", "The program closed")] }).use(errand(), new AbortController().signal)).toEqual({ worked: false, words: "VENOM's hands did not finish: The program closed" });
+    expect(await hands({ start: async () => ({ ok: false, code: "network", reason: "No gateway." }) }).use(errand(), new AbortController().signal)).toMatchObject({ worked: false, words: expect.stringContaining("No gateway.") as string });
     const abort = new AbortController();
     const { use, stop } = hands();
-    const done = use("Draw", "Poster", abort.signal);
+    const done = use(errand(), abort.signal);
     setTimeout(() => abort.abort(), 15);
     expect(await done).toMatchObject({ worked: false });
     expect(stop).toHaveBeenCalledWith("t");
+  });
+});
+
+describe("what she already said about a job", () => {
+  const spoken = (request_id: string, speaker: "user" | "venom", text: string) => ({ type: "message", request_id, message: { speaker, text } }) as MessageEvent;
+  const twice: Script = (ask) => (ask.role === "builder" && ask.history.length < 2 ? craft({ actions: [{ kind: "hands", goal: "Open the site" }] }) : honest(ask));
+
+  it("goes with VENOM's hands, and what she tells them stays for the next hands, the builder, the checker and tomorrow", async () => {
+    const errands: HandsErrand[] = [];
+    const noted: Job = { ...job, description: "Make a beat with the novemba account.", notes: ["Which tempo: 75 BPM"] };
+    const shop = open(twice, [plan({ parts: [part("Art", "Sketch")], facts: [{ says: "The tempo is 75.", source: "job", quote: "75 BPM" }] })], {
+      hands: async (errand) => {
+        errands.push(errand);
+        errand.began(`task-${errands.length}`);
+        await vi.waitFor(() => expect(views.at(-1)?.live?.hands).toBe(`task-${errands.length}`));
+        errand.heard("Use the second one");
+        return { worked: true, words: "Opened." };
+      },
+    });
+    await shop.start(noted);
+    const done = await ends("done");
+    const told = errands.map((errand) => errand.brief.notes.join("\n"));
+    expect(told).toHaveLength(2);
+    expect(told[0]).toContain("Make a beat with the novemba account.");
+    expect(told[0]).toContain("Which tempo: 75 BPM");
+    expect(told[0]).not.toContain("Use the second one");
+    expect(told[1]).toContain("Use the second one");
+    expect(asked[0]?.notes).toBe("- Which tempo: 75 BPM");
+    expect(asked.filter((ask) => ask.role === "checker").every((ask) => ask.notes.includes("Use the second one"))).toBe(true);
+    expect(done).toMatchObject({ facts: 1, unproved: 0 });
+    expect(JSON.parse(await readFile(join(home, "kept", "job-1.json"), "utf8"))).toMatchObject({ notes: ["Which tempo: 75 BPM"], heard: ["Use the second one"] });
+  });
+
+  it("keeps an answer with its question and words for the job, never talk or VENOM's own pause questions", async () => {
+    let say: (event: MessageEvent) => void = () => undefined;
+    let tell: (task: Task) => void = () => undefined;
+    const heard: string[] = [];
+    const at = (asking: unknown, status = "awaiting_confirmation") => ({ id: "t", status, result: "Ok", brief: null, asking }) as Task;
+    const use = handsOf({ start: async (): Promise<TaskResult> => ({ ok: true, task: at(null, "running") }), stop: async () => undefined, tasks: async () => [], follow: (listener) => ((tell = listener), () => undefined), hear: (listener) => ((say = listener), () => undefined) });
+    const done = use({ goal: "Open", title: "Beat", brief: screenBrief({ words: "x", added: [], notes: [], heard: [] }), began: () => undefined, heard: (words) => void heard.push(words) }, new AbortController().signal);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    tell(at({ question: "Which account?", choices: [], stuck: null, pause: null }));
+    say(spoken("1", "user", "novemba"));
+    say(spoken("1", "venom", heardReplies.answered));
+    tell(at(null, "running"));
+    say(spoken("2", "user", "make it slower"));
+    say(spoken("2", "venom", heardReplies.guided));
+    say(spoken("3", "user", "how far are you?"));
+    say(spoken("3", "venom", "Half way."));
+    tell(at(null, "completed"));
+    await done;
+    expect(heard).toEqual(['VENOM asked: "Which account?" She answered: novemba', "make it slower"]);
+  });
+
+  it("fits what the hands may be told, with the start of her job and her newest words", () => {
+    const words = `${"first ".repeat(20)}${"word ".repeat(760)}`;
+    const brief = screenBrief({ words, added: ["added"], notes: Array.from({ length: 20 }, (_, index) => `note ${index} ${"n".repeat(1500)}`), heard: ["the newest"] });
+    expect(StartJob.shape.brief.safeParse(brief).success).toBe(true);
+    expect(brief.notes[1]).toContain("first first");
+    expect(brief.notes.at(-1)).toBe("the newest");
+    expect(StartJob.shape.brief.parse(screenBrief({ words: "x".repeat(4000), added: [], notes: [" "], heard: [] })).notes.slice(1).join("")).toBe("x".repeat(4000));
+    const notes = herNotes({ notes: Array.from({ length: 20 }, () => "n".repeat(2000)), heard: ["the newest"] });
+    expect(notes.length).toBeLessThanOrEqual(6000);
+    expect(notes.endsWith("- the newest")).toBe(true);
+    expect(hearing(["a", "b"], "a")).toEqual(["b", "a"]);
   });
 });
 

@@ -52,6 +52,8 @@ def blueprint_messages(asked: BlueprintRequest) -> list[ConversationEntry]:
 
 def craft_messages(asked: CraftRequest, *, seeing: bool = True) -> list[ConversationEntry]:
     entries = [said(f"The job she wrote:\n{asked.job}\n\nThe stack: {asked.stack}\n\nHow it is started: {asked.run}")]
+    if asked.notes:
+        entries.append(said(f"Her notes, her answers and what she said while VENOM worked, oldest first. They stay true for the whole job, and the newest words win:\n{asked.notes}"))
     for first in range(0, len(asked.facts), FACTS_IN_ONE):
         lines = [f"{first + number}. {fact}" for number, fact in enumerate(asked.facts[first : first + FACTS_IN_ONE], 1)]
         entries.append(said("Facts the product must answer:\n" + "\n".join(lines)))

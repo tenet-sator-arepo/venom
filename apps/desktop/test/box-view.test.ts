@@ -58,7 +58,7 @@ describe("the job boxes", () => {
   });
 
   it("tells in the popup what VENOM does now, and when it pauses", () => {
-    const live = (act: LiveAct, words: string): Partial<BuildView> => ({ live: { piece: "Seed data", began: 0, front: true, printed: "", steps: [{ act: "read", words: "Read a.ts", state: "done" }, { act, words, state: "now" }] } });
+    const live = (act: LiveAct, words: string): Partial<BuildView> => ({ live: { piece: "Seed data", began: 0, front: true, hands: null, printed: "", steps: [{ act: "read", words: "Read a.ts", state: "done" }, { act, words, state: "now" }] } });
     expect(coverNow(build(live("write", "Change src/a.ts")))).toEqual({ act: "write", word: "Writing", detail: "src/a.ts" });
     expect(coverNow(build(live("think", "Thinking about the next step")))).toEqual({ act: "think", word: "Thinking", detail: "Seed data" });
     expect(coverNow(build({ ...live("run", "Run npm test"), held: "soon" }))).toMatchObject({ word: "Pausing", detail: "After this step: npm test" });

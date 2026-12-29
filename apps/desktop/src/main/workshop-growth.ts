@@ -1,4 +1,4 @@
-import { buildLimits, type Blueprint, type BuildFact, type BuildNeed, type BuildPart } from "@venom/contracts";
+import { buildLimits, jobLimits, type Blueprint, type BuildFact, type BuildNeed, type BuildPart, type JobBrief } from "@venom/contracts";
 import { pieceKey, proveFacts } from "./workshop-papers.ts";
 
 export interface Proposal {
@@ -18,10 +18,19 @@ export interface Growing {
   proposals: Proposal[];
 }
 
+export interface HerWords {
+  readonly words: string;
+  readonly added: readonly string[];
+  readonly notes: readonly string[];
+  readonly heard: readonly string[];
+}
+
 const clip = (text: string, limit: number): string => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
 const taskRoom = 260;
 const factRoom = 60;
 const oldestFacts = 40;
+const heardKept = 20;
+const partOfJob = "The goal is one part of a bigger job. Do only the goal, and never the rest of the job. What follows are her own words for the whole job, oldest first: keep to every choice in them, such as the account, names, places and numbers, and never ask her for something they already answer.";
 
 export function proposalsOf({ ideas }: Pick<Blueprint, "ideas">): Proposal[] {
   return ideas.map(({ what, why }) => ({ what, why, answer: "open" }));
@@ -102,4 +111,33 @@ export function jobWords(words: string, added: readonly string[]): string {
   }
   const tail = `\n\nShe added later, and the newest words win:\n${later.join("\n")}`;
   return `${clip(words, buildLimits.job - tail.length)}${tail}`;
+}
+
+export function hearing(heard: readonly string[], words: string): string[] {
+  return [...heard.filter((line) => line !== words), words].slice(-heardKept);
+}
+
+export function herNotes({ notes, heard }: Pick<HerWords, "notes" | "heard">): string {
+  const kept: string[] = [];
+  let room: number = buildLimits.notes;
+  for (const line of [...notes, ...heard].toReversed()) {
+    const told = `- ${clip(line.trim(), jobLimits.note * 2)}`;
+    room -= told.length + 1;
+    if (room < 0) {
+      break;
+    }
+    kept.unshift(told);
+  }
+  return kept.join("\n");
+}
+
+function inNotes(text: string): string[] {
+  const words = text.replace(/\s+/gu, " ").trim();
+  return words.match(new RegExp(`\\S.{0,${jobLimits.note - 2}}(?=\\s|$)|\\S{1,${jobLimits.note}}`, "gu")) ?? [];
+}
+
+export function screenBrief({ words, added, notes, heard }: HerWords): JobBrief {
+  const first = inNotes(words).slice(0, jobLimits.notes / 2);
+  const later = [...notes, ...added, ...heard].flatMap(inNotes).slice(-(jobLimits.notes - 1 - first.length));
+  return { plan: [], deliverable: null, notes: [partOfJob, ...first, ...later], sources: [] };
 }
