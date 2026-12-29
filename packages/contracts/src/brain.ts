@@ -285,6 +285,7 @@ export const MoveRequest = z
     recent: z.array(RecentJob).max(recentLimits.jobs).default([]),
     direct: z.boolean().default(false),
     doubted: z.string().min(1).max(screenLimits.answer).nullable().default(null),
+    unlocking: z.string().min(1).max(screenLimits.question).nullable().default(null),
     wondered: z.string().min(1).max(screenLimits.question).nullable().default(null),
     moves: z.array(PastMove).max(screenLimits.moves),
     guidance: z.array(MessageText).max(screenLimits.guidance),

@@ -14,6 +14,7 @@ interface Profile {
 }
 
 const perProfile = 30;
+const profileUrl = "https://www.google.com/";
 
 export function browserHomes(local: string | undefined): readonly BrowserHome[] {
   if (local === undefined || local === "") {
@@ -112,13 +113,15 @@ async function placesOf(home: BrowserHome, profile: Profile): Promise<SavedPlace
 
 export async function savedPlaces(homes: readonly BrowserHome[]): Promise<SavedPlace[]> {
   const found: SavedPlace[] = [];
+  const people: SavedPlace[] = [];
   for (const home of homes) {
     const profiles = profilesOf(await readJson(join(home.data, "Local State")));
+    people.push(...profiles.map(({ name, account }): SavedPlace => ({ browser: home.browser, profile: name, account, kind: "profile", title: "", url: profileUrl })));
     for (const each of await Promise.all(profiles.map((profile) => placesOf(home, profile)))) {
       found.push(...each);
     }
   }
   const shortcuts = found.filter((place) => place.kind === "shortcut");
   const bookmarks = found.filter((place) => place.kind === "bookmark");
-  return [...shortcuts, ...bookmarks].slice(0, screenLimits.places);
+  return [...people, ...shortcuts, ...bookmarks].slice(0, screenLimits.places);
 }

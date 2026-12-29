@@ -507,7 +507,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const task = randomUUID();
     hands.receive(signed({ kind: "observe", task_id: task }).frame);
     await answered(1);
-    expect(aside).toEqual([]);
+    expect(aside.splice(0)).toEqual([true, false]);
     hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: 1, point: null, double: false }, confirmed: false }).frame);
     const [, failed] = await answered(2);
     expect(failed).toMatchObject({ outcome: "failed" });
@@ -678,8 +678,8 @@ describe("the hands in VENOM's look, think, act loop", () => {
   });
 
   it("tells the look after a move what that move changed, and keeps telling it until the screen is calm", async () => {
-    const page: Observation = { ...look, window: "Download Node.js - Google Chrome", app: "Chrome", open: [{ number: 1, app: "Chrome", title: "Download Node.js - Google Chrome", tabs: [] }] };
-    const opened: Observation = { ...page, window: "Node.js Setup", app: "msiexec", calm: false, open: [{ number: 2, app: "msiexec", title: "Node.js Setup", tabs: [] }, ...page.open] };
+    const page: Observation = { ...look, window: "Download Node.js - Google Chrome", app: "Chrome", open: [{ number: 1, app: "Chrome", title: "Download Node.js - Google Chrome", tabs: [], profile: null }] };
+    const opened: Observation = { ...page, window: "Node.js Setup", app: "msiexec", calm: false, open: [{ number: 2, app: "msiexec", title: "Node.js Setup", tabs: [], profile: null }, ...page.open] };
     const sights = [page, opened, { ...opened, calm: true }, { ...opened, calm: true }];
     const { hands, answered } = bench(async (request) => (request.op === "observe" ? looked(4242, sights.shift() ?? page) : ok("Clicked mark 1 'Text editor'.", { window: 4242 })));
     const task = randomUUID();
@@ -697,10 +697,10 @@ describe("the hands in VENOM's look, think, act loop", () => {
   });
 
   it("keeps each window's number for the whole job, and brings forward the very window that number named", async () => {
-    const notes = { number: 1, app: "notepad", title: "Notes - Notepad", tabs: [] };
-    const chat = { number: 1, app: "chrome", title: "WhatsApp - Google Chrome", tabs: ["WhatsApp", "Git - Install"] };
-    const node = { number: 1, app: "chrome", title: "Download Node.js - Google Chrome", tabs: [] };
-    const git = { number: 1, app: "chrome", title: "Git - Install - Google Chrome", tabs: [] };
+    const notes = { number: 1, app: "notepad", title: "Notes - Notepad", tabs: [], profile: null };
+    const chat = { number: 1, app: "chrome", title: "WhatsApp - Google Chrome", tabs: ["WhatsApp", "Git - Install"], profile: null };
+    const node = { number: 1, app: "chrome", title: "Download Node.js - Google Chrome", tabs: [], profile: null };
+    const git = { number: 1, app: "chrome", title: "Git - Install - Google Chrome", tabs: [], profile: null };
     const sights: [Observation, number[]][] = [
       [{ ...look, open: [notes, chat, node] }, [11, 22, 33]],
       [{ ...look, open: [node, notes, chat] }, [33, 11, 22]],
@@ -739,11 +739,11 @@ describe("the hands in VENOM's look, think, act loop", () => {
   });
 
   it("says plainly when nothing changed, when only the content changed, and which files and windows came and went", () => {
-    const before: Observation = { ...look, open: [{ number: 1, app: "Chrome", title: "One", tabs: [] }, { number: 2, app: "Notepad", title: "Notes", tabs: [] }], downloads: { started: 0, going: 0, finished: ["old.zip"] } };
+    const before: Observation = { ...look, open: [{ number: 1, app: "Chrome", title: "One", tabs: [], profile: null }, { number: 2, app: "Notepad", title: "Notes", tabs: [], profile: null }], downloads: { started: 0, going: 0, finished: ["old.zip"] } };
     expect(changesSince(before, before)).toEqual(["Nothing visible changed."]);
     expect(changesSince(before, { ...before, focused: 2 })).toEqual(["The same window stayed in front, and what it shows changed."]);
     expect(changesSince(before, { ...before, window: "Saved - Notepad" })).toEqual(['The window in front now reads "Saved - Notepad".']);
-    expect(changesSince(before, { ...before, open: [{ number: 1, app: "Chrome", title: "One", tabs: [] }, { number: 3, app: "Chrome", title: "Two", tabs: [] }], downloads: { started: 1, going: 0, finished: ["old.zip", "new.msi"] } })).toEqual([
+    expect(changesSince(before, { ...before, open: [{ number: 1, app: "Chrome", title: "One", tabs: [], profile: null }, { number: 3, app: "Chrome", title: "Two", tabs: [], profile: null }], downloads: { started: 1, going: 0, finished: ["old.zip", "new.msi"] } })).toEqual([
       "A new Chrome window opened.",
       "A Notepad window closed.",
       'New file in Downloads: "new.msi".',

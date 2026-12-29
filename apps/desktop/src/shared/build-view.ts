@@ -1,4 +1,4 @@
-import type { BuildIdea, BuildNeed, BuildRemark, SetupGet, SetupWay } from "@venom/contracts";
+import type { BuildIdea, BuildNeed, BuildRemark, SetupGet, SetupWay, Task, TaskMove } from "@venom/contracts";
 
 export type BuildState = "planning" | "ready" | "asking" | "building" | "needs" | "resting" | "stopped" | "done";
 
@@ -31,8 +31,6 @@ export interface BuildLive {
   readonly front: boolean;
   readonly hands: string | null;
 }
-
-export const handsStarting = "starting";
 
 export type BuildAsk =
   | { readonly kind: "setup"; readonly have: readonly string[]; readonly ways: readonly SetupWay[]; readonly gets: readonly SetupGet[] }
@@ -97,12 +95,18 @@ export function isBuilding(view: BuildView): boolean {
 }
 
 export type CoverSize = "full" | "mini";
-export type CoverAct = "hold" | "resume" | "aside" | "corner" | "open" | "stop";
+export type CoverAct = "hold" | "resume" | "aside" | "corner" | "open" | "stop" | "touch" | "leave";
+
+export interface CoverHands {
+  readonly task: Task;
+  readonly moves: readonly TaskMove[];
+}
 
 export interface CoverView {
   readonly size: CoverSize;
   readonly tone: number;
   readonly build: BuildView;
+  readonly hands: CoverHands | null;
 }
 
 export function withBuild(views: readonly BuildView[], next: BuildView): BuildView[] {

@@ -243,6 +243,8 @@ interface Thought {
 
 interface Turn {
   doubted: string | null;
+  unlocking: string | null;
+  unlocked: boolean;
   wondered: string | null;
   wonders: number;
   guess: Thought | null;
@@ -596,8 +598,8 @@ export class GoalLoop {
     return able.find((candidate) => candidate.id === device.id) ?? able.sort(recent)[0] ?? null;
   }
 
-  async begin(device: DeviceRef, goal: string, target: Device, requestId: string, resumes: string | null = null, direct = false, spoken = false): Promise<Task> {
-    const task = await this.#options.goals.begin(device, target.id, goal, requestId, direct, spoken);
+  async begin(device: DeviceRef, goal: string, target: Device, requestId: string, resumes: string | null = null, direct = false, spoken = false, job = false): Promise<Task> {
+    const task = await this.#options.goals.begin(device, target.id, goal, requestId, direct, spoken, job);
     if (resumes !== null) {
       this.#resuming.set(task.id, resumes);
     }
@@ -791,6 +793,8 @@ export class GoalLoop {
     }
     const turn: Turn = {
       doubted: null,
+      unlocking: null,
+      unlocked: false,
       wondered: null,
       wonders: 0,
       guess: null,
@@ -1031,6 +1035,13 @@ export class GoalLoop {
     }
     turn.wondered = null;
     turn.wonders = 0;
+    if (next.kind === "move" && next.move.name === "secret" && driving.work.brief !== null && !turn.unlocked) {
+      turn.unlocking = next.move.asking;
+      turn.unlocked = true;
+      log.info({ task_id: driving.taskId, asking: next.move.asking }, "a job came to a password, so VENOM first checks that it is in the account she named");
+      return true;
+    }
+    turn.unlocking = null;
     await this.#follow(driving, turn, fitting);
     switch (next.kind) {
       case "done":
@@ -1075,6 +1086,7 @@ export class GoalLoop {
       recent: [...turn.recent],
       direct: turn.task.direct,
       doubted: turn.doubted,
+      unlocking: turn.unlocking,
       wondered: turn.wondered,
       moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
       guidance: driving.guidance,

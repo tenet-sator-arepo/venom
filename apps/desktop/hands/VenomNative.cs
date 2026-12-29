@@ -218,6 +218,30 @@ namespace Venom
         public UIntPtr PeakJobMemoryUsed;
     }
 
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    internal struct PropertyKey
+    {
+        public Guid Set;
+        public uint Id;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    internal struct PropertyVariant
+    {
+        [FieldOffset(0)] public ushort Type;
+        [FieldOffset(8)] public IntPtr Text;
+    }
+
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    internal interface IWindowProperties
+    {
+        [PreserveSig] int GetCount(out uint count);
+        [PreserveSig] int GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropertyVariant value);
+        [PreserveSig] int SetValue(ref PropertyKey key, ref PropertyVariant value);
+        [PreserveSig] int Commit();
+    }
+
     internal delegate bool EnumWindowsProc(IntPtr window, IntPtr data);
 
     internal static class Native
@@ -256,6 +280,8 @@ namespace Venom
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowTextLength(IntPtr window);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+        [DllImport("shell32.dll")] internal static extern int SHGetPropertyStoreForWindow(IntPtr window, ref Guid kind, [MarshalAs(UnmanagedType.Interface)] out IWindowProperties properties);
+        [DllImport("ole32.dll")] internal static extern int PropVariantClear(ref PropertyVariant value);
         [DllImport("kernel32.dll")] internal static extern uint GetCurrentThreadId();
         [DllImport("kernel32.dll")] internal static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll", SetLastError = true)] internal static extern bool CloseHandle(IntPtr handle);
@@ -312,6 +338,7 @@ namespace Venom
         private const int KeyHold = 12;
         private const int WordPause = 45;
         private const uint NextWindow = 2;
+        private const ushort TextProperty = 31;
         private const int ExtendedStyleIndex = -20;
         private const long ToolWindowStyle = 0x80;
         private const int CloakedAttribute = 14;
@@ -387,6 +414,29 @@ namespace Venom
                 }
             }
             return 0;
+        }
+
+        public static string Identity(long window)
+        {
+            Guid kind = typeof(IWindowProperties).GUID;
+            IWindowProperties properties;
+            if (Native.SHGetPropertyStoreForWindow(new IntPtr(window), ref kind, out properties) != 0 || properties == null)
+            {
+                return "";
+            }
+            PropertyKey key = new PropertyKey();
+            key.Set = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3");
+            key.Id = 5;
+            PropertyVariant value = new PropertyVariant();
+            try
+            {
+                return properties.GetValue(ref key, out value) == 0 && value.Type == TextProperty ? Marshal.PtrToStringUni(value.Text) ?? "" : "";
+            }
+            finally
+            {
+                Native.PropVariantClear(ref value);
+                Marshal.ReleaseComObject(properties);
+            }
         }
 
         public static bool Exists(long window)

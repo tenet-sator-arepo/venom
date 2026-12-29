@@ -5718,6 +5718,19 @@
             }
           ]
         },
+        "unlocking": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "wondered": {
           "default": null,
           "anyOf": [
@@ -6335,6 +6348,18 @@
             "minLength": 1,
             "maxLength": 120
           }
+        },
+        "profile": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 120
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -7893,6 +7918,7 @@
         "kind": {
           "type": "string",
           "enum": [
+            "profile",
             "shortcut",
             "bookmark"
           ]
@@ -9642,6 +9668,10 @@
               "type": "null"
             }
           ]
+        },
+        "part": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
@@ -10400,6 +10430,10 @@
           "type": "boolean"
         },
         "spoken": {
+          "default": false,
+          "type": "boolean"
+        },
+        "job": {
           "default": false,
           "type": "boolean"
         },

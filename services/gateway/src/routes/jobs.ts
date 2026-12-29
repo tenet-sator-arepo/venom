@@ -12,7 +12,7 @@ const unfinished: ReadonlySet<Task["status"]> = new Set(["failed", "cancelled", 
 export function jobRoutes(app: FastifyInstance, { loop, goals, power, acting, availableEngines, broadcastTask }: GatewayContext): void {
   app.post("/v1/jobs/start", { bodyLimit: jobBodyLimit }, async (request, reply) => {
     const device = requireSignedIn(request);
-    const { goal, title, brief, resumes } = StartJob.parse(request.body);
+    const { goal, title, brief, resumes, part } = StartJob.parse(request.body);
     const target = await loop.target(device);
     if (target === null) {
       throw conflict("VENOM needs a computer that is on to do this job, buddy.");
@@ -25,7 +25,7 @@ export function jobRoutes(app: FastifyInstance, { loop, goals, power, acting, av
     }
     const before = resumes === null ? null : await goals.state(device.account_id, resumes);
     const picksUp = before !== null && unfinished.has(before.status) ? before.id : null;
-    const begun = await loop.begin(device, goal, target, request.id, picksUp);
+    const begun = await loop.begin(device, goal, target, request.id, picksUp, false, false, part);
     const task = (await goals.track(device.account_id, begun.id, begun.checklist, title)) ?? begun;
     broadcastTask(device.account_id, request.id, task);
     loop.run(task, target, request.id, null, null, false, null, brief);

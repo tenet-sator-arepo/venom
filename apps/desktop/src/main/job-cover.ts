@@ -1,4 +1,5 @@
-import type { BuildAnswer, BuildView, CoverSize, CoverView } from "../shared/build-view.ts";
+import type { GatewayEvent } from "@venom/contracts";
+import type { BuildAnswer, BuildView, CoverHands, CoverSize, CoverView } from "../shared/build-view.ts";
 import type { MainWindow, WorkArea } from "./companion.ts";
 
 export interface CoverWindow {
@@ -10,6 +11,7 @@ export interface CoverWindow {
   destroy(): void;
   setBounds(bounds: WorkArea): void;
   setContentProtection(on: boolean): void;
+  setIgnoreMouseEvents(ignore: boolean, options?: { readonly forward: boolean }): void;
 }
 
 export interface JobCoverOptions {
@@ -25,25 +27,37 @@ export interface JobCoverOptions {
 const miniSide = 128;
 const miniMargin = 20;
 const unseenFor = 160;
+const movesKept = 3;
+const open: ReadonlySet<string> = new Set(["created", "running", "awaiting_confirmation"]);
 
 export class JobCover {
   readonly #options: JobCoverOptions;
+  readonly #tasks = new Set<string>();
   #window: CoverWindow | null = null;
   #wanted: { readonly job: string; readonly tone: number } | null = null;
   #build: BuildView | null = null;
+  #hands: CoverHands | null = null;
   #tone = 0;
   #size: CoverSize = "mini";
   #seen = false;
-  #away = 0;
+  #work = 0;
   #hidden = 0;
   #off = false;
+  #aside = false;
+  #touched = false;
+  #sealed = false;
+  #asks = false;
 
   constructor(options: JobCoverOptions) {
     this.#options = options;
   }
 
   get view(): CoverView | null {
-    return this.#build === null ? null : { size: this.#size, tone: this.#tone, build: this.#build };
+    return this.#build === null ? null : { size: this.#size, tone: this.#tone, build: this.#build, hands: this.#hands };
+  }
+
+  get working(): boolean {
+    return this.#work > 0 && this.#build !== null && !this.#off;
   }
 
   want(job: string, tone: number): void {
@@ -104,16 +118,54 @@ export class JobCover {
     }
   }
 
+  watch(event: GatewayEvent): boolean {
+    if (event.type === "task" && event.task.job) {
+      this.#tasks.add(event.task.id);
+    }
+    const task = event.type === "task" ? event.task.id : event.type === "move" ? event.move.task_id : event.type === "message" ? event.message.task_id : null;
+    if (task === null || !this.#tasks.has(task) || this.#off) {
+      return false;
+    }
+    if (event.type === "task") {
+      this.#hands = open.has(event.task.status) ? { task: event.task, moves: this.#hands?.task.id === task ? this.#hands.moves : [] } : null;
+    } else if (event.type === "move" && this.#hands?.task.id === task) {
+      const { moves } = this.#hands;
+      const known = moves.some(({ id }) => id === event.move.id);
+      this.#hands = { ...this.#hands, moves: known ? moves.map((move) => (move.id === event.move.id ? event.move : move)) : [...moves, event.move].slice(-movesKept) };
+    }
+    this.#consider();
+    return true;
+  }
+
+  sealed(on: boolean): boolean {
+    if (!this.working) {
+      return false;
+    }
+    this.#sealed = on;
+    this.#consider();
+    return true;
+  }
+
+  stepAside(aside: boolean): void {
+    this.#aside = aside;
+    this.#pass();
+  }
+
   act(act: unknown): void {
     const build = this.#build;
     if (build === null) {
       return;
     }
-    if (act === "hold" || act === "resume") {
+    if (act === "touch" || act === "leave") {
+      this.#touched = act === "touch";
+      this.#pass();
+    } else if (act === "hold" || act === "resume") {
       this.#options.hold(build.job, act === "hold");
     } else if (act === "aside" || act === "corner") {
       this.#options.hold(build.job, act === "aside");
       this.#size = "mini";
+      this.#touched = false;
+      this.#pass();
       this.#place();
     } else if (act === "stop") {
       this.#options.stop(build.job);
@@ -148,21 +200,30 @@ export class JobCover {
     }
   }
 
-  async out<T>(work: () => Promise<T>): Promise<T> {
-    this.#away += 1;
-    this.#size = "mini";
-    this.#hide();
+  async behind<T>(work: () => Promise<T>): Promise<T> {
+    this.#work += 1;
+    this.#touched = false;
+    this.#pass();
+    this.#clear();
+    this.#place();
     try {
       return await work();
     } finally {
-      this.#away -= 1;
+      this.#work -= 1;
+      if (this.#work === 0) {
+        this.#hands = null;
+        this.#sealed = false;
+        this.#asks = false;
+        this.#aside = false;
+      }
+      this.#pass();
       this.#place();
     }
   }
 
   async unseen<T>(work: () => Promise<T>): Promise<T> {
     this.#hidden += 1;
-    this.#current()?.setContentProtection(true);
+    this.#pass();
     if (this.#seen) {
       await new Promise((resolve) => setTimeout(resolve, this.#options.unseenMs ?? unseenFor));
     }
@@ -170,9 +231,7 @@ export class JobCover {
       return await work();
     } finally {
       this.#hidden -= 1;
-      if (this.#hidden === 0) {
-        this.#current()?.setContentProtection(false);
-      }
+      this.#pass();
     }
   }
 
@@ -204,13 +263,44 @@ export class JobCover {
     this.#window = null;
   }
 
-  #fill(): void {
-    this.#size = "full";
+  #consider(): void {
+    const { task, moves } = this.#hands ?? { task: null, moves: [] };
+    const asks = this.#sealed || (task?.status === "awaiting_confirmation" && task.asking === null && moves.some(({ status }) => status === "asking"));
+    const began = asks && !this.#asks;
+    this.#asks = asks;
+    this.#pass();
+    if (began) {
+      this.#fill();
+    } else {
+      this.#tell();
+    }
+  }
+
+  #pass(): void {
+    const window = this.#current();
+    if (window === null) {
+      return;
+    }
+    const busy = this.#work > 0;
+    window.setContentProtection(busy || this.#hidden > 0);
+    if (busy && !this.#aside && !this.#asks && !this.#touched) {
+      window.setIgnoreMouseEvents(true, { forward: true });
+    } else {
+      window.setIgnoreMouseEvents(busy && this.#aside);
+    }
+  }
+
+  #clear(): void {
     const main = this.#main();
     if (main !== null && !main.isMinimized()) {
       this.#seen = false;
       main.minimize();
     }
+  }
+
+  #fill(): void {
+    this.#size = "full";
+    this.#clear();
     this.#place(true);
   }
 
@@ -237,7 +327,7 @@ export class JobCover {
 
   #place(chosen = false): void {
     this.#tell();
-    if (this.#off || this.#build === null || this.#away > 0 || !this.#alone() || (this.#size === "full" && this.#build.state !== "building")) {
+    if (this.#off || this.#build === null || !this.#alone() || (this.#size === "full" && this.#build.state !== "building")) {
       return;
     }
     const window = this.#ensure();
@@ -282,9 +372,7 @@ export class JobCover {
       return current;
     }
     this.#window = this.#options.create();
-    if (this.#hidden > 0) {
-      this.#window.setContentProtection(true);
-    }
+    this.#pass();
     return this.#window;
   }
 }

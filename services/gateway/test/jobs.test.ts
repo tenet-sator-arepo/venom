@@ -1,5 +1,5 @@
 import { Observation, Task, type DeviceSession, type StartJob } from "@venom/contracts";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { choose, handToLoop, type ScriptedMove } from "../src/testing.ts";
 import { actingDevice, type ActingDevice } from "./acting-device.ts";
 import { call, createEnvironment, destroyEnvironment, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
@@ -19,6 +19,7 @@ const job: StartJob = {
     sources: [{ name: "Chords", where: "https://example.com/chords", about: "Warm chords.", points: ["Use seventh chords"] }],
   },
   resumes: null,
+  part: false,
 };
 
 let environment: Environment;
@@ -84,6 +85,30 @@ describe("starting a saved job", () => {
     const seen = near?.events.flatMap((event) => (event.type === "task" && event.task.id === task.id ? [event.task] : [])) ?? [];
     expect(seen.every(({ asking }) => asking === null)).toBe(true);
     expect(seen.at(-1)?.result).toContain("Please choose the Novemba account");
+  });
+
+  it("checks once that it is in the right account before it asks for a password", async () => {
+    await arrive();
+    const lock: ScriptedMove = { seen: "Google wants a password.", next: { kind: "move", intent: "Fill in the password", effects: ["uses_credential"], move: { name: "secret", mark: 1, kind: "password", digits: null, asking: "Google wants the password of Novemba." } } };
+    gateway.brain.mover = async (request) => choose(request.moves.length > 0 ? done : request.unlocking === null ? lock : press);
+    const task = Task.parse(await (await start(job)).json());
+    await ended(task.id, "completed");
+    expect(thoughts().map((request) => request.unlocking)).toEqual([null, "Google wants the password of Novemba.", null]);
+    expect(near?.moves).toHaveLength(1);
+  });
+
+  it("keeps the screen work of a workshop job out of the chat, and only that", async () => {
+    await arrive();
+    gateway.brain.mover = async () => choose(done);
+    const chat = async () => ((await (await call(gateway.base, "GET", "/v1/messages", { token: here.device_token })).json()) as { messages: { task_id: string | null }[] }).messages.map((message) => message.task_id);
+    const part = Task.parse(await (await start({ ...job, part: true })).json());
+    await ended(part.id, "completed");
+    expect(part.job).toBe(true);
+    expect(await chat()).not.toContain(part.id);
+    const small = Task.parse(await (await start(job)).json());
+    await ended(small.id, "completed");
+    expect(small.job).toBe(false);
+    await vi.waitFor(async () => expect(await chat()).toContain(small.id));
   });
 
   it("ends a job that takes too many moves without asking to keep going", async () => {

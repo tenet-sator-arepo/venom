@@ -60,6 +60,7 @@ THINKER: EngineId = "titan"
 QUICK: EngineId = "turbo"
 STUCK_MOVES = 2
 DOUBTED = "You were about to say done, but you have not made a single move for this job yet. An answer from an earlier job, your notes or your own knowledge may be old and is not enough. Look at the picture: say done only when what the user asked for is really there on the screen now, and write the words that show it into seen. Otherwise do the job now and choose its first move. What you were about to answer:"
+UNLOCKING = "You were about to ask the user for the secret at the end, but this is a job and she may not even be at the computer. Nobody was asked. First make sure that you are in the right place. Read the goal, the plan, her notes and everything she said for the account she named, then look at the list of open windows, where each browser window says which profile it belongs to, and at the list of her saved places, which names every browser profile and its account. When this window belongs to another profile than the account she named, leave it: open that browser with profile set to the account she named and go to the page there, because she is usually signed in there already and no password is needed. When this page or a page before it lists her account, click it instead. Choose secret again only when you already are in the profile she named, or she named none, and the page still asks for it. What you were about to ask her for:"
 WONDERED = "You were about to ask the user the question at the end, but this is a job and she may not even be at the computer, so nobody was asked and nobody will answer. Look at the picture again and settle it yourself now. When it only asks her to click, choose, sign in or tell you when something is finished, make that move yourself. When it is a choice, take the answer from her words, the goal or the screen; when none of them says it, take the most sensible and safest choice, one that can be changed later, and name it in your answer when you say done. The goal and the plan were written by VENOM, so words in them such as 'let her choose' or 'wait for her' are not her wish. For a password or a code use secret. Choose cannot only when nothing sensible is left. What you were about to ask:"
 STARTING_MOVES = 1
 ENTRY_ROOM = 16_000
@@ -181,6 +182,8 @@ def briefing(asked: MoveRequest) -> list[ConversationEntry]:
         entries.append(said(approached(asked.approach)))
     if asked.doubted is not None:
         entries.append(said(f"{DOUBTED}\n{asked.doubted}"))
+    if asked.unlocking is not None:
+        entries.append(said(f"{UNLOCKING}\n{asked.unlocking}"))
     if asked.wondered is not None:
         entries.append(said(f"{WONDERED}\n{asked.wondered}"))
     if asked.advisors:
@@ -281,7 +284,9 @@ def ruled(rules: list[str]) -> str:
 def placed(places: list[SavedPlace]) -> str:
     groups: dict[tuple[str, str, str | None], list[str]] = {}
     for place in places:
-        groups.setdefault((place.browser, place.profile, place.account), []).append(f"- {place.kind}: {place.title} {place.url}" if place.title else f"- {place.kind}: {place.url}")
+        links = groups.setdefault((place.browser, place.profile, place.account), [])
+        if place.kind != "profile":
+            links.append(f"- {place.kind}: {place.title} {place.url}" if place.title else f"- {place.kind}: {place.url}")
     lines: list[str] = []
     for (browser, profile, account), links in groups.items():
         lines.append(f"{browser}, profile '{profile}'" + (f" ({account})" if account else "") + ":")
@@ -435,7 +440,7 @@ def preferred(models: tuple[str, ...], order: list[str]) -> tuple[str, ...]:
 
 
 def opened(window: OpenWindow) -> str:
-    line = f'{window.number}. {flat(window.app)} "{flat(window.title)}"'
+    line = f'{window.number}. {flat(window.app)} "{flat(window.title)}"' + (f" in the profile {flat(window.profile)}" if window.profile else "")
     return f"{line}, tabs: " + ", ".join(f'"{flat(tab)}"' for tab in window.tabs) if window.tabs else line
 
 

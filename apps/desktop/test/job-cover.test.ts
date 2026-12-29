@@ -1,3 +1,4 @@
+import type { GatewayEvent, Task, TaskMove } from "@venom/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { JobCover, type CoverWindow } from "../src/main/job-cover.ts";
 import type { MainWindow, WorkArea } from "../src/main/companion.ts";
@@ -8,7 +9,8 @@ const build = (state: BuildState, job = "shop"): BuildView => ({ job, name: "Sho
 
 let bounds: WorkArea | null = null;
 let shown = false;
-let secret: boolean[] = [];
+let hiddenFromPictures = false;
+let passes = false;
 let made = 0;
 let small = false;
 let holds: (readonly [string, boolean])[] = [];
@@ -24,7 +26,8 @@ const popup: CoverWindow = {
   hide: () => void (shown = false),
   destroy: () => void (shown = false),
   setBounds: (next) => void (bounds = next),
-  setContentProtection: (on) => void secret.push(on),
+  setContentProtection: (on) => void (hiddenFromPictures = on),
+  setIgnoreMouseEvents: (on) => void (passes = on),
 };
 const main: MainWindow = {
   isDestroyed: () => false,
@@ -43,9 +46,12 @@ const main: MainWindow = {
 };
 
 beforeEach(() => {
-  [bounds, shown, secret, made, small, holds, stops, told] = [null, false, [], 0, false, [], [], []];
+  [bounds, shown, hiddenFromPictures, passes, made, small, holds, stops, told] = [null, false, false, false, 0, false, [], [], []];
   cover = new JobCover({ create: () => ((made += 1), popup), main: () => main, workArea: () => area, hold: (job, on) => (holds.push([job, on]), { ok: true }), stop: (job) => void stops.push(job), changed: (view) => void told.push(view), unseenMs: 1 });
 });
+
+const taskEvent = (id: string, job: boolean, status: Task["status"] = "running") => ({ type: "task", task: { id, job, status, asking: null } }) as GatewayEvent;
+const moveEvent = (task: string, status: TaskMove["status"]) => ({ type: "move", move: { id: "move", task_id: task, status } }) as GatewayEvent;
 
 const begin = (): void => {
   cover.want("shop", 2);
@@ -116,15 +122,58 @@ describe("the job popup", () => {
     expect([shown, bounds?.width]).toEqual([true, 128]);
   });
 
-  it("is out of the way while VENOM's hands work, and out of the picture while it looks", async () => {
+  it("stays in front while VENOM's hands work behind it, out of their pictures and out of the way of their clicks", async () => {
     begin();
-    await cover.out(async () => {
+    main.restore();
+    cover.act("open");
+    await cover.behind(async () => {
       cover.follow(build("building"));
-      expect(shown).toBe(false);
+      expect([shown, small, bounds, hiddenFromPictures, passes]).toEqual([true, true, area, true, true]);
+      cover.act("touch");
+      expect(passes).toBe(false);
+      cover.stepAside(true);
+      expect(passes).toBe(true);
+      cover.stepAside(false);
+      cover.act("leave");
+      expect(passes).toBe(true);
     });
-    expect([shown, cover.view?.size]).toEqual([true, "mini"]);
-    await cover.unseen(async () => expect(secret).toEqual([true]));
-    expect(secret).toEqual([true, false]);
+    expect([shown, cover.view?.size, hiddenFromPictures, passes]).toEqual([true, "full", false, false]);
+    await cover.unseen(async () => expect(hiddenFromPictures).toBe(true));
+    expect(hiddenFromPictures).toBe(false);
+  });
+
+  it("keeps the screen work of a job to itself, and lets the tasks of the chat through", async () => {
+    begin();
+    await cover.behind(async () => {
+      expect(cover.watch(taskEvent("chat", false))).toBe(false);
+      expect(cover.watch(taskEvent("piece", true))).toBe(true);
+      expect(cover.view?.hands?.task.id).toBe("piece");
+      expect(cover.watch(moveEvent("chat", "done"))).toBe(false);
+      expect(cover.watch(moveEvent("piece", "running"))).toBe(true);
+      expect(cover.view?.hands?.moves).toHaveLength(1);
+      expect(cover.watch(taskEvent("piece", true, "completed"))).toBe(true);
+      expect(cover.view?.hands).toBeNull();
+    });
+  });
+
+  it("comes forward, ready for her hand, when money or a password needs her", async () => {
+    begin();
+    cover.act("corner");
+    await cover.behind(async () => {
+      cover.watch(taskEvent("piece", true));
+      expect([bounds?.width, passes]).toEqual([128, true]);
+      cover.watch(moveEvent("piece", "asking"));
+      cover.watch(taskEvent("piece", true, "awaiting_confirmation"));
+      expect([bounds, passes]).toEqual([area, false]);
+      cover.watch(moveEvent("piece", "running"));
+      cover.watch(taskEvent("piece", true));
+      expect(passes).toBe(true);
+      expect(cover.sealed(true)).toBe(true);
+      expect(passes).toBe(false);
+      expect(cover.sealed(false)).toBe(true);
+      expect(passes).toBe(true);
+    });
+    expect(cover.sealed(true)).toBe(false);
   });
 
   it("never traps her when its picture breaks", () => {

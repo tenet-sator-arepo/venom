@@ -685,7 +685,8 @@ export class Hands {
     const own = this.#options.ownWindows?.() ?? [];
     const behind = window === null ? await this.#ownWindowsInFront(worker, signal) : own;
     const request: HandRequest = behind.length > 0 ? { op: "observe", window, behind, own } : { op: "observe", window, desktop: false, own };
-    const result = await worker.send(request, { signal, timeoutMs: observeMs });
+    this.#options.stepAside?.(true);
+    const result = await worker.send(request, { signal, timeoutMs: observeMs }).finally(() => this.#options.stepAside?.(false));
     if (result.stopped) {
       return finished("stopped", "Stopped before it finished.");
     }

@@ -24,6 +24,7 @@ const job: Task = {
   by_heart: 0,
   direct: false,
   spoken: false,
+  job: false,
   created_at: "2026-11-28T10:00:00.000Z",
   updated_at: "2026-11-28T10:00:05.000Z",
 };

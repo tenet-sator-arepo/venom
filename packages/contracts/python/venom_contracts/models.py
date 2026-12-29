@@ -737,6 +737,9 @@ type MoveOutcome = Literal["done", "failed", "refused", "declined", "stopped"]
 type Doubted = Annotated[str, Field(max_length=4000, min_length=1)]
 
 
+type Unlocking = Annotated[str, Field(max_length=500, min_length=1)]
+
+
 type Wondered = Annotated[str, Field(max_length=500, min_length=1)]
 
 
@@ -832,6 +835,9 @@ class OpenQuestion(BaseModel):
 type Tab = Annotated[str, Field(max_length=120, min_length=1)]
 
 
+type Profile = Annotated[str, Field(max_length=120)]
+
+
 class OpenWindow(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -840,6 +846,7 @@ class OpenWindow(BaseModel):
     app: Annotated[str, Field(max_length=120)]
     title: Annotated[str, Field(max_length=300)]
     tabs: Annotated[list[Tab], Field(max_length=20)] = []
+    profile: Profile | None = None
 
 
 class OwnRule(BaseModel):
@@ -1132,7 +1139,7 @@ class SavedPlace(BaseModel):
     browser: Annotated[str, Field(max_length=120, min_length=1)]
     profile: Annotated[str, Field(max_length=120)]
     account: Account1 | None = None
-    kind: Literal["shortcut", "bookmark"]
+    kind: Literal["profile", "shortcut", "bookmark"]
     title: Annotated[str, Field(max_length=80)]
     url: Annotated[str, Field(max_length=300, min_length=1, pattern="^https?:\\/\\/")]
 
@@ -1225,7 +1232,7 @@ class ScreenOffer(BaseModel):
     sdp: Annotated[str, Field(max_length=16384, min_length=1)]
 
 
-type Profile = Annotated[str, Field(max_length=120, min_length=1, pattern="\\S")]
+type Profile1 = Annotated[str, Field(max_length=120, min_length=1, pattern="\\S")]
 
 
 type Window1 = Annotated[int, Field(ge=1, le=999)]
@@ -1238,7 +1245,7 @@ class ScreenOpen(BaseModel):
     name: Literal["open"]
     app: Annotated[str, Field(max_length=80, min_length=1, pattern="\\S")]
     open: Open | None
-    profile: Profile | None = None
+    profile: Profile1 | None = None
     window: Window1 | None = None
 
 
@@ -2943,6 +2950,7 @@ class StartJob(BaseModel):
     title: Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")]
     brief: JobBrief
     resumes: UUID | None
+    part: bool = False
 
 
 type StopScope = Annotated[StopAll | StopTask | StopDevice, Field(discriminator="kind")]
@@ -3524,6 +3532,7 @@ class Task(BaseModel):
     by_heart: Annotated[int, Field(ge=0, le=9007199254740991)] = 0
     direct: bool = False
     spoken: bool = False
+    job: bool = False
     created_at: AwareDatetime
     updated_at: AwareDatetime
 
@@ -3840,6 +3849,7 @@ class MoveRequest(BaseModel):
     recent: Annotated[list[RecentJob], Field(max_length=6, validate_default=True)] = []
     direct: bool = False
     doubted: Doubted | None = None
+    unlocking: Unlocking | None = None
     wondered: Wondered | None = None
     moves: Annotated[list[PastMove], Field(max_length=40)]
     guidance: Annotated[list[MessageText], Field(max_length=10)]

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { heardReplies, StartJob, type Blueprint, type BlueprintReply, type BlueprintRequest, type Craft, type CraftAction, type CraftReply, type CraftRequest, type MessageEvent, type Task } from "@venom/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Job, TaskResult } from "../src/shared/bridge.ts";
-import { handsStarting, type BuildView } from "../src/shared/build-view.ts";
+import type { BuildView } from "../src/shared/build-view.ts";
 import { noComputer } from "../src/main/workshop-computer.ts";
 import { stageOf } from "../src/main/workshop-stage.ts";
 import { Workshop, type WorkshopOptions } from "../src/main/workshop.ts";
@@ -272,7 +272,6 @@ describe("what she already said about a job", () => {
     const shop = open(twice, [plan({ parts: [part("Art", "Sketch")], facts: [{ says: "The tempo is 75.", source: "job", quote: "75 BPM" }] })], {
       hands: async (errand) => {
         errands.push(errand);
-        await vi.waitFor(() => expect(views.at(-1)?.live?.hands).toBe(handsStarting));
         errand.began(`task-${errands.length}`);
         await vi.waitFor(() => expect(views.at(-1)?.live?.hands).toBe(`task-${errands.length}`));
         errand.heard("Use the second one");

@@ -31,6 +31,7 @@ export function startOf(job: Job): StartJob {
       sources: sourcesOf(job),
     },
     resumes: job.last === null || job.last.status === "completed" ? null : job.last.task_id,
+    part: false,
   };
 }
 

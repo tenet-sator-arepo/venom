@@ -195,6 +195,46 @@ function Get-Profiles([string]$Path) {
     return @($list.ToArray() | Sort-Object Name)
 }
 
+$ProfileKeepMs = 30000
+$ProfileClock = [System.Diagnostics.Stopwatch]::StartNew()
+$script:Profiles = @{}
+$script:Opened = @{}
+
+function Get-KnownProfiles([string]$Process) {
+    $known = $script:Profiles[$Process]
+    $now = $ProfileClock.ElapsedMilliseconds
+    if ($null -ne $known -and $now - $known.At -le $ProfileKeepMs) { return $known.List }
+    $path = if ($Process -eq 'chrome') { $ChromePath } else { $Browsers | Where-Object { $_.Process -eq $Process } | Select-Object -First 1 -ExpandProperty Path }
+    $list = @(if ($path) { Get-Profiles $path })
+    $script:Profiles[$Process] = @{ List = $list; At = $now }
+    return $list
+}
+
+function Get-WindowProfile($Window) {
+    try {
+        $profiles = @(Get-KnownProfiles $Window.Process)
+        if ($profiles.Length -eq 0) { return $null }
+        $identity = [Venom.Hands]::Identity($Window.Handle)
+        $own = @()
+        if ($identity -match '\.UserData\.([^.]+)$') {
+            $folder = $Matches[1]
+            $own = @($profiles | Where-Object { ($_.Folder -replace '[^A-Za-z0-9]', '') -eq $folder })
+        }
+        elseif ($script:Opened.ContainsKey([long]$Window.Handle)) {
+            $folder = $script:Opened[[long]$Window.Handle]
+            $own = @($profiles | Where-Object { $_.Folder -eq $folder })
+        }
+        elseif ($identity.Length -gt 0 -and $identity -notlike '*_crx_*') {
+            $own = @($profiles | Where-Object { $_.Folder -eq 'Default' })
+        }
+        if ($own.Length -ne 1) { return $null }
+        $words = Get-ProfileWords $own[0]
+        if ($words.Length -gt 120) { $words = $words.Substring(0, 120) }
+        return $words
+    }
+    catch { return $null }
+}
+
 function Get-ProfileWords($Entry) {
     $about = @(@($Entry.Person, $Entry.Mail) | Where-Object { $_.Length -gt 0 -and $_ -ne $Entry.Name })
     if ($about.Length -eq 0) { return "'$($Entry.Name)'" }
@@ -504,6 +544,7 @@ function Invoke-OpenApp($Request) {
         $data['profiles'] = [string[]]@($browser.Names)
         if ($null -ne $browser.Profile) {
             $data['profile'] = $browser.Profile.Name
+            $script:Opened[[long]$found.Window.Handle] = $browser.Profile.Folder
             return New-Result $true "$($app.Title) is open on the profile $(Get-ProfileWords $browser.Profile): $title." $data
         }
         if ($browser.Picker) {
@@ -1012,7 +1053,7 @@ function Get-OpenWindows($Tops, [long[]]$Own) {
         $app = [string]$window.Process
         if ($app.Length -gt 120) { $app = $app.Substring(0, 120) }
         $tabs = @(Get-KnownTabs $window $title $clock)
-        [void]$found.Add([pscustomobject]@{ Handle = $window.Handle; App = $app; Title = $title; Tabs = $tabs; Window = $window })
+        [void]$found.Add([pscustomobject]@{ Handle = $window.Handle; App = $app; Title = $title; Tabs = $tabs; Profile = (Get-WindowProfile $window); Window = $window })
     }
     return $found.ToArray()
 }
@@ -1105,7 +1146,7 @@ function Invoke-Observe($Request) {
     $observation = @{
         picture = $picture.Data; width = $picture.Width; height = $picture.Height
         window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm
-        open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title; tabs = [object[]]@($_.Tabs) } })
+        open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title; tabs = [object[]]@($_.Tabs); profile = $_.Profile } })
     }
     $handles = [object[]]@($opened | ForEach-Object { [long]$_.Handle })
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }

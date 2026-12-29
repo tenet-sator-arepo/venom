@@ -4,7 +4,7 @@ import { handsOff, ownWindowWords } from "../src/index.ts";
 
 type Seen = Pick<Observation, "app" | "open">;
 
-const open = [{ number: 2, app: "electron", title: "VENOM", tabs: [] }, { number: 3, app: "code", title: "venom - Visual Studio Code", tabs: [] }, { number: 4, app: "chrome", title: "Claude", tabs: [] }];
+const open = [{ number: 2, app: "electron", title: "VENOM", tabs: [], profile: null }, { number: 3, app: "code", title: "venom - Visual Studio Code", tabs: [], profile: null }, { number: 4, app: "chrome", title: "Claude", tabs: [], profile: null }];
 const inApp = (app: string): Seen => ({ app, open });
 
 const click: ScreenMove = { name: "click", mark: 4, point: null, double: false };

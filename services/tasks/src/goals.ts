@@ -45,7 +45,7 @@ export interface Carried {
 }
 
 export interface Goals {
-  begin(device: DeviceRef, targetId: string, goal: string, requestId: string, direct?: boolean, spoken?: boolean): Promise<Task>;
+  begin(device: DeviceRef, targetId: string, goal: string, requestId: string, direct?: boolean, spoken?: boolean, job?: boolean): Promise<Task>;
   open(accountId: string): Promise<OpenGoal | null>;
   state(accountId: string, taskId: string): Promise<Task | null>;
   move(accountId: string, moveId: string): Promise<TaskMove | null>;
@@ -156,14 +156,14 @@ export function createGoals({ sql }: { readonly sql: Sql }): Goals {
   }
 
   return {
-    async begin(device, targetId, goal, requestId, direct = false, spoken = false) {
+    async begin(device, targetId, goal, requestId, direct = false, spoken = false, job = false) {
       return sql.begin(async (tx) => {
         await holdActiveSlot(tx, device.account_id);
         const [task] = await tx.unsafe<TaskRow[]>(
-          `insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status, direct, spoken)
-           values ($1, $2, $3, $4, 'goal', 'running', $5, $6)
+          `insert into tasks (account_id, origin_device_id, target_device_id, request_text, kind, status, direct, spoken, job)
+           values ($1, $2, $3, $4, 'goal', 'running', $5, $6, $7)
            returning ${taskColumns}`,
-          [device.account_id, device.id, targetId, goal, direct, spoken],
+          [device.account_id, device.id, targetId, goal, direct, spoken, job],
         );
         if (task === undefined) {
           throw new Error("Task insert returned no row");

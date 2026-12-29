@@ -6,6 +6,8 @@
   --cover-line: #2b3747;
   --cover-near: rgba(6, 9, 16, 0.94);
   --cover-far: rgba(6, 9, 16, 0.66);
+  --cover-solid: #0a0f18;
+  --cover-solid-far: #04070c;
   color: var(--cover-ink);
   font-family: "Bahnschrift", var(--font-sans);
   user-select: none;
@@ -18,6 +20,8 @@ html[data-theme="light"] :is(.cover, .mini) {
   --cover-line: #c6d1de;
   --cover-near: rgba(244, 247, 251, 0.97);
   --cover-far: rgba(236, 241, 247, 0.7);
+  --cover-solid: #f7f9fc;
+  --cover-solid-far: #e2e9f1;
 }
 
 .cover {
@@ -35,6 +39,30 @@ html[data-theme="light"] :is(.cover, .mini) {
 
 .cover-paused::before {
   opacity: 0.45;
+}
+
+.cover-behind::before {
+  background: radial-gradient(circle at 50% 42%, var(--cover-solid), var(--cover-solid-far));
+}
+
+.cover article {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 3px solid #ffb020;
+  border-radius: 16px;
+}
+
+.cover h2 {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.cover article > p {
+  margin: 0;
+  white-space: normal;
 }
 
 .cover canvas {
@@ -90,12 +118,12 @@ html[data-theme="light"] :is(.cover, .mini) {
   white-space: nowrap;
 }
 
-.cover section > div {
+.cover-keys {
   display: flex;
   gap: 10px;
 }
 
-.cover button {
+.cover-keys button {
   height: 46px;
   padding: 0 20px;
   border: 1px solid var(--cover-line);
@@ -105,7 +133,7 @@ html[data-theme="light"] :is(.cover, .mini) {
   font-weight: 700;
 }
 
-.cover button:hover {
+.cover-keys button:hover {
   border-color: var(--color-green-400);
 }
 

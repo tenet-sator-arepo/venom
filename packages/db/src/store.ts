@@ -129,6 +129,7 @@ export function createStore(url: string): Store {
         from (
           select * from messages
           where account_id = ${accountId}
+            and not exists (select 1 from tasks where tasks.id = messages.task_id and tasks.job)
           order by created_at desc, id desc
           limit ${limit}
         ) latest
@@ -161,6 +162,7 @@ export function createStore(url: string): Store {
             on earlier.account_id = pivot.account_id
            and (earlier.created_at, earlier.id) < (pivot.created_at, pivot.id)
           where pivot.id = ${messageId} and pivot.account_id = ${accountId}
+            and not exists (select 1 from tasks where tasks.id = earlier.task_id and tasks.job)
             and (
               earlier.speaker = 'venom' or exists (
                 select 1 from messages reply

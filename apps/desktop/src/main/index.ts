@@ -110,6 +110,12 @@ function userPlaces(): string[] {
   return knownPlaces([app.getPath("downloads"), app.getPath("documents"), app.getPath("desktop")]);
 }
 
+function tellWindow(window: BrowserWindow | null, channel: string, payload: unknown): void {
+  if (window?.isDestroyed() === false) {
+    window.webContents.send(channel, payload);
+  }
+}
+
 function broadcast(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
     window.webContents.send(channel, payload);
@@ -223,6 +229,7 @@ const zoomRange = 3;
 
 let mainWindow: BrowserWindow | null = null;
 let companionWindow: BrowserWindow | null = null;
+let coverWindow: BrowserWindow | null = null;
 let mainChanged: () => void = () => undefined;
 
 const securePreferences = {
@@ -290,6 +297,7 @@ function createCover(broken: () => void): CoverWindow {
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event) => event.preventDefault());
   window.webContents.on("render-process-gone", broken);
+  coverWindow = window;
   loadRenderer(window, "job");
   return window;
 }
@@ -486,8 +494,11 @@ function wire(): void {
     observed: (report) => gateway.observed(report),
     spotted: (report) => gateway.spotted(report),
     ownWindows: () => BrowserWindow.getAllWindows().map(nativeHandle),
-    stepAside: (aside) => companion.stepAside(aside),
-    saw: (vision) => companionWindow?.isDestroyed() === false && companionWindow.webContents.send(channels.vision, vision),
+    stepAside: (aside) => {
+      companion.stepAside(aside);
+      cover.stepAside(aside);
+    },
+    saw: (vision) => tellWindow(cover.working ? coverWindow : companionWindow, channels.vision, vision),
     lookAfterMoves: true,
     refused: (reason) => console.warn(`[venom] ${reason}`),
     worker: helper,
@@ -609,9 +620,11 @@ function wire(): void {
 
   sessions.onChange(follow);
   gateway.onEvent((event) => {
-    broadcast(channels.event, event);
-    companion.follow(event);
-    beckon.follow(event);
+    if (!cover.watch(event)) {
+      broadcast(channels.event, event);
+      companion.follow(event);
+      beckon.follow(event);
+    }
     blocker.follow(event);
     attention.follow(event);
     if (event.type === "task" && event.task.kind === "goal" && event.task.status !== "running" && event.task.status !== "awaiting_confirmation") {
@@ -625,8 +638,12 @@ function wire(): void {
   gateway.onCommand((frame) => hands.receive(frame));
   halt.onChange((view) => broadcast(channels.haltChanged, view));
   sealer.onChange((ask) => {
-    broadcast(channels.sealedChanged, ask);
-    beckon.sealed(ask !== null);
+    if (cover.sealed(ask !== null)) {
+      tellWindow(coverWindow, channels.sealedChanged, ask);
+    } else {
+      broadcast(channels.sealedChanged, ask);
+      beckon.sealed(ask !== null);
+    }
   });
   gateway.onState((state) => {
     broadcast(channels.connectionChanged, state);
@@ -708,7 +725,10 @@ function wire(): void {
   handle(channels.seal, (id, secret) => (typeof id === "string" && (secret === null || (typeof secret === "string" && secret.length <= sealedLength)) ? sealer.answer(id, secret) : false));
   handle(channels.blocker, () => blocker.state);
   handle(channels.blockerAct, (action) => blocker.act(action));
-  handle(channels.tasks, () => gateway.tasks());
+  handle(channels.tasks, async () => {
+    const all = await gateway.tasks();
+    return all.ok ? { ...all, list: { ...all.list, tasks: all.list.tasks.filter(({ job }) => !job) } } : all;
+  });
   handle(channels.drill, (kind) => {
     const parsed = DrillKind.safeParse(kind);
     return parsed.success ? gateway.drill(parsed.data) : unreadable;
@@ -888,7 +908,7 @@ function wire(): void {
     },
     errand: onScreen,
     look: (sight, signal) => (sight.kind === "screen" ? cover.unseen(() => eyes(sight, signal)) : eyes(sight, signal)),
-    hands: (errand, signal) => cover.out(() => useHands(errand, signal)),
+    hands: (errand, signal) => cover.behind(() => useHands(errand, signal)),
     openPage: (address) => void openLink(address),
     openText: (path) => void openInNotepad(path),
     openFolder: (path) => void shell.openPath(path),

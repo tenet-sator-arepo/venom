@@ -101,6 +101,7 @@ export const OpenWindow = z
     app: z.string().max(screenLimits.appName),
     title: z.string().max(screenLimits.windowTitle),
     tabs: z.array(z.string().min(1).max(screenLimits.markName)).max(screenLimits.tabs).default([]),
+    profile: z.string().max(screenLimits.placeProfile).nullable().default(null),
   })
   .register(contracts, { id: "OpenWindow" });
 
@@ -127,7 +128,7 @@ export const SavedPlace = z
     browser: z.string().min(1).max(screenLimits.appName),
     profile: z.string().max(screenLimits.placeProfile),
     account: z.string().max(screenLimits.placeProfile).nullable().default(null),
-    kind: z.enum(["shortcut", "bookmark"]),
+    kind: z.enum(["profile", "shortcut", "bookmark"]),
     title: z.string().max(screenLimits.placeTitle),
     url: z.string().min(1).max(screenLimits.placeUrl).regex(/^https?:\/\//),
   })

@@ -123,6 +123,7 @@ describe("jobs-store", () => {
         ],
       },
       resumes: null,
+      part: false,
     });
     const task = { id: "t1", status: "failed", checklist: [{ words: "Tempo", state: "done" }, { words: "Drums", state: "now" }] } as unknown as Task;
     await changeJob(file, saved.id, { last: { task_id: "t1", status: "running", percent: 0 } });

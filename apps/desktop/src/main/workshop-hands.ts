@@ -73,7 +73,7 @@ export function handsOf({ start, stop, tasks, follow, hear, everyMs = checkMs }:
     signal.addEventListener("abort", halt, { once: true });
     const check = setInterval(() => void tasks().then((all) => all.forEach(notice), () => undefined), everyMs);
     try {
-      const started = await start({ goal, title: title.slice(0, 60), brief, resumes: null });
+      const started = await start({ goal, title: title.slice(0, 60), brief, resumes: null, part: true });
       if (!started.ok) {
         return { worked: false, words: `VENOM's hands could not start: ${started.reason}` };
       }

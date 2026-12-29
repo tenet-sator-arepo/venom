@@ -29,8 +29,12 @@ describe("her saved places", () => {
     const chrome = await browser({
       Default: { name: "Your Chrome", mail: "cedrickngabo03@gmail.com", shortcuts: [["ASW", "https://console.aws.amazon.com/"], ["ALX", "https://www.alxafrica.com/"]], bookmarks: [["Docker implementation", "https://github.com/docker"], ["Notes", "file:///C:/notes.txt"]] },
       "Profile 1": { name: "Slasher", bookmarks: [["GitHub", "https://github.com/"], ["Same again", "https://github.com/"]] },
+      "Profile 2": { name: "Novemba", mail: "novemba42@gmail.com" },
     });
     expect(await savedPlaces([{ browser: "Chrome", data: chrome }])).toEqual([
+      { browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "profile", title: "", url: "https://www.google.com/" },
+      { browser: "Chrome", profile: "Slasher", account: null, kind: "profile", title: "", url: "https://www.google.com/" },
+      { browser: "Chrome", profile: "Novemba", account: "novemba42@gmail.com", kind: "profile", title: "", url: "https://www.google.com/" },
       { browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "shortcut", title: "ASW", url: "https://console.aws.amazon.com/" },
       { browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "shortcut", title: "ALX", url: "https://www.alxafrica.com/" },
       { browser: "Chrome", profile: "Your Chrome", account: "cedrickngabo03@gmail.com", kind: "bookmark", title: "Docker implementation", url: "https://github.com/docker" },
@@ -44,7 +48,7 @@ describe("her saved places", () => {
     await writeFile(join(broken, "Local State"), "{ not json");
     const many = await browser({ Default: { name: "Work", bookmarks: Array.from({ length: 50 }, (_, index) => [`Site ${index}`, `https://site${index}.example/`] as [string, string]) } });
     expect(await savedPlaces([{ browser: "Edge", data: join(broken, "missing") }, { browser: "Brave", data: broken }])).toEqual([]);
-    expect(await savedPlaces([{ browser: "Chrome", data: many }])).toHaveLength(30);
+    expect(await savedPlaces([{ browser: "Chrome", data: many }])).toHaveLength(31);
     expect(browserHomes(undefined)).toEqual([]);
     expect(browserHomes("C:\\Users\\me\\AppData\\Local").map((home) => home.browser)).toEqual(["Chrome", "Edge", "Brave"]);
   });

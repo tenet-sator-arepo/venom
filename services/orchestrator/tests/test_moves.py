@@ -37,7 +37,7 @@ from venom_contracts.models import (
     SkillDraft,
 )
 from venom_orchestrator.engines import EngineCatalogue
-from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, PREPARED, SOURCES, WONDERED, MoveChooser, briefing, preferred
+from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, PREPARED, SOURCES, UNLOCKING, WONDERED, MoveChooser, briefing, opened, preferred
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.provider import TextChunk, Thinking
@@ -216,6 +216,20 @@ def test_shows_the_question_it_wanted_to_ask_so_it_can_do_it_itself() -> None:
 
     assert f"{WONDERED}\nPlease choose the Novemba account." in texts
     assert all(WONDERED not in entry.text for entry in briefing(asked()))
+
+
+def test_checks_the_browser_profile_before_it_asks_for_a_password() -> None:
+    texts = [entry.text for entry in briefing(asked().model_copy(update={"unlocking": "Google wants the password of Novemba."}))]
+
+    assert f"{UNLOCKING}\nGoogle wants the password of Novemba." in texts
+    assert all(UNLOCKING not in entry.text for entry in briefing(asked()))
+
+
+def test_says_which_profile_a_browser_window_belongs_to() -> None:
+    window = OpenWindow(number=2, app="chrome", title="BandLab", tabs=[], profile="'Novemba' (novemba42@gmail.com)")
+
+    assert opened(window) == "2. chrome \"BandLab\" in the profile 'Novemba' (novemba42@gmail.com)"
+    assert opened(window.model_copy(update={"profile": None})) == '2. chrome "BandLab"'
 
 
 async def test_clicks_the_mark_when_a_click_names_both_a_mark_and_a_point() -> None:
@@ -606,6 +620,7 @@ def test_shows_the_model_her_saved_places_by_browser_profile_with_shortcuts_firs
         SavedPlace(browser="Chrome", profile="Your Chrome", account="cedrickngabo03@gmail.com", kind="shortcut", title="ASW", url="https://console.aws.amazon.com/"),
         SavedPlace(browser="Chrome", profile="Your Chrome", account="cedrickngabo03@gmail.com", kind="bookmark", title="", url="https://www.linkedin.com/feed/"),
         SavedPlace(browser="Chrome", profile="Slasher", account=None, kind="shortcut", title="GitHub", url="https://github.com/"),
+        SavedPlace(browser="Chrome", profile="Novemba", account="novemba42@gmail.com", kind="profile", title="", url="https://www.google.com/"),
     ]
     told = [entry.text for entry in briefing(asked().model_copy(update={"places": places}))]
     plain = [entry.text for entry in briefing(asked())]
@@ -616,7 +631,8 @@ def test_shows_the_model_her_saved_places_by_browser_profile_with_shortcuts_firs
         "- shortcut: ASW https://console.aws.amazon.com/\n"
         "- bookmark: https://www.linkedin.com/feed/\n"
         "Chrome, profile 'Slasher':\n"
-        "- shortcut: GitHub https://github.com/"
+        "- shortcut: GitHub https://github.com/\n"
+        "Chrome, profile 'Novemba' (novemba42@gmail.com):"
     ) in told
     assert all("saved places" not in text for text in plain)
 

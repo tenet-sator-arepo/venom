@@ -23,6 +23,7 @@ function goal(over: { readonly id: string; readonly updated_at: string; readonly
     by_heart: 0,
     direct: false,
     spoken: false,
+    job: false,
     created_at: over.updated_at,
     updated_at: over.updated_at,
   } as Task;

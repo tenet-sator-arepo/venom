@@ -34,6 +34,7 @@ export const StartJob = z
     title: said(goalLimits.title),
     brief: JobBrief,
     resumes: Id.nullable(),
+    part: z.boolean().default(false),
   })
   .register(contracts, { id: "StartJob" });
 

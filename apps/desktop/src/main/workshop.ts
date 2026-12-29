@@ -5,7 +5,7 @@ import { setTimeout as rest } from "node:timers/promises";
 import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction, type Setup, type SetupReply, type SetupRequest } from "@venom/contracts";
 import { z } from "zod";
 import type { Job } from "../shared/bridge.ts";
-import { handsStarting, isBuilding, type BuildAnswer, type BuildAsk, type BuildChoice, type BuildLive, type BuildPaper, type BuildPlan, type BuildState, type BuildView, type KeyStep, type LiveStep, type PlanStage } from "../shared/build-view.ts";
+import { isBuilding, type BuildAnswer, type BuildAsk, type BuildChoice, type BuildLive, type BuildPaper, type BuildPlan, type BuildState, type BuildView, type KeyStep, type LiveStep, type PlanStage } from "../shared/build-view.ts";
 import type { CommandRan, RunOptions } from "./commands.ts";
 import { writeJson } from "./jobs-store.ts";
 import { actionWords, actOf, Chosen, chosenFrom, computerTold, installsOnComputer, nothingChosen, sameName } from "./workshop-choices.ts";
@@ -1278,7 +1278,6 @@ export class Workshop {
           if (role === "checker") {
             return { words: "The checker looks and measures, and never works on the screen.", worked: false, asked: null };
           }
-          this.#handed(saved.job, handsStarting);
           const done = await this.#options.hands(
             {
               goal: action.goal,
