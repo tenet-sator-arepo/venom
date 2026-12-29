@@ -165,9 +165,9 @@ function Kinds({ items, filter, onFilter }: { readonly items: readonly MemoryIte
     ...memoryTypes.map((type) => ({ value: type, label: typeView[type].plural, hint: typeView[type].hint, icon: typeView[type].icon, tile: typeView[type].tile, shade: typeView[type].shade, total: items.filter((item) => item.type === type).length })),
   ];
   return (
-    <section aria-label="Kinds of memory" className="panel flex flex-col gap-2.5 rounded-[22px] p-4">
+    <section aria-label="Kinds of memory" className="panel flex flex-col gap-2.5 rounded-[22px] p-4 lg:flex-1">
       <span className="hud text-[10px] text-ink-muted">Kinds of memory</span>
-      <div role="tablist" aria-label="Kinds of memory" className="flex flex-col gap-2">
+      <div role="tablist" aria-label="Kinds of memory" className="flex flex-col gap-2 lg:flex-1">
         {kinds.map((kind) => {
           const chosen = kind.value === filter;
           return (
@@ -177,7 +177,7 @@ function Kinds({ items, filter, onFilter }: { readonly items: readonly MemoryIte
               role="tab"
               aria-selected={chosen}
               onClick={() => onFilter(kind.value)}
-              className={`flex items-center gap-3.5 rounded-2xl px-3.5 py-2.5 text-left transition-[transform,box-shadow,border-color] duration-200 ease-ui active:scale-[0.99] ${chosen ? "glass-glow" : "glass hover:border-green-400/40"}`}
+              className={`flex items-center gap-3.5 rounded-2xl px-3.5 py-2.5 text-left lg:flex-1 transition-[transform,box-shadow,border-color] duration-200 ease-ui active:scale-[0.99] ${chosen ? "glass-glow" : "glass hover:border-green-400/40"}`}
             >
               <span className={`tile grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] ${kind.tile}`} style={{ "--tile-shade": kind.shade } as React.CSSProperties}>
                 <Icon name={kind.icon} className="h-[18px] w-[18px]" />
@@ -313,7 +313,7 @@ function Known({ state }: { readonly state: MemoryState }) {
   const searching = query.trim() !== "";
 
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+    <div className="grid min-w-0 flex-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
         {full ? (
           <p className="glass flex items-start gap-2 rounded-[20px] p-4 text-[14px] text-status-wait">
@@ -360,7 +360,7 @@ function Known({ state }: { readonly state: MemoryState }) {
         )}
 
         {shown.length > 0 && (
-          <ul className="flex flex-col gap-2.5">
+          <ul className="-mx-2 flex flex-col gap-2.5 px-2 pb-3 lg:h-0 lg:grow lg:overflow-y-auto">
             {shown.map((item) => (
               <MemoryRow key={item.id} item={item} state={state} />
             ))}
@@ -385,7 +385,7 @@ export function MemoryPlace({ shown, state, howtos, jobs, later, onApplied, onOp
   const [view, setView] = useState<View>("know");
 
   return (
-    <Place title="Memory" eyebrow="What I keep" icon="memory" width="full" fill={view === "howtos"} scaled={view !== "howtos"} actions={<Tabs view={view} known={state.items.length} learned={howtos.howtos.length} kept={later.items.length} onView={setView} />}>
+    <Place title="Memory" eyebrow="What I keep" icon="memory" width="full" fill={view !== "later"} scaled={view !== "howtos"} actions={<Tabs view={view} known={state.items.length} learned={howtos.howtos.length} kept={later.items.length} onView={setView} />}>
       {view === "know" && <Known state={state} />}
       <HowTos shown={shown && view === "howtos"} state={howtos} jobs={jobs} onApplied={onApplied} />
       {view === "later" && <ForLater state={later} onOpenLink={onOpenLink} />}
