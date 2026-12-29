@@ -1,5 +1,6 @@
-import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type HowToEvent, type MessageEvent, type MoveRequest, type TaskEvent, type TurnRequest } from "@venom/contracts";
+import { HowTo, HowToApplied, HowToList, HowToTaught, Observation, type DeviceSession, type TaughtHowTo, type GatewayEvent, type MessageEvent, type MoveRequest, type TaskEvent, type TurnRequest } from "@venom/contracts";
 import { encode } from "jpeg-js";
+import { setTimeout as rest } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { howToWords } from "../src/routes/howtos.ts";
 import { handToLoop, movesWith, teachWith, type ScriptedMove as NextMove } from "../src/testing.ts";
@@ -244,12 +245,16 @@ describe("how-tos: she asks for one in her own words, or teaches one by typing",
     }
   });
 
-  it("learns a job that went well by itself, then does the same job by heart, and follows it only as a guide when she changes it", async () => {
+  it("keeps a finished job only when she saves it, then does the same job by heart, and follows it only as a guide when she changes it", async () => {
     gateway.brain.mover = movesWith([opening, typing, pressing, finished]);
     const first = "Open Calculator and find 1+2+3.";
     expect((await call(gateway.base, "POST", "/v1/messages", { token: here.device_token, body: { text: first } })).status).toBe(202);
     const done = (await near.until((event) => completedGoal(event) && event.task.request_text === first)) as TaskEvent;
-    const kept = (await near.until((event) => event.type === "howto" && event.howto.task_id === done.task.id && event.howto.learned === "self")) as HowToEvent;
+    await rest(600);
+    expect((await listed(here.device_token)).howtos.filter((howto) => howto.task_id === done.task.id)).toEqual([]);
+    const saved = await call(gateway.base, "POST", "/v1/howtos", { token: here.device_token, body: { task_id: done.task.id } });
+    expect(saved.status).toBe(201);
+    const kept = { howto: HowTo.parse(await saved.json()) };
     expect(kept.howto.steps.map((step) => step.kind)).toEqual(["open", "type", "key"]);
 
     const pick = (changed: boolean) => (request: TurnRequest) => {

@@ -1,42 +1,15 @@
-import type { HowTo, HowToStep, Task } from "@venom/contracts";
+import type { HowTo, Task } from "@venom/contracts";
 import { useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { findHowTos, savedFrom } from "../howtos-state.ts";
+import { savedFrom } from "../howtos-state.ts";
 import { sinceWords } from "../move-words.ts";
 import type { HowTosState } from "../use-howtos.ts";
-import { button, mark } from "../ui.ts";
+import { button } from "../ui.ts";
 import { kindIcon, looksOf } from "./howto-looks.ts";
-import { Icon, type IconName } from "./Icon.tsx";
+import { HowToShelves } from "./HowToShelves.tsx";
+import { Icon } from "./Icon.tsx";
 import { TellMe } from "./TellMe.tsx";
 import { Trouble } from "./Trouble.tsx";
-
-const learnedLook: Record<HowTo["learned"], { readonly icon: IconName; readonly word: string }> = {
-  show: { icon: "eye", word: "Shown" },
-  tell: { icon: "keyboard", word: "Told" },
-  job: { icon: "list", word: "From a job" },
-  self: { icon: "sparkle", word: "Learned by itself" },
-};
-
-function lastedWords(seconds: number | null): string | null {
-  if (seconds === null) {
-    return null;
-  }
-  return seconds < 60 ? `~${seconds} s` : `~${Math.round(seconds / 60)} min`;
-}
-
-function Ring({ howto }: { readonly howto: HowTo }) {
-  const share = howto.applied === 0 ? 0 : howto.worked / howto.applied;
-  const length = 2 * Math.PI * 15;
-  return (
-    <span className="relative grid h-11 w-11 place-items-center" title={howto.applied === 0 ? "Not applied yet" : `${howto.worked} of ${howto.applied} worked`}>
-      <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
-        <circle cx="18" cy="18" r="15" fill="none" stroke="#4dff7c" strokeWidth="3" strokeLinecap="round" strokeDasharray={`${share * length} ${length}`} style={{ filter: "drop-shadow(0 0 4px rgba(31,242,92,0.8))" }} />
-      </svg>
-      <span className="tabular text-[10.5px] font-bold text-ink">{howto.applied === 0 ? "new" : `${Math.round(share * 100)}%`}</span>
-    </span>
-  );
-}
 
 function StepSwitch({ on, onToggle }: { readonly on: boolean; readonly onToggle: () => void }) {
   return (
@@ -71,82 +44,11 @@ function ApplyButton({ busy, stepwise, onApply }: { readonly busy: boolean; read
   );
 }
 
-function Path({ steps }: { readonly steps: readonly HowToStep[] }) {
-  const shown = steps.slice(0, 7);
-  return (
-    <div className="flex items-center">
-      {shown.map((step, index) => (
-        <span key={step.number} className="flex items-center">
-          {index > 0 && <span className={`h-px w-3.5 ${shown[index - 1]?.note !== null || step.note !== null ? "bg-status-wait/50" : "bg-green-400/35"}`} />}
-          <span title={step.said} className={`grid h-7 w-7 place-items-center rounded-full border ${step.note !== null ? "border-status-wait/60 bg-status-wait/10 text-status-wait shadow-[0_0_12px_-2px_rgba(242,196,109,0.7)]" : "tile-green border-transparent"}`}>
-            <Icon name={kindIcon[step.kind]} className="h-3 w-3" />
-          </span>
-        </span>
-      ))}
-      {steps.length > shown.length && <span className="tabular ml-1.5 text-[11px] text-ink-faint">+{steps.length - shown.length}</span>}
-    </div>
-  );
-}
-
 interface Applying {
   readonly busy: boolean;
   readonly stepwise: boolean;
   onStepwise(): void;
   onApply(): void;
-}
-
-function Tile({ howto, now, run, onOpen, onPin }: { readonly howto: HowTo; readonly now: number; readonly run: Applying; readonly onOpen: () => void; readonly onPin: () => void }) {
-  const { glyph, hue } = looksOf(howto);
-  const learned = learnedLook[howto.learned];
-  const notes = howto.steps.filter((step) => step.note !== null).length;
-  const lasted = lastedWords(howto.seconds);
-
-  return (
-    <li className="group glass relative flex flex-col gap-4 overflow-hidden rounded-[20px] p-4 transition-[border-color,transform,box-shadow] duration-300 ease-ui hover:-translate-y-0.5 hover:border-green-400/40 hover:shadow-[0_0_40px_-16px_rgba(31,242,92,0.7)]">
-      <div className={`pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full bg-radial ${hue} opacity-70 blur-2xl`} />
-      <div className="relative flex items-start justify-between gap-3">
-        <span className={`relative grid h-14 w-14 place-items-center rounded-[16px] border border-white/10 bg-linear-to-br ${hue} text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.15)]`}>
-          <Icon name={glyph} className="h-6 w-6" />
-          {howto.learned === "self" && (
-            <span title="VENOM learned this by itself" className="glossy absolute -right-1.5 -bottom-1.5 grid h-6 w-6 place-items-center rounded-full ring-2 ring-[#06110a] light:ring-[#ffffff]">
-              <Icon name="sparkle" className="h-3 w-3" />
-            </span>
-          )}
-        </span>
-        <div className="flex items-center gap-1">
-          <button type="button" onClick={onPin} aria-pressed={howto.pinned} aria-label={howto.pinned ? "Unpin" : "Pin to the top"} className={`grid h-8 w-8 place-items-center rounded-full transition-colors ${howto.pinned ? "text-green-300" : "text-ink-faint hover:text-ink"}`}>
-            <Icon name="memory" className="h-4 w-4" />
-          </button>
-          <Ring howto={howto} />
-        </div>
-      </div>
-      <button type="button" onClick={onOpen} className="relative flex flex-col gap-1 text-left">
-        <span className="line-clamp-2 text-[17px] leading-tight font-semibold text-ink">{howto.name}</span>
-        <span className="flex items-center gap-1.5 text-[11.5px] text-ink-faint">
-          <Icon name={learned.icon} className="h-3 w-3 text-green-300/70" />
-          {[learned.word, howto.app, sinceWords(howto.updated_at, now)].filter((part) => part !== null).join(" · ")}
-        </span>
-      </button>
-      <div className="relative flex items-center justify-between gap-2">
-        <Path steps={howto.steps} />
-        {lasted !== null && (
-          <span className="tabular flex shrink-0 items-center gap-1 text-[11px] text-ink-faint">
-            <Icon name="hourglass" className="h-3 w-3" />
-            {lasted}
-          </span>
-        )}
-      </div>
-      <div className="relative mt-auto flex items-center gap-2">
-        <ApplyButton busy={run.busy} stepwise={run.stepwise} onApply={run.onApply} />
-        <StepSwitch on={run.stepwise} onToggle={run.onStepwise} />
-        <button type="button" onClick={onOpen} className={`${button.icon} relative`} aria-label="Steps and notes">
-          <Icon name="list" className="h-4 w-4" />
-          <span className="tabular absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-green-400 px-1 text-[9.5px] font-bold text-on-accent">{howto.steps.length}</span>
-          {notes > 0 && <span className="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full bg-status-wait ring-2 ring-black" />}
-        </button>
-      </div>
-    </li>
-  );
 }
 
 function NoteBox({ initial, onSave, onCancel }: { readonly initial: string; readonly onSave: (note: string | null) => Promise<void>; readonly onCancel: () => void }) {
@@ -381,23 +283,18 @@ function Jobs({ jobs, state, now, onClose }: { readonly jobs: readonly Task[]; r
   );
 }
 
-type Way = "show" | "tell" | "job";
+export interface HowTosProps {
+  readonly state: HowTosState;
+  readonly jobs: readonly Task[];
+  readonly shown: boolean;
+  readonly onApplied: () => void;
+}
 
-const ways: readonly { readonly way: Way; readonly icon: IconName; readonly title: string; readonly hint: string; readonly ready: boolean }[] = [
-  { way: "show", icon: "eye", title: "Show me", hint: "Do it once live, VENOM watches", ready: false },
-  { way: "tell", icon: "keyboard", title: "Tell me", hint: "Say how you do it, any way you like", ready: true },
-  { way: "job", icon: "list", title: "Save a job", hint: "Keep a finished job", ready: true },
-];
-
-export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState; readonly jobs: readonly Task[]; readonly onApplied: () => void }) {
+export function HowTos({ state, jobs, shown, onApplied }: HowTosProps) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [stepwise, setStepwise] = useState<ReadonlySet<string>>(new Set());
-  const [teaching, setTeaching] = useState<Way | null>(null);
-  const [query, setQuery] = useState("");
-  const now = Date.now();
+  const [teaching, setTeaching] = useState<"tell" | "job" | null>(null);
   const open = state.howtos.find((howto) => howto.id === openId) ?? null;
-  const shown = findHowTos(state.howtos, query);
-  const selfTaught = state.howtos.filter((howto) => howto.learned === "self").length;
 
   function run(howto: HowTo): Applying {
     const on = stepwise.has(howto.id);
@@ -424,65 +321,32 @@ export function HowTos({ state, jobs, onApplied }: { readonly state: HowTosState
     };
   }
 
+  async function forgetAll(howtos: readonly HowTo[]) {
+    for (const { id } of howtos) {
+      if (!(await state.forget(id))) {
+        return;
+      }
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-5">
-      <section aria-label="Teach VENOM" className="grid grid-cols-3 gap-2.5">
-        {ways.map((way) => (
-          <button
-            key={way.title}
-            type="button"
-            title={way.ready ? way.hint : `${way.hint}. Coming in the next updates.`}
-            disabled={!way.ready}
-            onClick={() => setTeaching(way.way)}
-            className={`group relative flex flex-col items-center gap-2.5 overflow-hidden rounded-[20px] px-3 py-5 transition-[transform] duration-300 ease-ui ${
-              way.ready ? "glass-glow hover:-translate-y-0.5" : "glass cursor-default opacity-70"
-            }`}
-          >
-            {way.ready && <span className="absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(31,242,92,0.22),transparent_65%)]" />}
-            {!way.ready && <span className={`${mark.caution} absolute top-2.5 right-2.5 px-2 py-0.5 text-[9px]`}>Soon</span>}
-            <span className={`relative grid h-[52px] w-[52px] place-items-center rounded-[16px] ${way.ready ? "tile-green" : "glass text-ink-muted"}`}>
-              <Icon name={way.icon} className="h-6 w-6" />
-            </span>
-            <span className={`relative text-[15px] font-bold ${way.ready ? "text-ink" : "text-ink-muted"}`}>{way.title}</span>
-          </button>
-        ))}
-      </section>
-      {state.failure !== null && open === null && teaching === null && <Trouble reason={state.failure} />}
-      {state.howtos.length > 0 && (
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Icon name="search" className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-ink" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find a how-to" className="well h-11 w-full rounded-full pr-4 pl-11 text-[14.5px] text-ink outline-none placeholder:text-ink-muted focus:border-green-400/70 focus:shadow-glow" />
-          </div>
-          <span className={`${mark.tag} py-1.5`}>{state.howtos.length} learned</span>
-          {selfTaught > 0 && (
-            <span className="pill-on flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold">
-              <Icon name="sparkle" className="h-3 w-3" />
-              {selfTaught} by itself
-            </span>
-          )}
-        </div>
-      )}
-      {state.loaded && state.howtos.length === 0 && (
-        <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-          <span className="grid h-14 w-14 place-items-center rounded-[16px] border border-green-400/25 bg-green-400/[0.06] text-green-300 shadow-mark">
-            <Icon name="sparkle" className="h-6 w-6" />
-          </span>
-          <p className="text-[15px] font-semibold text-ink">No how-tos yet</p>
-          <p className="max-w-sm text-[13px] text-ink-muted">Tap Tell me to teach VENOM your way, or Save a job to keep the way it did something.</p>
-        </div>
-      )}
-      {state.howtos.length > 0 && shown.length === 0 && <p className="px-1 text-[13px] text-ink-muted">No how-to matches “{query.trim()}”.</p>}
-      {shown.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {shown.map((howto) => (
-            <Tile key={howto.id} howto={howto} now={now} run={run(howto)} onOpen={() => setOpenId(howto.id)} onPin={() => void state.change(howto.id, { pinned: !howto.pinned })} />
-          ))}
-        </ul>
-      )}
-      {open !== null && <Sheet key={open.id} howto={open} state={state} run={run(open)} onClose={() => setOpenId(null)} />}
-      {teaching === "job" && <Jobs jobs={jobs} state={state} now={now} onClose={() => setTeaching(null)} />}
-      {teaching === "tell" && <TellMe state={state} onClose={() => setTeaching(null)} />}
-    </div>
+    <>
+      {shown && state.failure !== null && open === null && teaching === null && <Trouble reason={state.failure} />}
+      <HowToShelves
+        howtos={state.howtos}
+        loaded={state.loaded}
+        shown={shown}
+        run={run}
+        onOpen={(howto) => setOpenId(howto.id)}
+        onPin={(howto) => void state.change(howto.id, { pinned: !howto.pinned })}
+        onForget={(howto) => void state.forget(howto.id)}
+        onForgetAll={forgetAll}
+        onTell={() => setTeaching("tell")}
+        onSave={() => setTeaching("job")}
+      />
+      {shown && open !== null && <Sheet key={open.id} howto={open} state={state} run={run(open)} onClose={() => setOpenId(null)} />}
+      {shown && teaching === "job" && <Jobs jobs={jobs} state={state} now={Date.now()} onClose={() => setTeaching(null)} />}
+      {shown && teaching === "tell" && <TellMe state={state} onClose={() => setTeaching(null)} />}
+    </>
   );
 }

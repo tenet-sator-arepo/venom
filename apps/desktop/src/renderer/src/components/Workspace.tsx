@@ -283,6 +283,11 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         {place === "chat" && (
           <Rail devicesOnline={online} engine={engine} answersLeft={power.power?.answers_left ?? null} memories={memory.items.length} working={signals.working} onQuick={quick} />
         )}
+        {(jobsReady || place === "memory") && (
+          <main className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${place === "memory" ? "flex" : "hidden"}`}>
+            <MemoryPlace shown={place === "memory"} state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />
+          </main>
+        )}
         {(jobsReady || place === "jobs") && (
           <main className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${place === "jobs" ? "flex" : "hidden"}`}>
             <JobsPlace
@@ -314,7 +319,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             />
           </main>
         )}
-        {place !== "chat" && place !== "jobs" && (
+        {place !== "chat" && place !== "jobs" && place !== "memory" && (
           <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {place === "screen" && (
               <ScreenPlace
@@ -334,7 +339,6 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
               />
             )}
             {place === "devices" && <DevicesPlace state={devices} />}
-            {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
           </main>
         )}

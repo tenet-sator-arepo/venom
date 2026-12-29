@@ -1,5 +1,5 @@
 import websocket from "@fastify/websocket";
-import { EngineId, howToApp, howToLimits, howToName, howToSteps, liveProtocols, skillLimits, type Task } from "@venom/contracts";
+import { EngineId, liveProtocols, skillLimits, type Task } from "@venom/contracts";
 import type { Kept, Store } from "@venom/db";
 import type { Identity } from "@venom/identity";
 import type { Memory, Skills } from "@venom/memory";
@@ -120,41 +120,8 @@ export async function buildGateway({ store, identity, brain, power, memory, skil
       app.log.error({ err: error, task_id: task.id }, "could not count the how-to as worked");
     }
   };
-  const learned = async (task: Task) => {
-    if (task.status !== "completed" || task.kind !== "goal") {
-      return;
-    }
-    try {
-      if ((await store.followedHowTo({ accountId: task.account_id, taskId: task.id })) !== null) {
-        return;
-      }
-      const moves = (await goals.list(task.account_id, task.id)) ?? [];
-      const done = moves.filter((move) => move.status === "done");
-      if (done.length === 0 || done.length > howToLimits.steps) {
-        return;
-      }
-      const kept = await store.learnHowTo({
-        accountId: task.account_id,
-        deviceId: task.target_device_id ?? task.origin_device_id,
-        requestId: uuidv7(),
-        taskId: task.id,
-        name: task.title ?? howToName(task.request_text),
-        app: howToApp(moves),
-        seconds: Math.max(0, Math.round((Date.parse(task.updated_at) - Date.parse(task.created_at)) / 1000)),
-        steps: howToSteps(moves),
-      });
-      if (kept.kind === "learned") {
-        hub.publishToAccount(task.account_id, howToEvent(uuidv7(), kept.howto));
-      }
-    } catch (error) {
-      app.log.error({ err: error, task_id: task.id }, "could not learn the way this job was done");
-    }
-  };
   const finished = async (task: Task) => {
     await counted(task);
-    if (!task.direct) {
-      await learned(task);
-    }
     if (task.result === null || !asksForLater(task.request_text)) {
       return;
     }

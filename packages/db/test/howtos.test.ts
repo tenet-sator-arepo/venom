@@ -187,31 +187,14 @@ describe("how-tos VENOM keeps", () => {
     expect(await store.howToReplay({ accountId: device.account_id, taskId })).toEqual([]);
   });
 
-  it("learns the way of a finished job by itself, keeps one per job name, and never replaces her own how-to", async () => {
+  it("lets her keep a how-to VENOM once learned by itself, under her own name", async () => {
     const device = await freshDevice();
-    const learn = (taskId: string, name: string, seconds: number) =>
-      store.learnHowTo({ accountId: device.account_id, deviceId: device.id, requestId: uuidv7(), taskId, name, app: "Calculator", seconds, steps });
-
-    const first = await learn(await finishedGoal(device), "Add numbers", 40);
-    if (first.kind !== "learned") {
-      throw new Error("should be learned");
+    const taskId = await finishedGoal(device);
+    const old = await save(device, taskId, "Add numbers");
+    if (old.kind !== "saved") {
+      throw new Error("should be saved");
     }
-    expect(first.howto).toMatchObject({ name: "Add numbers", learned: "self", seconds: 40, applied: 0 });
-
-    const newer = await finishedGoal(device);
-    const again = await learn(newer, "add NUMBERS", 22);
-    expect(again).toMatchObject({ kind: "learned", howto: { id: first.howto.id, task_id: newer, seconds: 22, learned: "self" } });
-    expect((await store.howtos(device.account_id)).filter((howto) => howto.learned === "self")).toHaveLength(1);
-
-    const theirs = await save(device, null, "Weekly report");
-    expect(theirs.kind).toBe("saved");
-    expect(await learn(await finishedGoal(device), "Weekly report", 30)).toEqual({ kind: "theirs" });
-
-    const [logged] = await owner<{ actor: string; action: string }[]>`select actor, action from audit_log where subject_id = ${first.howto.id} order by id desc limit 1`;
-    expect(logged).toEqual({ actor: "venom", action: "howto.relearned" });
-
-    expect(await learn(newer, "Something else", 10)).toEqual({ kind: "theirs" });
-    const adopted = await save(device, newer, "My sums");
-    expect(adopted).toMatchObject({ kind: "saved", howto: { id: first.howto.id, name: "My sums", learned: "job", task_id: newer } });
+    await owner`update howtos set learned = 'self' where id = ${old.howto.id}`;
+    expect(await save(device, taskId, "My sums")).toMatchObject({ kind: "saved", howto: { id: old.howto.id, name: "My sums", learned: "job", task_id: taskId } });
   });
 });

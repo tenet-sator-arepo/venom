@@ -282,7 +282,7 @@ function Tabs({ view, known, learned, kept, onView }: { readonly view: View; rea
     { value: "later", icon: "hourglass", label: "For later", total: kept },
   ];
   return (
-    <div role="tablist" aria-label="Memory" className="panel grid shrink-0 grid-cols-3 gap-1 rounded-[20px] p-1.5">
+    <div role="tablist" aria-label="Memory" className="flex shrink-0 gap-1">
       {tabs.map((tab) => (
         <button
           key={tab.value}
@@ -290,7 +290,7 @@ function Tabs({ view, known, learned, kept, onView }: { readonly view: View; rea
           role="tab"
           aria-selected={view === tab.value}
           onClick={() => onView(tab.value)}
-          className={`relative z-[4] flex min-w-0 items-center justify-center gap-2 rounded-[15px] px-1 py-2.5 text-[13px] font-bold whitespace-nowrap sm:text-[15.5px] transition-[color,box-shadow] duration-200 ease-ui ${
+          className={`relative z-[4] flex min-w-0 items-center justify-center gap-2 rounded-[15px] px-4 py-2 text-[13px] font-bold whitespace-nowrap sm:text-[15.5px] transition-[color,box-shadow] duration-200 ease-ui ${
             view === tab.value ? "pill-on" : "text-ink-muted hover:text-ink"
           }`}
         >
@@ -372,6 +372,7 @@ function Known({ state }: { readonly state: MemoryState }) {
 }
 
 export interface MemoryPlaceProps {
+  readonly shown: boolean;
   readonly state: MemoryState;
   readonly howtos: HowTosState;
   readonly jobs: readonly Task[];
@@ -380,14 +381,13 @@ export interface MemoryPlaceProps {
   readonly onOpenLink: (url: string) => void;
 }
 
-export function MemoryPlace({ state, howtos, jobs, later, onApplied, onOpenLink }: MemoryPlaceProps) {
+export function MemoryPlace({ shown, state, howtos, jobs, later, onApplied, onOpenLink }: MemoryPlaceProps) {
   const [view, setView] = useState<View>("know");
 
   return (
-    <Place title="Memory" eyebrow="What I keep" icon="memory" count={state.items.length > 0 ? state.items.length : undefined} width="full">
-      <Tabs view={view} known={state.items.length} learned={howtos.howtos.length} kept={later.items.length} onView={setView} />
+    <Place title="Memory" eyebrow="What I keep" icon="memory" width="full" fill={view === "howtos"} scaled={view !== "howtos"} actions={<Tabs view={view} known={state.items.length} learned={howtos.howtos.length} kept={later.items.length} onView={setView} />}>
       {view === "know" && <Known state={state} />}
-      {view === "howtos" && <HowTos state={howtos} jobs={jobs} onApplied={onApplied} />}
+      <HowTos shown={shown && view === "howtos"} state={howtos} jobs={jobs} onApplied={onApplied} />
       {view === "later" && <ForLater state={later} onOpenLink={onOpenLink} />}
     </Place>
   );
