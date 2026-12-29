@@ -1,6 +1,7 @@
 import type { Comprehension, Task, TaskStatus } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { cityOf, isActive, shortName, worldJobs, type WorldSight } from "../src/renderer/src/world-view.ts";
+import { stone } from "../src/renderer/src/ocean.ts";
+import { apart, cityOf, crowdScale, isActive, Pace, paceLimits, shortName, worldJobs, type WorldSight } from "../src/renderer/src/world-view.ts";
 import type { Job, JobRun } from "../src/shared/bridge.ts";
 import { withBuild, type BuildView } from "../src/shared/build-view.ts";
 import { emptyCalendar, withDay } from "../src/shared/job-calendar.ts";
@@ -49,5 +50,42 @@ describe("jobs as buildings", () => {
     expect(cityOf(many, "job 12").at(-1)?.id).toBe("job 12");
     expect(shortName("Develop the full Ovenna digital wallet", 12)).toBe("Develop the…");
     expect(withBuild([build()], build({ percent: 30 })).map((view) => view.percent)).toEqual([30]);
+  });
+});
+
+describe("jobs in the water", () => {
+  const plate = (x: number, y: number) => ({ x, y, wide: 120, high: 40 });
+
+  it("lifts a name that would cover another one and leaves the others alone", () => {
+    expect(apart([plate(100, 200), plate(400, 200)])).toEqual([200, 200]);
+    const [first = 0, second = 0, third = 0] = apart([plate(100, 200), plate(150, 210), plate(120, 190)]);
+    expect(first).toBe(200);
+    expect(first - second).toBeGreaterThanOrEqual(40);
+    expect(second - third).toBeGreaterThanOrEqual(40);
+  });
+
+  it("makes the towers smaller when more jobs share the water", () => {
+    expect(crowdScale(1)).toBe(1);
+    expect(crowdScale(3)).toBeLessThan(crowdScale(1));
+    expect(crowdScale(9)).toBeLessThan(crowdScale(3));
+  });
+
+  it("draws lighter only on a slow computer, and never below the last level", () => {
+    const run = (pace: Pace, ms: number): number => Array.from({ length: paceLimits.frames * 5 }, () => pace.add(ms)).filter(Boolean).length;
+    const quick = new Pace();
+    expect(run(quick, 33)).toBe(0);
+    expect(quick.level).toBe(0);
+    const slow = new Pace();
+    expect(run(slow, 90)).toBe(paceLimits.levels - 1);
+    expect(slow.level).toBe(paceLimits.levels - 1);
+    const back = new Pace();
+    expect(run(back, 60_000)).toBe(0);
+  });
+
+  it("cuts the same rock every time, whole and inside its size", () => {
+    const rock = { at: [0, 0, 0], size: [3, 5, 2], seed: 7, fine: 8 } as const;
+    const [one, two] = [stone(rock), stone(rock)].map((shape) => Array.from(shape.getAttribute("position").array));
+    expect(one).toEqual(two);
+    expect(one?.every((value, index) => Number.isFinite(value) && Math.abs(value) < (rock.size[index % 3] ?? 0) * 1.4)).toBe(true);
   });
 });

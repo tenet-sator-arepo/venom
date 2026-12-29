@@ -93,12 +93,23 @@ html[data-theme="light"] :is(.world, .guide, .plan) {
 }
 
 .world-top {
+  isolation: isolate;
   position: absolute;
   inset: 16px 20px auto;
   display: flex;
   align-items: center;
   gap: 10px;
   pointer-events: none;
+}
+
+.world-top::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -16px auto auto -20px;
+  width: 420px;
+  height: 130px;
+  background: radial-gradient(ellipse at 0 0, var(--world-back) 25%, transparent 72%);
 }
 
 .world-top > * {

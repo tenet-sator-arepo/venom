@@ -61,6 +61,60 @@ export function boxColor(tone: number): { readonly body: string; readonly glow: 
   return boxColors[tone % boxColors.length] ?? boxColors[0];
 }
 
+export const paceLimits = { slowMs: 45, frames: 40, levels: 3, restMs: 30 } as const;
+
+export class Pace {
+  #level = 0;
+  #sum = 0;
+  #count = 0;
+
+  get level(): number {
+    return this.#level;
+  }
+
+  add(ms: number): boolean {
+    if (ms > 1000 || this.#level === paceLimits.levels - 1) {
+      return false;
+    }
+    this.#sum += ms;
+    this.#count += 1;
+    if (this.#count < paceLimits.frames) {
+      return false;
+    }
+    const slow = this.#sum / this.#count > paceLimits.slowMs;
+    this.#sum = this.#count = 0;
+    this.#level += slow ? 1 : 0;
+    return slow;
+  }
+}
+
+export interface Plate {
+  readonly x: number;
+  readonly y: number;
+  readonly wide: number;
+  readonly high: number;
+}
+
+export function apart(plates: readonly Plate[]): readonly number[] {
+  const set: Plate[] = [];
+  return plates.map((plate) => {
+    let { y } = plate;
+    for (let tries = 0; tries < plates.length; tries += 1) {
+      const over = set.find((other) => Math.abs(other.x - plate.x) < (other.wide + plate.wide) / 2 + 8 && Math.abs(other.y - y) < (other.high + plate.high) / 2);
+      if (over === undefined) {
+        break;
+      }
+      y = over.y - (over.high + plate.high) / 2 - 2;
+    }
+    set.push({ ...plate, y });
+    return y;
+  });
+}
+
+export function crowdScale(jobs: number): number {
+  return jobs <= 1 ? 1 : jobs <= 3 ? 0.84 : 0.72;
+}
+
 const shapes: readonly WorldShape[] = ["twist", "disc", "box", "hex"];
 const mostFloors = 44;
 const usualFloors = 8;

@@ -1,7 +1,8 @@
 import { AdditiveBlending, BoxGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, EdgesGeometry, ExtrudeGeometry, Fog, GridHelper, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, NoToneMapping, OctahedronGeometry, PerspectiveCamera, PMREMGenerator, PointLight, Raycaster, Scene, Shape, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Object3D } from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { closeAt, dayFrom, dayKey, dayMinutes, dayPlan, lastDayOf, lengthWords, mondayOf, monthDays, openAt, plannedMinutes, weekdayNames, weekdayOf, type JobCalendar } from "../../shared/job-calendar.ts";
-import { cityOf, shortName, type WorldJob, type WorldPlace } from "./world-view.ts";
+import { beam, deck, Ocean, seaLimits } from "./ocean.ts";
+import { apart, cityOf, crowdScale, Pace, paceLimits, shortName, type WorldJob, type WorldPlace } from "./world-view.ts";
 
 export interface WorldSceneView {
   readonly place: WorldPlace;
@@ -34,15 +35,16 @@ interface Tag {
 }
 
 const looks: Record<WorldPlace, { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number] }> = {
-  city: { from: [0, 9.4, 24.5], to: [0, 4.2, 0] },
+  city: { from: [0, 7, 25.2], to: [0, 4.05, 0] },
   queue: { from: [0, 8.4, 13.4], to: [0, 0.2, 0] },
   week: { from: [-0.4, 5.4, 18.6], to: [-0.4, 1.75, 0] },
   month: { from: [-0.4, 13.4, 8.6], to: [-0.4, 0, 0.75] },
 };
-const spots = [[0, 0], [-5.6, 2.4], [4.4, 2.3], [-3.1, -4.2], [3.3, -3.8], [-8.6, -2.6], [8.4, -2.2], [-6.6, -7.6], [7, -7.2]] as const;
+const spots = [[0, 0], [-6.7, 1.9], [6.3, 2.1], [-4.4, -6], [4.9, -6], [-11.2, -3.4], [11.2, -3.2], [-10, -8.4], [10, -8.8]] as const;
 const gold = "#ffc940";
 const neon = "#5dff95";
 const floorHeight = 0.17;
+const bigOf = (job: WorldJob): number => 1.2 + Math.min(1.1, job.floors / 40);
 const heightOf = (minute: number): number => ((minute - openAt) / 60) * 0.42 + 0.12;
 
 function painted(width: number, height: number, draw: (brush: CanvasRenderingContext2D) => void): CanvasTexture {
@@ -73,6 +75,7 @@ export class WorldScene {
   readonly #to = new Vector3(0, 2, 0);
   readonly #windows: CanvasTexture;
   readonly #halo: CanvasTexture;
+  readonly #ocean: Ocean;
   #world = new Group();
   #moves: ((time: number) => void)[] = [];
   #hits: Object3D[] = [];
@@ -81,6 +84,8 @@ export class WorldScene {
   #light = false;
   #spin = 0;
   #held: { readonly x: number; readonly spin: number; moved: boolean; readonly painting: boolean } | null = null;
+  #pace = new Pace();
+  #drawn = 0;
   #frame = 0;
   #size = "";
 
@@ -113,6 +118,8 @@ export class WorldScene {
       brush.fillStyle = round;
       brush.fillRect(0, 0, 128, 128);
     });
+    this.#ocean = new Ocean(this.#halo);
+    this.#scene.add(this.#ocean.group);
     canvas.addEventListener("pointerdown", this.#down);
     window.addEventListener("pointermove", this.#move);
     window.addEventListener("pointerup", this.#up);
@@ -125,6 +132,7 @@ export class WorldScene {
     window.removeEventListener("pointermove", this.#move);
     window.removeEventListener("pointerup", this.#up);
     this.#clear();
+    this.#ocean.close();
     this.#windows.dispose();
     this.#halo.dispose();
     this.#scene.environment?.dispose();
@@ -143,7 +151,17 @@ export class WorldScene {
     this.#scene.fog = new Fog(ground, 24, 48);
     this.#scene.environmentIntensity = this.#light ? 0.62 : 0.3;
     this.#fill.intensity = this.#light ? 0 : 26;
-    this.#ground();
+    const sea = view.place === "city";
+    this.#ocean.group.visible = sea;
+    if (sea) {
+      this.#scene.background = new Color(this.#light ? "#e4f6ec" : "#010603");
+      this.#scene.fog = null;
+      const jobs = cityOf(view.jobs, view.picked);
+      const towers = jobs.map((job, index) => ({ x: spots[index]?.[0] ?? 0, z: spots[index]?.[1] ?? 0, wide: bigOf(job) * 1.76 * crowdScale(jobs.length), color: job.color }));
+      this.#ocean.show(this.#light, towers);
+    } else {
+      this.#ground();
+    }
     ({ city: () => this.#city(view), queue: () => this.#queue(view), week: () => this.#week(view), month: () => this.#month(view) })[view.place]();
   }
 
@@ -222,23 +240,22 @@ export class WorldScene {
   }
 
   #city(view: WorldSceneView): void {
-    for (let index = 0; index < 46; index += 1) {
-      const turn = index * 2.4;
-      const far = 11.5 + ((index * 7) % 11);
-      const high = 0.2 + ((index * 13) % 9) * 0.13;
-      this.#put(new BoxGeometry(0.7, high, 0.7), this.#glass(0.52), [Math.cos(turn) * far, high / 2, Math.sin(turn) * far]);
-    }
-    for (const [index, job] of cityOf(view.jobs, view.picked).entries()) {
-      this.#tower(job, spots[index] ?? [0, 0], job.id === view.picked);
+    const jobs = cityOf(view.jobs, view.picked);
+    for (const [index, job] of jobs.entries()) {
+      this.#tower(job, spots[index] ?? [0, 0], job.id === view.picked, crowdScale(jobs.length));
     }
   }
 
-  #tower(job: WorldJob, [x, z]: readonly [number, number], picked: boolean): void {
+  #tower(job: WorldJob, [x, z]: readonly [number, number], picked: boolean, scale: number): void {
     const tower = new Group();
-    const big = 1.2 + Math.min(1.1, job.floors / 40);
+    const big = bigOf(job);
     const top = job.floors * floorHeight;
-    tower.position.set(x, 0, z);
+    tower.position.set(x, seaLimits.deck * scale, z);
+    tower.scale.setScalar(scale);
     this.#world.add(tower);
+    const base = deck(big, job.color, this.#light);
+    base.position.y = -seaLimits.deck;
+    tower.add(base, beam(big * 1.16, top * 0.5, job.color, this.#light));
     const floor = (index: number): BufferGeometry => {
       const wide = big * (1 - 0.42 * (index / job.floors));
       const round = wide * 0.5 + 0.12 * Math.sin(index * 1.05);
@@ -258,7 +275,7 @@ export class WorldScene {
         item = this.#put(floor(index), skin, at, tower);
         this.#moves.push((time) => void (skin.emissiveIntensity = 0.55 + 0.45 * Math.sin(time * 4)));
       } else {
-        item = this.#wire(floor(index), job.color, this.#light ? 0.5 : 0.3, at, tower);
+        item = this.#wire(floor(index), job.color, this.#light ? 0.75 : 0.85, at, tower);
       }
       item.rotation.y = job.shape === "twist" ? index * 0.045 : 0;
     }
@@ -273,12 +290,11 @@ export class WorldScene {
       this.#put(new BoxGeometry(0.13, 0.1, 0.13), this.#solid(job.color, 0.8), [-big * 0.2, 0.48, 0], crane);
       this.#moves.push((time) => void (crane.rotation.y = time * 0.35));
     }
-    this.#glow(job.color, big * 4, [0, 0.15, 0], tower, 0.4);
-    this.#put(new TorusGeometry(big * 0.95, 0.022, 8, 64), this.#solid(job.color, 1), [0, 0.03, 0], tower).rotation.x = Math.PI / 2;
+    this.#glow(job.color, big * 4, [0, 0.4, 0], tower, 0.3);
     if (picked) {
-      const ring = this.#put(new TorusGeometry(big * 1.15, 0.04, 8, 64), this.#solid(neon, 1.2), [0, 0.04, 0], tower);
+      const ring = this.#put(new TorusGeometry(big * 1.34, 0.025, 8, 96), this.#solid(job.color, 1.2), [0, top * 0.5, 0], tower);
       ring.rotation.x = Math.PI / 2;
-      this.#moves.push((time) => ring.scale.setScalar(1 + 0.05 * Math.sin(time * 3)));
+      this.#moves.push((time) => void (ring.position.y = top * 0.5 + 0.18 * Math.sin(time * 1.1)));
     }
     if (job.remarks.length > 0) {
       const crown = this.#put(new TorusGeometry(big * 0.5, 0.05, 8, 48), this.#solid(gold, 0.9), [0, top + 0.35, 0], tower);
@@ -286,7 +302,7 @@ export class WorldScene {
       this.#moves.push((time) => void (crown.position.y = top + 0.35 + 0.08 * Math.sin(time * 2)));
     }
     this.#touchable(this.#put(new BoxGeometry(big * 1.5, top + 0.5, big * 1.5), new MeshBasicMaterial({ visible: false }), [0, top / 2, 0], tower), { job: job.id });
-    this.#tag(shortName(job.title), job.remarks.length > 0 ? `Done, ${job.remarks.length} ${job.remarks.length === 1 ? "remark" : "remarks"}` : job.when, new Vector3(x, top + 0.75, z), picked);
+    this.#tag(shortName(job.title), job.remarks.length > 0 ? `Done, ${job.remarks.length} ${job.remarks.length === 1 ? "remark" : "remarks"}` : job.when, new Vector3(x, (top + seaLimits.deck) * scale + 0.85, z), picked);
     if (job.need !== null) {
       this.#beacon(job, job.need.name, tower, top + 2.15);
     }
@@ -317,7 +333,7 @@ export class WorldScene {
     button.textContent = `Needs your ${name}`;
     button.addEventListener("click", () => this.#touch.pick({ need: job.id }));
     this.#labels.append(button);
-    this.#tags.push({ element: button, at: new Vector3(tower.position.x + 3.1, high, tower.position.z) });
+    this.#tags.push({ element: button, at: new Vector3(tower.position.x + 3.1, (high + seaLimits.deck) * tower.scale.y, tower.position.z) });
   }
 
   #queue(view: WorldSceneView): void {
@@ -476,7 +492,8 @@ export class WorldScene {
       return;
     }
     this.#held.moved ||= Math.abs(event.clientX - this.#held.x) > 5;
-    this.#spin = this.#held.spin + (event.clientX - this.#held.x) * 0.006;
+    const spin = this.#held.spin + (event.clientX - this.#held.x) * 0.006;
+    this.#spin = this.#view?.place === "city" ? Math.max(-seaLimits.sway, Math.min(seaLimits.sway, spin)) : spin;
   };
 
   readonly #up = (event: PointerEvent): void => {
@@ -491,8 +508,15 @@ export class WorldScene {
   readonly #draw = (ms: number): void => {
     this.#frame = requestAnimationFrame(this.#draw);
     const { clientWidth: width, clientHeight: height } = this.#canvas;
-    if (this.#view === null || width === 0 || height === 0) {
+    const passed = ms - this.#drawn;
+    if (this.#view === null || width === 0 || height === 0 || document.hidden || (this.#view.place === "city" && passed < paceLimits.restMs)) {
       return;
+    }
+    this.#drawn = ms;
+    if (this.#view.place === "city" && this.#pace.add(passed)) {
+      this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, this.#pace.level === 1 ? 1 : 0.75));
+      this.#ocean.rest(this.#pace.level);
+      this.#size = "";
     }
     if (this.#size !== `${width}x${height}`) {
       this.#size = `${width}x${height}`;
@@ -503,20 +527,25 @@ export class WorldScene {
     const time = ms / 1000;
     const { from, to } = looks[this.#view.place];
     const wide = Math.max(1, 1.55 / this.#camera.aspect);
-    const turn = this.#spin + (this.#still || this.#view.place !== "city" ? 0 : Math.sin(time * 0.1) * 0.2);
-    const shift = this.#view.place === "city" && width > 860 ? 1.8 : 0;
-    const pace = this.#still ? 1 : 0.07;
-    this.#from.lerp(new Vector3(from[0], from[1] * (0.6 + 0.4 * wide), from[2] * wide).applyAxisAngle(new Vector3(0, 1, 0), turn), pace);
+    const turn = this.#spin + (this.#still || this.#view.place !== "city" ? 0 : Math.sin(time * 0.1) * 0.08);
+    const shift = this.#view.place === "city" && width > 860 ? 1.2 : 0;
+    const pace = this.#still ? 1 : 1 - 0.93 ** Math.min(8, passed / 16.7);
+    this.#from.lerp(new Vector3(from[0], this.#view.place === "city" ? from[1] : from[1] * (0.6 + 0.4 * wide), from[2] * wide).applyAxisAngle(new Vector3(0, 1, 0), turn), pace);
     this.#to.lerp(new Vector3(to[0] + shift * Math.cos(turn), to[1], to[2] - shift * Math.sin(turn)), pace);
     this.#camera.position.copy(this.#from);
     this.#camera.lookAt(this.#to);
+    this.#ocean.step(this.#still ? 0 : time);
     for (const move of this.#moves) {
       move(this.#still ? 0 : time);
     }
     this.#renderer.render(this.#scene, this.#camera);
-    for (const { element, at } of this.#tags) {
+    const plates = this.#tags.map(({ element, at }) => {
       const seen = at.clone().project(this.#camera);
-      element.style.transform = `translate(-50%, -50%) translate(${((seen.x + 1) / 2) * width}px, ${((1 - seen.y) / 2) * height}px)`;
+      return { element, seen, x: ((seen.x + 1) / 2) * width, y: ((1 - seen.y) / 2) * height, wide: element.offsetWidth, high: element.offsetHeight };
+    });
+    const heights = this.#view.place === "city" ? apart(plates) : plates.map(({ y }) => y);
+    for (const [index, { element, seen, x, y }] of plates.entries()) {
+      element.style.transform = `translate(-50%, -50%) translate(${x}px, ${heights[index] ?? y}px)`;
       element.style.visibility = seen.z < 1 ? "visible" : "hidden";
     }
   };
