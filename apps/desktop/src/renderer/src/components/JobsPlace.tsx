@@ -13,6 +13,7 @@ import { JobWrite } from "./JobWrite.tsx";
 import { UnderstoodPill, type PanelSize } from "./UnderstoodCard.tsx";
 
 export interface JobsPlaceProps {
+  readonly shown: boolean;
   readonly jobs: readonly Job[];
   readonly tasks: ReadonlyMap<string, Task>;
   readonly plan: JobCalendar;
@@ -58,7 +59,7 @@ function TalkWaiting({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onAdd, onIdea, onFront, onShow, onReadPlan, onBuildOpen, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
+export function JobsPlace({ shown, jobs, tasks, plan, builds, onBuildStop, onGuide, onAdd, onIdea, onFront, onShow, onReadPlan, onBuildOpen, doing, asking, onPlan, onStart, onStop, onWatch, onRemove, onSave, onUnderstood, onExplore, onSkills, onComprehend }: JobsPlaceProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [reading, setReading] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -293,9 +294,40 @@ export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onA
     setView("home");
   }, [current, desc, explored, finishReading, fresh, note, notes, onComprehend, onSave, paths, rows, saving, talk, thinking, understanding]);
 
+  const world = (
+    <JobsWorld
+      shown={shown && view === "home"}
+      jobs={jobs}
+      tasks={tasks}
+      builds={builds}
+      calendar={plan}
+      picked={picked}
+      reading={reading}
+      doing={doing}
+      asking={asking}
+      onPick={setPicked}
+      onCalendar={onPlan}
+      onBuildStop={onBuildStop}
+      onBuildOpen={onBuildOpen}
+      onFront={onFront}
+      onShow={onShow}
+      onReadPlan={onReadPlan}
+      onGuide={onGuide}
+      onAdd={onAdd}
+      onIdea={onIdea}
+      onStart={onStart}
+      onStop={onStop}
+      onWatch={onWatch}
+      onRemove={onRemove}
+      onWrite={() => setView("write")}
+      onTalk={() => setTalking(true)}
+    />
+  );
+
   if (view === "write") {
     return (
       <>
+        {world}
         <JobWrite
           desc={desc}
           onDesc={(text) => {
@@ -331,8 +363,8 @@ export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onA
           onBack={() => setView("home")}
           onSave={() => void save()}
         />
-        {panel === "min" && <UnderstoodPill understanding={canHand(desc) ? understanding : null} thinking={thinking} onOpen={() => setPanel("small")} />}
-        {panel === "full" && (
+        {shown && panel === "min" && <UnderstoodPill understanding={canHand(desc) ? understanding : null} thinking={thinking} onOpen={() => setPanel("small")} />}
+        {shown && panel === "full" && (
           <InsideCore
             origin={origin}
             understanding={understanding}
@@ -354,33 +386,8 @@ export function JobsPlace({ jobs, tasks, plan, builds, onBuildStop, onGuide, onA
 
   return (
     <>
-      <JobsWorld
-        jobs={jobs}
-        tasks={tasks}
-        builds={builds}
-        calendar={plan}
-        picked={picked}
-        reading={reading}
-        doing={doing}
-        asking={asking}
-        onPick={setPicked}
-        onCalendar={onPlan}
-        onBuildStop={onBuildStop}
-        onBuildOpen={onBuildOpen}
-        onFront={onFront}
-        onShow={onShow}
-        onReadPlan={onReadPlan}
-        onGuide={onGuide}
-        onAdd={onAdd}
-        onIdea={onIdea}
-        onStart={onStart}
-        onStop={onStop}
-        onWatch={onWatch}
-        onRemove={onRemove}
-        onWrite={() => setView("write")}
-        onTalk={() => setTalking(true)}
-      />
-      {talking && <TalkWaiting onClose={() => setTalking(false)} />}
+      {world}
+      {shown && talking && <TalkWaiting onClose={() => setTalking(false)} />}
     </>
   );
 }

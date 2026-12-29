@@ -13,6 +13,7 @@ export interface JobBoxesProps {
   readonly chosen: WorldJob;
   readonly theme: string | undefined;
   readonly starting: boolean;
+  readonly shown: boolean;
   readonly onPick: (id: string) => void;
   readonly onPress: (job: WorldJob, press: BoxPress) => void;
   readonly onTool: (job: WorldJob, tool: BoxTool) => void;
@@ -78,7 +79,7 @@ function Tools({ job, spot, onTool }: { readonly job: WorldJob; readonly spot: S
   );
 }
 
-export function JobBoxes({ jobs, chosen, theme, starting, onPick, onPress, onTool, onIdea, onSay }: JobBoxesProps) {
+export function JobBoxes({ jobs, chosen, theme, starting, shown: visible, onPick, onPress, onTool, onIdea, onSay }: JobBoxesProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<BoxScene | null>(null);
   const [places, setPlaces] = useState<BoxPlaces | null>(null);
@@ -147,6 +148,7 @@ export function JobBoxes({ jobs, chosen, theme, starting, onPick, onPress, onToo
   held.current = view;
   const sight = useMemo(() => JSON.stringify([theme, view]), [theme, view]);
   useEffect(() => scene.current?.show(held.current), [sight]);
+  useEffect(() => scene.current?.run(visible), [visible]);
 
   const add = useCallback(
     (what: string) => {
@@ -168,7 +170,7 @@ export function JobBoxes({ jobs, chosen, theme, starting, onPick, onPress, onToo
   );
 
   return (
-    <section className={flatly ? "boxes boxes-flat" : "boxes"} aria-label="Your jobs">
+    <section className={`boxes ${flatly ? "boxes-flat" : ""} ${visible ? "" : "hidden"}`} aria-label="Your jobs">
       <canvas ref={canvas} aria-hidden="true" />
       {shown.map((job, index) => {
         const { word, press } = boxKey(job);

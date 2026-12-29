@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, Color, CylinderGeometry, DataTexture, DoubleSide, Group, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, RepeatWrapping, RGBAFormat, ShaderMaterial, Sprite, SpriteMaterial, TorusGeometry, UnsignedByteType, Vector3, Vector4, type BufferGeometry, type Texture } from "three";
+import { AdditiveBlending, BufferAttribute, Color, CylinderGeometry, DataTexture, DoubleSide, Group, IcosahedronGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, RepeatWrapping, RGBAFormat, ShaderMaterial, Sprite, SpriteMaterial, TorusGeometry, UnsignedByteType, Vector3, Vector4, type BufferGeometry, type Texture, type WebGLRenderTarget } from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -390,6 +390,10 @@ export class Ocean {
 
   get #seaSkin(): ShaderMaterial {
     return this.#sea.material as ShaderMaterial;
+  }
+
+  get mirror(): WebGLRenderTarget {
+    return this.#sea.getRenderTarget();
   }
 
   show(light: boolean, islands: readonly Island[]): void {

@@ -70,6 +70,8 @@ function screenJob(state: TasksState): Task | null {
   return open[0] ?? [...goals].sort((left, right) => right.updated_at.localeCompare(left.updated_at))[0] ?? null;
 }
 
+const jobsAheadMs = 3000;
+
 export interface WorkspaceProps {
   readonly bridge: VenomBridge;
   readonly account: Account;
@@ -94,6 +96,7 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   const later = useLater(bridge, connection);
   const howtos = useHowTos(bridge, connection);
   const [place, setPlace] = useState<PlaceName>("chat");
+  const [jobsReady, setJobsReady] = useState(false);
   const [seed, setSeed] = useState<Seed | null>(null);
   const [talking, setTalking] = useState(false);
   const openLink = useCallback((url: string) => void bridge.openLink(url), [bridge]);
@@ -230,6 +233,14 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
   useEffect(() => conversation.connect(), [conversation]);
 
   useEffect(() => {
+    if (jobsReady) {
+      return;
+    }
+    const timer = window.setTimeout(() => setJobsReady(true), place === "jobs" ? 0 : jobsAheadMs);
+    return () => window.clearTimeout(timer);
+  }, [jobsReady, place]);
+
+  useEffect(() => {
     void bridge.keepAwake(awake);
   }, [bridge, awake]);
 
@@ -272,7 +283,38 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
         {place === "chat" && (
           <Rail devicesOnline={online} engine={engine} answersLeft={power.power?.answers_left ?? null} memories={memory.items.length} working={signals.working} onQuick={quick} />
         )}
-        {place !== "chat" && (
+        {(jobsReady || place === "jobs") && (
+          <main className={`min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${place === "jobs" ? "flex" : "hidden"}`}>
+            <JobsPlace
+              shown={place === "jobs"}
+              jobs={savedJobs}
+              tasks={state.tasks}
+              plan={jobPlan}
+              builds={builds}
+              onBuildStop={(id) => void bridge.stopBuild(id)}
+              onGuide={(id) => void bridge.openGuide(id)}
+              onAdd={(id, words) => heard(bridge.addToBuild(id, words))}
+              onIdea={(id, what, yes) => heard(bridge.answerIdea(id, what, yes))}
+              onReadPlan={(id) => bridge.buildPlan(id)}
+              onFront={(id, front) => void bridge.frontBuild(id, front)}
+              onShow={(id) => void bridge.showCover(id)}
+              onBuildOpen={(id, what) => void bridge.openBuild(id, what)}
+              doing={doingNow}
+              asking={askingNow}
+              onPlan={saveJobPlan}
+              onStart={startJob}
+              onStop={(taskId) => void stopTask(taskId)}
+              onWatch={() => setPlace("screen")}
+              onRemove={(id) => void removeJob(id)}
+              onSave={saveJob}
+              onUnderstood={understoodJob}
+              onExplore={(entry, job, web) => bridge.explore(entry, job, web)}
+              onSkills={skillsOf}
+              onComprehend={(ask) => bridge.comprehendJob(ask)}
+            />
+          </main>
+        )}
+        {place !== "chat" && place !== "jobs" && (
           <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {place === "screen" && (
               <ScreenPlace
@@ -294,34 +336,6 @@ export function Workspace({ bridge, account, device }: WorkspaceProps) {
             {place === "devices" && <DevicesPlace state={devices} />}
             {place === "memory" && <MemoryPlace state={memory} howtos={howtos} jobs={jobs} later={later} onApplied={() => setPlace("chat")} onOpenLink={openLink} />}
             {place === "models" && <ModelsPlace state={power} advisors={advisors} />}
-            {place === "jobs" && (
-              <JobsPlace
-                jobs={savedJobs}
-                tasks={state.tasks}
-                plan={jobPlan}
-                builds={builds}
-                onBuildStop={(id) => void bridge.stopBuild(id)}
-                onGuide={(id) => void bridge.openGuide(id)}
-                onAdd={(id, words) => heard(bridge.addToBuild(id, words))}
-                onIdea={(id, what, yes) => heard(bridge.answerIdea(id, what, yes))}
-                onReadPlan={(id) => bridge.buildPlan(id)}
-                onFront={(id, front) => void bridge.frontBuild(id, front)}
-                onShow={(id) => void bridge.showCover(id)}
-                onBuildOpen={(id, what) => void bridge.openBuild(id, what)}
-                doing={doingNow}
-                asking={askingNow}
-                onPlan={saveJobPlan}
-                onStart={startJob}
-                onStop={(taskId) => void stopTask(taskId)}
-                onWatch={() => setPlace("screen")}
-                onRemove={(id) => void removeJob(id)}
-                onSave={saveJob}
-                onUnderstood={understoodJob}
-                onExplore={(entry, job, web) => bridge.explore(entry, job, web)}
-                onSkills={skillsOf}
-                onComprehend={(ask) => bridge.comprehendJob(ask)}
-              />
-            )}
           </main>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { Group, Mesh, PerspectiveCamera, Scene, Vector3, type MeshPhysicalMaterial, type WebGLRenderer } from "three";
 import { cubeShape, enamel, JobBox, rendererOn, stillness, Studio, themeIsLight, type BoxLook } from "./box-model.ts";
 import { boxesAtOnce } from "./box-view.ts";
+import { buildPrograms, isBuilt, SceneLife } from "./scene-life.ts";
 
 export interface ShownBox {
   readonly id: string;
@@ -63,7 +64,7 @@ export class BoxScene {
   #lean = 0;
   #aim = 0;
   #last = 0;
-  #frame = 0;
+  readonly #life = new SceneLife((now) => this.#draw(now), window);
   #size = "";
 
   constructor(canvas: HTMLCanvasElement, placed: (places: BoxPlaces) => void) {
@@ -73,7 +74,10 @@ export class BoxScene {
     this.#studio = new Studio(this.#renderer, this.#scene);
     this.#scene.add(this.#row);
     window.addEventListener("pointermove", this.#move);
-    this.#frame = requestAnimationFrame(this.#draw);
+  }
+
+  run(on: boolean): void {
+    this.#life.run(on);
   }
 
   show(view: BoxSceneView): void {
@@ -103,6 +107,10 @@ export class BoxScene {
     });
     this.#lay(view.cubes);
     this.#place();
+    this.#life.warm(
+      () => buildPrograms(this.#renderer, this.#scene, this.#camera, [null]),
+      () => isBuilt(this.#renderer.info.programs),
+    );
   }
 
   press(id: string): void {
@@ -114,7 +122,7 @@ export class BoxScene {
   }
 
   close(): void {
-    cancelAnimationFrame(this.#frame);
+    this.#life.close();
     window.removeEventListener("pointermove", this.#move);
     for (const { box } of this.#standing.values()) {
       box.close();
@@ -171,6 +179,7 @@ export class BoxScene {
   #place(): void {
     const { clientWidth: wide, clientHeight: high } = this.#canvas;
     if (wide === 0 || high === 0) {
+      this.#size = "";
       return;
     }
     const part = (index: number, id: string, half: number, low: number, up: number, depths: readonly number[]): Spot => {
@@ -193,7 +202,6 @@ export class BoxScene {
   };
 
   readonly #draw = (now: number): void => {
-    this.#frame = requestAnimationFrame(this.#draw);
     const { clientWidth: wide, clientHeight: high } = this.#canvas;
     if (wide === 0 || high === 0 || document.hidden) {
       return;

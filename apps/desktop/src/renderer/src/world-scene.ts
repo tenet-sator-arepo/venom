@@ -2,6 +2,7 @@ import { AdditiveBlending, BoxGeometry, CanvasTexture, CapsuleGeometry, CatmullR
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { closeAt, dayFrom, dayKey, dayMinutes, dayPlan, lastDayOf, lengthWords, mondayOf, monthDays, openAt, plannedMinutes, weekdayNames, weekdayOf, type JobCalendar } from "../../shared/job-calendar.ts";
 import { beam, deck, Ocean, seaLimits, type Island } from "./ocean.ts";
+import { buildPrograms, isBuilt, SceneLife } from "./scene-life.ts";
 import { apart, cityOf, crowdScale, Pace, paceLimits, shortName, type WorldJob, type WorldPlace } from "./world-view.ts";
 
 export interface WorldSceneView {
@@ -41,6 +42,7 @@ const looks: Record<WorldPlace, { readonly from: readonly [number, number, numbe
   month: { from: [-0.4, 10.3, 13.4], to: [-0.4, 0.75, 0.2] },
 };
 const spots = [[0, 0], [-6.7, 1.9], [6.3, 2.1], [-4.4, -6], [4.9, -6], [-11.2, -3.4], [11.2, -3.2], [-10, -8.4], [10, -8.8]] as const;
+const places: readonly WorldPlace[] = ["city", "queue", "week", "month"];
 const gold = "#ffc940";
 const neon = "#5dff95";
 const floorHeight = 0.17;
@@ -90,7 +92,10 @@ export class WorldScene {
   #held: { readonly x: number; readonly spin: number; moved: boolean; readonly painting: boolean } | null = null;
   #pace = new Pace();
   #drawn = 0;
-  #frame = 0;
+  readonly #life = new SceneLife((now) => this.#draw(now), window);
+  readonly #kept = new Map<WorldPlace, Group>();
+  #built: WorldPlace = "city";
+  #stale = false;
   #size = "";
 
   constructor(canvas: HTMLCanvasElement, labels: HTMLElement, touch: WorldTouch) {
@@ -127,15 +132,22 @@ export class WorldScene {
     canvas.addEventListener("pointerdown", this.#down);
     window.addEventListener("pointermove", this.#move);
     window.addEventListener("pointerup", this.#up);
-    this.#frame = requestAnimationFrame(this.#draw);
+  }
+
+  run(on: boolean): void {
+    if (on && this.#stale && this.#view !== null) {
+      this.#build(this.#view);
+    }
+    this.#life.run(on);
   }
 
   close(): void {
-    cancelAnimationFrame(this.#frame);
+    this.#life.close();
     this.#canvas.removeEventListener("pointerdown", this.#down);
     window.removeEventListener("pointermove", this.#move);
     window.removeEventListener("pointerup", this.#up);
     this.#clear();
+    this.#kept.forEach((world) => this.#discard(world));
     this.#ocean.close();
     this.#windows.dispose();
     this.#halo.dispose();
@@ -148,8 +160,33 @@ export class WorldScene {
       this.#spin = 0;
     }
     this.#view = view;
+    if (this.#life.resting) {
+      this.#stale = true;
+      return;
+    }
+    this.#build(view);
+    this.#life.warm(
+      () => this.#prepare(),
+      () => isBuilt(this.#renderer.info.programs),
+    );
+  }
+
+  #prepare(): void {
+    const view = this.#view;
+    if (view === null) {
+      return;
+    }
+    for (const place of [...places.filter((other) => other !== view.place), view.place]) {
+      this.#build({ ...view, place });
+      buildPrograms(this.#renderer, this.#scene, this.#camera, [null, this.#ocean.mirror]);
+    }
+  }
+
+  #build(view: WorldSceneView): void {
+    this.#stale = false;
     this.#light = document.documentElement.dataset["theme"] === "light";
     this.#clear();
+    this.#built = view.place;
     this.#scene.environmentIntensity = this.#light ? 0.62 : 0.3;
     this.#fill.intensity = this.#light ? 0 : 26;
     this.#scene.background = new Color(this.#light ? "#e4f6ec" : "#010603");
@@ -157,15 +194,23 @@ export class WorldScene {
     ({ city: () => this.#city(view), queue: () => this.#queue(view), week: () => this.#week(view), month: () => this.#month(view) })[view.place]();
   }
 
-  #clear(): void {
-    this.#world.traverse((item) => {
+  #discard(world: Group): void {
+    world.traverse((item) => {
       const { geometry, material } = item as Partial<{ geometry: BufferGeometry; material: Material | Material[] }>;
       geometry?.dispose();
       for (const skin of material === undefined ? [] : [material].flat()) {
         skin.dispose();
       }
     });
+  }
+
+  #clear(): void {
+    const before = this.#kept.get(this.#built);
+    this.#kept.set(this.#built, this.#world);
     this.#scene.remove(this.#world);
+    if (before !== undefined) {
+      this.#discard(before);
+    }
     this.#world = new Group();
     this.#scene.add(this.#world);
     this.#moves = [];
@@ -506,7 +551,6 @@ export class WorldScene {
   };
 
   readonly #draw = (ms: number): void => {
-    this.#frame = requestAnimationFrame(this.#draw);
     const { clientWidth: width, clientHeight: height } = this.#canvas;
     const passed = ms - this.#drawn;
     if (this.#view === null || width === 0 || height === 0 || document.hidden || passed < paceLimits.restMs) {

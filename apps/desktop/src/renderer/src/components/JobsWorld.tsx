@@ -13,6 +13,7 @@ import { JobPlan } from "./JobPlan.tsx";
 import "../world.css";
 
 export interface JobsWorldProps {
+  readonly shown: boolean;
   readonly jobs: readonly Job[];
   readonly tasks: ReadonlyMap<string, Task>;
   readonly builds: readonly BuildView[];
@@ -74,7 +75,7 @@ function Row({ label, choices }: { readonly label: string; readonly choices: rea
   );
 }
 
-export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onFront, onShow, onReadPlan, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
+export function JobsWorld({ shown: visible, jobs, tasks, builds, calendar, picked, reading, doing, asking, onPick, onCalendar, onStart, onStop, onBuildStop, onBuildOpen, onGuide, onAdd, onIdea, onFront, onShow, onReadPlan, onWatch, onRemove, onWrite, onTalk }: JobsWorldProps) {
   const [place, setPlace] = useState<WorldPlace>("city");
   const [now, setNow] = useState(() => new Date());
   const [length, setLength] = useState<number>(dayMinutes);
@@ -195,6 +196,7 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
   const shown = useRef({ place, jobs: seen, picked: chosen?.id ?? null, stop, calendar, today: now, week, month });
   shown.current = { place, jobs: seen, picked: chosen?.id ?? null, stop, calendar, today: now, week, month };
   useEffect(() => scene.current?.show(shown.current), [sight]);
+  useEffect(() => scene.current?.run(visible), [visible]);
 
   const rule = useCallback(
     (kind: DayRule) => {
@@ -268,7 +270,7 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
   const move = (by: number) => (place === "week" ? setWeek(Math.max(0, week + by)) : setMonth(Math.max(0, month + by)));
 
   return (
-    <section aria-label="Jobs" className="world">
+    <section aria-label="Jobs" className={visible ? "world" : "world hidden"}>
       <canvas ref={canvas} />
       <div ref={labels} className="world-tags" />
       <header className="world-top">
@@ -301,10 +303,10 @@ export function JobsWorld({ jobs, tasks, builds, calendar, picked, reading, doin
           </button>
         ))}
       </nav>
-      {place === "city" && chosen !== null && (
-        <JobBoxes jobs={seen} chosen={chosen} theme={theme} starting={starting} onPick={onPick} onPress={press} onTool={use} onIdea={(id, what) => onIdea(id, what, true)} onSay={setSaid} />
+      {chosen !== null && (
+        <JobBoxes shown={visible && place === "city"} jobs={seen} chosen={chosen} theme={theme} starting={starting} onPick={onPick} onPress={press} onTool={use} onIdea={(id, what) => onIdea(id, what, true)} onSay={setSaid} />
       )}
-      {shownPlan !== undefined && (
+      {visible && shownPlan !== undefined && (
         <JobPlan
           job={shownPlan}
           adding={reads?.adding === true}
