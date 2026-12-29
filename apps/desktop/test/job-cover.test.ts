@@ -122,7 +122,7 @@ describe("the job popup", () => {
       cover.follow(build("building"));
       expect(shown).toBe(false);
     });
-    expect(shown).toBe(true);
+    expect([shown, cover.view?.size]).toEqual([true, "mini"]);
     await cover.unseen(async () => expect(secret).toEqual([true]));
     expect(secret).toEqual([true, false]);
   });

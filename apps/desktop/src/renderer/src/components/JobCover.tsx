@@ -22,10 +22,10 @@ function lookOf({ tone, build }: CoverView): BoxLook {
   return { name: build.name, ...boxColor(tone), pieces: Math.max(1, pieces), finished, working: !paused, percent: build.percent, key: { word: paused ? "Paused" : "Working", press: null, tone: paused ? "wait" : "go" } };
 }
 
-function Stage({ view, theme }: { readonly view: CoverView; readonly theme: string }) {
+export function Stage({ view, theme, ring }: { readonly view: CoverView; readonly theme: string; readonly ring?: number | null }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<CoverScene | null>(null);
-  const seen: CoverSceneView = { look: lookOf(view), ring: rings[coverNow(view.build).act], moving: view.build.held !== "yes" };
+  const seen: CoverSceneView = { look: lookOf(view), ring: ring === undefined ? rings[coverNow(view.build).act] : ring, moving: view.build.held !== "yes" };
   const held = useRef(seen);
   held.current = seen;
 

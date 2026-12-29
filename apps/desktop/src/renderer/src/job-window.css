@@ -1,0 +1,204 @@
+.jobwin {
+  --card-ink: #f2f7ff;
+  --card-soft: #a5b2c4;
+  --card-plate: #0d131c;
+  --card-raised: #182230;
+  --card-line: #2b3747;
+  position: relative;
+  display: flex;
+  width: 460px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 4px solid var(--job);
+  border-radius: 24px;
+  background: var(--card-plate);
+  color: var(--card-ink);
+  font-family: "Bahnschrift", var(--font-sans);
+  user-select: none;
+}
+
+html[data-theme="light"] .jobwin {
+  --card-ink: #0b1420;
+  --card-soft: #4b5a6c;
+  --card-plate: #ffffff;
+  --card-raised: #eef2f7;
+  --card-line: #c6d1de;
+}
+
+.jobwin-waits {
+  border-color: #ffb020;
+}
+
+.jobwin-top {
+  display: grid;
+  grid-template-columns: 176px 1fr;
+  align-items: center;
+  gap: 14px;
+}
+
+.jobwin-top canvas {
+  width: 288px;
+  max-width: none;
+  height: 262px;
+  margin: -46px -56px -56px;
+  pointer-events: none;
+}
+
+.jobwin-top > div {
+  min-width: 0;
+}
+
+.jobwin h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.jobwin-top p {
+  overflow: hidden;
+  color: var(--card-soft);
+  font-size: 14.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jobwin-top strong {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 4px 0 8px;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.jobwin-top small {
+  color: var(--card-soft);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.jobwin nav {
+  display: flex;
+  gap: 8px;
+}
+
+.jobwin nav button {
+  height: 38px;
+  flex: 1;
+  border: 1px solid var(--card-line);
+  border-radius: 11px;
+  background: var(--card-raised);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.jobwin nav button:hover {
+  border-color: var(--job);
+}
+
+.jobwin nav .jobwin-stop {
+  border-color: transparent;
+  background: #e5283c;
+  color: #ffffff;
+}
+
+.jobwin-act {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--card-raised);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.jobwin-act i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 4px;
+  animation: jobwin-beat 1.2s ease-in-out infinite;
+}
+
+.jobwin-act span {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jobwin-act time {
+  color: var(--card-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.jobwin-steps {
+  display: flex;
+  gap: 5px;
+}
+
+.jobwin-steps li {
+  overflow: hidden;
+  height: 26px;
+  min-width: 22px;
+  flex: 0 1 34px;
+  border-radius: 8px;
+  background: var(--card-raised);
+  line-height: 26px;
+}
+
+.jobwin-steps .jobwin-done {
+  background: #1fc45a;
+}
+
+.jobwin-steps .jobwin-now {
+  flex: 1;
+  padding: 0 11px;
+  background: #ffd21f;
+  color: #1d1600;
+  font-size: 14px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jobwin-asks {
+  display: flex;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: #ffb020;
+  color: #1d1300;
+}
+
+.jobwin-asks svg {
+  flex: none;
+}
+
+.jobwin-asks p {
+  overflow-y: auto;
+  max-height: 200px;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+@keyframes jobwin-beat {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jobwin-act i {
+    animation: none;
+  }
+}

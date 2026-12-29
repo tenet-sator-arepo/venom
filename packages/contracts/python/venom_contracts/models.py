@@ -737,6 +737,9 @@ type MoveOutcome = Literal["done", "failed", "refused", "declined", "stopped"]
 type Doubted = Annotated[str, Field(max_length=4000, min_length=1)]
 
 
+type Wondered = Annotated[str, Field(max_length=500, min_length=1)]
+
+
 type Rule4 = Annotated[str, Field(max_length=300, min_length=1, pattern="\\S")]
 
 
@@ -3837,6 +3840,7 @@ class MoveRequest(BaseModel):
     recent: Annotated[list[RecentJob], Field(max_length=6, validate_default=True)] = []
     direct: bool = False
     doubted: Doubted | None = None
+    wondered: Wondered | None = None
     moves: Annotated[list[PastMove], Field(max_length=40)]
     guidance: Annotated[list[MessageText], Field(max_length=10)]
     memories: Annotated[list[MemoryContext], Field(max_length=40)]

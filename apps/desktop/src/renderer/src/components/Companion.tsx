@@ -19,6 +19,7 @@ import { Emblem } from "./Emblem.tsx";
 import { Head as Face } from "./Head.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { blockerWords } from "./blocker-words.ts";
+import { handsRing, JobAsks, JobNow, JobShell, JobSteps, JobTop } from "./JobWindow.tsx";
 import { HeldJob, Lens } from "./Lens.tsx";
 import { Pipe } from "./Pipe.tsx";
 import { SealedBody, useSealing } from "./SealedCard.tsx";
@@ -511,6 +512,31 @@ function Conversation({ talk, onOpen }: { readonly talk: Talk; readonly onOpen: 
   );
 }
 
+function Decide({ busy, onAnswer }: { readonly busy: boolean; readonly onAnswer: (answer: "approve" | "decline") => void }) {
+  return (
+    <div className="relative flex items-center gap-2.5">
+      <button
+        type="button"
+        aria-label="No"
+        disabled={busy}
+        onClick={() => onAnswer("decline")}
+        className="glass grid h-14 w-14 shrink-0 place-items-center rounded-full text-ink transition-transform hover:border-red-400/60 hover:text-red-400 active:scale-95"
+      >
+        <Icon name="cross" className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => onAnswer("approve")}
+        className="glossy flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[16.5px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
+      >
+        <Icon name="check" className="h-5 w-5" />
+        Yes, do it
+      </button>
+    </div>
+  );
+}
+
 export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const [conversation] = useState(() => createConversation(bridge, scheduler));
   const connection = useStore(conversation.store, (state) => state.connection);
@@ -529,7 +555,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   const live = deviceId === null ? ({ kind: "hidden" } as const) : companionView(tasks.state.tasks.values(), (taskId) => movesOf(tasks.state, taskId), deviceId, (list) => lastTalk(messages, answers, list), (open) => talkDuring(messages, answers, open));
   const task: Task | null = live.kind === "hidden" || live.kind === "ready" ? null : live.task;
   const vision = useVision(bridge, task?.id ?? null);
-  const job = useJobHands(bridge, task?.id ?? null);
+  const { job, busy, mine } = useJobHands(bridge, task?.id ?? null);
   const [called, setCalled] = useState(false);
   const seen = headView(live, true);
   const free = held === null && sealing.shown === null;
@@ -537,7 +563,8 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
   useEar(bridge);
   const inCall = call.phase !== "away" || call.note !== null;
   const head = free ? headView(live, inCall) : null;
-  const view = held === null && head === null && !called ? live : ({ kind: "hidden" } as const);
+  const quiet = live.kind === "ready" && live.talk === null && (busy || mine(live.last));
+  const view = held === null && head === null && !called && !quiet ? live : ({ kind: "hidden" } as const);
   const question = view.kind === "ask" || view.kind === "stuck" || view.kind === "pause" ? view.question.question : null;
   const said = task === null ? [] : saidDuring(messages, task);
   const { loadMoves } = tasks;
@@ -596,6 +623,10 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
     setSaying(true);
     await send(text);
     setSaying(false);
+  };
+  const pick = (choice: string) => {
+    setPicked(choice);
+    void say(choice);
   };
   const open = () => void bridge.companionOpen();
   const hide = () => void bridge.companionHide();
@@ -662,10 +693,18 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
       )}
       {sealing.shown !== null && (
         <div role="alertdialog" aria-label={sealing.sealed ? "Sealed" : sealing.shown.asking} onKeyDown={sealing.key}>
-          <Shell tone="green">
-            <Head eyebrow={sealing.sealed ? "VENOM · Sealed" : "VENOM · Just for you"} title={sealing.sealed ? "Filled in. I carry on." : sealing.shown.asking} tone="green" onStop={stop} onOpen={open} onHide={hide} />
-            <SealedBody sealing={sealing} compact />
-          </Shell>
+          {job !== null ? (
+            <JobShell job={job} waits={!sealing.sealed}>
+              <JobTop job={job} ring={null} onStop={() => void bridge.stopBuild(job.build.job)} onOpen={open} />
+              <JobAsks words={sealing.sealed ? "Filled in. I carry on." : sealing.shown.asking} />
+              <SealedBody sealing={sealing} compact />
+            </JobShell>
+          ) : (
+            <Shell tone="green">
+              <Head eyebrow={sealing.sealed ? "VENOM · Sealed" : "VENOM · Just for you"} title={sealing.sealed ? "Filled in. I carry on." : sealing.shown.asking} tone="green" onStop={stop} onOpen={open} onHide={hide} />
+              <SealedBody sealing={sealing} compact />
+            </Shell>
+          )}
         </div>
       )}
       {sealing.shown === null && held !== null && (
@@ -691,16 +730,29 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key="ready" placeholder="Ask anything, or tell me what to do" busy={saying} big onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {sealing.shown === null && view.kind === "working" && (
+      {sealing.shown === null && job !== null && task !== null && view.kind !== "hidden" && view.kind !== "ready" && (
+        <JobShell job={job} waits={view.kind !== "working"}>
+          <JobTop job={job} ring={view.kind === "working" ? handsRing(view.move, vision) : null} onStop={() => void bridge.stopBuild(job.build.job)} onOpen={open} />
+          {view.kind === "working" ? <JobNow task={task} move={view.move} vision={vision} /> : <JobAsks words={view.kind === "waiting" ? "Waiting for you, buddy" : view.kind === "confirm" ? [view.title, view.move.detail ?? ""].join(" ").trim() : view.question.question} />}
+          <JobSteps task={task} />
+          {view.kind === "working" && <Said lines={said} />}
+          {view.kind === "ask" && <Choices choices={view.question.choices} picked={picked} onPick={pick} />}
+          {view.kind === "pause" && <Pause stage={view.stage} choices={view.question.choices} picked={picked} onPick={pick} />}
+          {view.kind === "stuck" && <Stuck stuck={view.stuck} choices={view.question.choices} picked={picked} onStop={() => void bridge.stopBuild(job.build.job)} onPick={pick} />}
+          {view.kind === "confirm" && <Decide busy={tasks.sending.has(view.move.id)} onAnswer={(answer) => void tasks.answerMove(task.id, view.move.id, answer)} />}
+          {(view.kind === "working" || view.kind === "ask" || view.kind === "waiting") && <TellBar key={`job-${view.kind}`} placeholder={view.kind === "working" ? "Add something while I work..." : "Say it any way you like"} busy={saying} big={false} onSay={(text) => void say(text)} />}
+        </JobShell>
+      )}
+      {sealing.shown === null && job === null && view.kind === "working" && (
         <Shell tone="green">
-          <Head eyebrow={job !== null ? "VENOM · Your job" : view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={job ?? title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
+          <Head eyebrow={view.task.by_heart > 0 ? "VENOM · By heart" : "VENOM · Working"} title={title} tone="green" onStop={stop} onOpen={open} onHide={hide} />
           <Lens task={view.task} move={view.move} vision={vision} />
           {view.held !== null && <HeldJob task={view.held} />}
           <Said lines={said} />
           <TellBar key="working" placeholder="Add something while I work..." busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {sealing.shown === null && view.kind === "waiting" && (
+      {sealing.shown === null && job === null && view.kind === "waiting" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM · Waiting" title="Waiting for you, buddy" tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone="amber" />
@@ -708,9 +760,9 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key="waiting" placeholder="Say carry on, or anything else" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {sealing.shown === null && view.kind === "ask" && (
+      {sealing.shown === null && job === null && view.kind === "ask" && (
         <Shell tone="amber">
-          <Head eyebrow={job !== null ? "Your job needs you" : "VENOM needs you"} title={view.question.question} tone="amber" whole onStop={stop} onOpen={open} onHide={hide} />
+          <Head eyebrow="VENOM needs you" title={view.question.question} tone="amber" whole onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone="amber" />
           <Choices
             choices={view.question.choices}
@@ -723,7 +775,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key="ask" placeholder="Or say it any way you like" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {sealing.shown === null && view.kind === "pause" && (
+      {sealing.shown === null && job === null && view.kind === "pause" && (
         <Shell tone={pauseLook[view.stage].tone}>
           <Head eyebrow={pauseLook[view.stage].eyebrow} title={view.question.question} tone={pauseLook[view.stage].tone} onStop={stop} onOpen={open} onHide={hide} />
           <Pipe steps={view.task.checklist} tone={pauseLook[view.stage].tone} />
@@ -739,7 +791,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           <TellBar key={`pause-${view.stage}`} placeholder="Or tell me anything" busy={saying} big={false} onSay={(text) => void say(text)} />
         </Shell>
       )}
-      {sealing.shown === null && view.kind === "stuck" && (
+      {sealing.shown === null && job === null && view.kind === "stuck" && (
         <Shell tone="amber">
           <Head eyebrow={stuckLook(view.stuck).eyebrow} title={stuckLook(view.stuck).title} tone="amber" onStop={view.stuck.reason === "big_job" ? null : stop} onOpen={open} onHide={hide} />
           {view.stuck.reason === "big_job" ? <Asked words={view.task.request_text} /> : <Pipe steps={view.task.checklist} tone="amber" />}
@@ -755,7 +807,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
           />
         </Shell>
       )}
-      {sealing.shown === null && view.kind === "confirm" && (
+      {sealing.shown === null && job === null && view.kind === "confirm" && (
         <Shell tone="amber">
           <Head eyebrow="VENOM needs you" title={view.title} tone="amber" onStop={stop} onOpen={open} onHide={hide} />
           {view.move.detail !== null && (
@@ -765,26 +817,7 @@ export function Companion({ bridge }: { readonly bridge: VenomBridge }) {
             </div>
           )}
           <Pipe steps={view.task.checklist} tone="amber" />
-          <div className="relative flex items-center gap-2.5">
-            <button
-              type="button"
-              aria-label="No"
-              disabled={tasks.sending.has(view.move.id)}
-              onClick={() => void tasks.answerMove(view.task.id, view.move.id, "decline")}
-              className="glass grid h-14 w-14 shrink-0 place-items-center rounded-full text-ink transition-transform hover:border-red-400/60 hover:text-red-400 active:scale-95"
-            >
-              <Icon name="cross" className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              disabled={tasks.sending.has(view.move.id)}
-              onClick={() => void tasks.answerMove(view.task.id, view.move.id, "approve")}
-              className="glossy flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[16.5px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
-            >
-              <Icon name="check" className="h-5 w-5" />
-              Yes, do it
-            </button>
-          </div>
+          <Decide busy={tasks.sending.has(view.move.id)} onAnswer={(answer) => void tasks.answerMove(view.task.id, view.move.id, answer)} />
           {view.website && settings !== null && (
             <button type="button" onClick={() => void alwaysFine()} className="relative -mt-1 flex items-center justify-center gap-1.5 text-[13px] text-ink-muted hover:text-green-300">
               <Icon name="globe" className="h-3.5 w-3.5 text-green-300" />

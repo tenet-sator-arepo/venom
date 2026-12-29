@@ -276,6 +276,8 @@ export function fetchedWords(files: readonly string[]): string {
 export const endBriefs = {
   failing: "My moves kept failing",
   held: "I couldn't find another way",
+  alone: "It needed something only you know",
+  moves: "It took too many moves",
   time: "Ran out of time",
   power: "Not enough power left",
   stopped: "Stopped as you asked",

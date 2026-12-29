@@ -165,7 +165,9 @@ export class CompanionController {
       this.open();
       return;
     }
-    if (this.#size !== null) {
+    if (this.#size === null) {
+      this.open();
+    } else {
       this.#place().focus();
     }
   }

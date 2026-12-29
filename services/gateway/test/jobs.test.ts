@@ -8,6 +8,7 @@ const look = () => Observation.parse({ picture: "aGk=", width: 1280, height: 800
 const press: ScriptedMove = { seen: "BandLab is open.", next: { kind: "move", intent: "Press Tab", effects: [], move: { name: "key", key: "tab" } } };
 const done: ScriptedMove = { seen: "The file is there.", next: { kind: "done", answer: "The beat is in Downloads." } };
 const cannot: ScriptedMove = { seen: "Nothing.", next: { kind: "cannot", reason: "BandLab is down." } };
+const ask: ScriptedMove = { seen: "Google lists Novemba.", next: { kind: "ask", question: "Please choose the Novemba account, then tell me." } };
 const job: StartJob = {
   goal: "Make a 1 minute lo-fi beat in BandLab",
   title: "Lo-fi beat",
@@ -62,6 +63,37 @@ describe("starting a saved job", () => {
     expect(thoughts().map((request) => request.brief)).toEqual([job.brief, job.brief]);
     const said = near?.events.flatMap((event) => (event.type === "message" ? [event.message.speaker] : [])) ?? [];
     expect(said).not.toContain("user");
+  });
+
+  it("does the click itself when it wanted to ask her for something she already said", async () => {
+    await arrive();
+    gateway.brain.mover = async (request) => choose(request.moves.length > 0 ? done : request.wondered === null ? ask : press);
+    const task = Task.parse(await (await start(job)).json());
+    await ended(task.id, "completed");
+    expect(thoughts().map((request) => request.wondered)).toEqual([null, "Please choose the Novemba account, then tell me.", null]);
+    const asked = near?.events.filter((event) => event.type === "task" && event.task.asking !== null) ?? [];
+    expect(asked).toEqual([]);
+  });
+
+  it("never asks once a job has started, and says why it could not go on", async () => {
+    await arrive();
+    gateway.brain.mover = async () => choose(ask);
+    const task = Task.parse(await (await start(job)).json());
+    await ended(task.id, "failed");
+    expect(thoughts()).toHaveLength(3);
+    const seen = near?.events.flatMap((event) => (event.type === "task" && event.task.id === task.id ? [event.task] : [])) ?? [];
+    expect(seen.every(({ asking }) => asking === null)).toBe(true);
+    expect(seen.at(-1)?.result).toContain("Please choose the Novemba account");
+  });
+
+  it("ends a job that takes too many moves without asking to keep going", async () => {
+    await arrive();
+    gateway.brain.mover = async () => choose(press);
+    const task = Task.parse(await (await start(job)).json());
+    await ended(task.id, "failed");
+    const seen = near?.events.flatMap((event) => (event.type === "task" && event.task.id === task.id ? [event.task] : [])) ?? [];
+    expect(seen.every(({ asking }) => asking === null)).toBe(true);
+    expect(seen.at(-1)?.result).toContain("not finished after");
   });
 
   it("may make more moves than a chat job before it asks to keep going", async () => {

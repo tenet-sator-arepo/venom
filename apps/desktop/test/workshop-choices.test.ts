@@ -159,21 +159,18 @@ describe("choosing how the work is made", () => {
     expect(planned).toHaveLength(0);
   });
 
-  it("installs nothing on the computer without her yes, and asks only once", async () => {
+  it("installs only what she said yes to before the work began, and never asks during the work", async () => {
     const get = (name: string): CraftAction => ({ kind: "get", name, why: "To draw.", command: `winget install ${name}`, seconds: 5 });
     const shop = open([[run("winget install Mozilla.Firefox")], [get("firefox")], [get("Inkscape")], [get("Krita")], [get("Krita")]]);
     await shop.start(job);
     await comes("asking");
     shop.choose(job.id, { way: "In Inkscape", gets: [], front: false });
-    await vi.waitFor(() => expect(views.at(-1)?.ask?.kind).toBe("get"), { timeout: 5000 });
-    expect(ran).toEqual(["winget install Inkscape"]);
-    expect(views.at(-1)?.ask).toMatchObject({ get: { name: "Krita", place: "computer" } });
-    shop.choose(job.id, { way: null, gets: [], front: true });
     await comes("done");
+    expect(views.filter((view) => view.ask?.kind === "get")).toHaveLength(0);
     expect(ran).toEqual(["winget install Inkscape", "prove"]);
     expect(results()).toContain("did not run. Use get");
-    expect(results()).toContain("She said no to firefox");
-    expect(results().match(/She said no to Krita/gu)).toHaveLength(2);
+    expect(results()).toContain("She did not say yes to firefox");
+    expect(results().match(/She did not say yes to Krita/gu)).toHaveLength(2);
     expect(opened).toHaveLength(0);
   });
 

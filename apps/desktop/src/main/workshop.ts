@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as rest } from "node:timers/promises";
-import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction, type Setup, type SetupGet, type SetupReply, type SetupRequest } from "@venom/contracts";
+import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction, type Setup, type SetupReply, type SetupRequest } from "@venom/contracts";
 import { z } from "zod";
 import type { Job } from "../shared/bridge.ts";
-import { isBuilding, type BuildAnswer, type BuildAsk, type BuildChoice, type BuildLive, type BuildPaper, type BuildPlan, type BuildState, type BuildView, type KeyStep, type LiveStep, type PlanStage } from "../shared/build-view.ts";
+import { handsStarting, isBuilding, type BuildAnswer, type BuildAsk, type BuildChoice, type BuildLive, type BuildPaper, type BuildPlan, type BuildState, type BuildView, type KeyStep, type LiveStep, type PlanStage } from "../shared/build-view.ts";
 import type { CommandRan, RunOptions } from "./commands.ts";
 import { writeJson } from "./jobs-store.ts";
 import { actionWords, actOf, Chosen, chosenFrom, computerTold, installsOnComputer, nothingChosen, sameName } from "./workshop-choices.ts";
@@ -1198,22 +1198,6 @@ export class Workshop {
     return { words: withoutSecrets(`${ended}${ran.cut ? " Only the end of its output is shown." : ""}\n${ran.output === "" ? "It printed nothing." : ran.output}`, secrets), worked: ran.code === 0, asked: null };
   }
 
-  async #get(site: Site, get: SetupGet, signal: AbortSignal): Promise<boolean> {
-    const { saved } = site;
-    if (saved.chosen.allowed.some((name) => sameName(name, get.name))) {
-      return true;
-    }
-    if (saved.chosen.refused.some((name) => sameName(name, get.name))) {
-      return false;
-    }
-    const choice = await this.#ask(saved.job, { kind: "get", get }, (state, line) => this.#show(saved, state, line), signal);
-    const yes = choice.gets.includes(get.name);
-    saved.chosen = { ...saved.chosen, ...(yes ? { allowed: [...saved.chosen.allowed, get.name] } : { refused: [...saved.chosen.refused, get.name] }) };
-    await this.#keep(site);
-    this.#show(saved, "building", yes ? `Installing ${get.name}` : `Going on without ${get.name}`);
-    return yes;
-  }
-
   async #write({ saved, folder, computer }: Site, path: string, content: string, signal: AbortSignal): Promise<string> {
     const { stage, growMs = 110 } = this.#options;
     const editor = saved.chosen.front ? this.#editor(saved, computer) : null;
@@ -1263,14 +1247,14 @@ export class Workshop {
         case "read":
           return { words: await folder.read(action.path, action.line, room), worked: true, asked: null };
         case "run": {
-          return installsOnComputer(action.command) ? { words: `${askFirst} Use get, so that VENOM asks her, or work with what she has.`, worked: false, asked: null } : await this.#command(action.command, action.seconds, room, site, signal);
+          return installsOnComputer(action.command) ? { words: `${askFirst} Use get when she said yes to it before the work began, or work with what she has.`, worked: false, asked: null } : await this.#command(action.command, action.seconds, room, site, signal);
         }
         case "get": {
           if (role === "checker") {
             return { words: "The checker never installs anything.", worked: false, asked: null };
           }
-          if (!(await this.#get(site, { name: action.name, why: action.why, place: "computer" }, signal))) {
-            return { words: `She said no to ${action.name}. Work without it, with what she has.`, worked: false, asked: null };
+          if (!saved.chosen.allowed.some((name) => sameName(name, action.name))) {
+            return { words: `She did not say yes to ${action.name} before the work began, and nobody answers questions now. Work without it, with what she has, and name it in done when something is missing because of it.`, worked: false, asked: null };
           }
           return await this.#command(action.command, action.seconds, room, site, signal);
         }
@@ -1294,6 +1278,7 @@ export class Workshop {
           if (role === "checker") {
             return { words: "The checker looks and measures, and never works on the screen.", worked: false, asked: null };
           }
+          this.#handed(saved.job, handsStarting);
           const done = await this.#options.hands(
             {
               goal: action.goal,

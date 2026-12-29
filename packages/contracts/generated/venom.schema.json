@@ -5718,6 +5718,19 @@
             }
           ]
         },
+        "wondered": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "moves": {
           "maxItems": 40,
           "type": "array",

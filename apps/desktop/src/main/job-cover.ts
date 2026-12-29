@@ -150,6 +150,7 @@ export class JobCover {
 
   async out<T>(work: () => Promise<T>): Promise<T> {
     this.#away += 1;
+    this.#size = "mini";
     this.#hide();
     try {
       return await work();

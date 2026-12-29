@@ -1,9 +1,10 @@
 import type { BuildNeed, Task } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
 import { boxKey, boxPercent, coverNow, leafOf, miniWords, nextLeaf, planPercent, planThings } from "../src/renderer/src/box-view.ts";
+import { handsJob } from "../src/renderer/src/use-job-hands.ts";
 import { worldJobs, type WorldJob } from "../src/renderer/src/world-view.ts";
 import type { Job, JobRun } from "../src/shared/bridge.ts";
-import type { BuildView, LiveAct } from "../src/shared/build-view.ts";
+import { handsStarting, type BuildView, type LiveAct } from "../src/shared/build-view.ts";
 import { emptyCalendar } from "../src/shared/job-calendar.ts";
 
 const job = (last: JobRun | null = null): Job => ({ id: "shop", title: "Shop", description: "Shop", folder: null, files: [], notes: [], links: [], understanding: null, tone: 2, last, created_at: "" });
@@ -64,5 +65,14 @@ describe("the job boxes", () => {
     expect(coverNow(build({ ...live("run", "Run npm test"), held: "soon" }))).toMatchObject({ word: "Pausing", detail: "After this step: npm test" });
     expect(coverNow(build({ ...live("run", "Run npm test"), held: "yes" })).word).toBe("Paused. Your turn");
     expect([build(), build({ held: "yes" }), build({ state: "asking" }), build({ state: "needs" }), build({ state: "done" }), build({ state: "stopped" })].map(miniWords)).toEqual(["Working", "Paused", "Asks you", "Needs a key", "Done", "Stopped"]);
+  });
+
+  it("knows the screen work of a job from the first moment, and never takes a chat task for it", () => {
+    const at = (hands: string | null) => [build({ live: { piece: "Open BandLab", began: 0, front: true, hands, printed: "", steps: [] } })];
+    expect(handsJob(at(handsStarting), "new", new Set())?.name).toBe("Shop");
+    expect(handsJob(at("new"), "new", new Set(["new"]))?.name).toBe("Shop");
+    expect(handsJob(at(handsStarting), "old", new Set(["old"]))).toBeNull();
+    expect(handsJob(at("new"), "chat", new Set())).toBeNull();
+    expect(handsJob(at(null), "chat", new Set())).toBeNull();
   });
 });

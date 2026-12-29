@@ -243,6 +243,8 @@ interface Thought {
 
 interface Turn {
   doubted: string | null;
+  wondered: string | null;
+  wonders: number;
   guess: Thought | null;
   missed: number;
   task: Task;
@@ -789,6 +791,8 @@ export class GoalLoop {
     }
     const turn: Turn = {
       doubted: null,
+      wondered: null,
+      wonders: 0,
       guess: null,
       missed: 0,
       task,
@@ -1019,6 +1023,14 @@ export class GoalLoop {
       log.info({ task_id: driving.taskId }, "the brain said done before it made a single move, so VENOM looks again and asks for proof on the screen");
       return true;
     }
+    if (next.kind === "ask" && driving.work.brief !== null) {
+      turn.wondered = next.question;
+      turn.wonders += 1;
+      log.info({ task_id: driving.taskId, question: next.question }, "the brain wanted to ask during a job, so VENOM lets it settle this itself");
+      return turn.wonders < this.#limits.failuresInARow || this.#alone(driving, turn, `it needed your answer to this: ${next.question}`, endBriefs.alone);
+    }
+    turn.wondered = null;
+    turn.wonders = 0;
     await this.#follow(driving, turn, fitting);
     switch (next.kind) {
       case "done":
@@ -1063,6 +1075,7 @@ export class GoalLoop {
       recent: [...turn.recent],
       direct: turn.task.direct,
       doubted: turn.doubted,
+      wondered: turn.wondered,
       moves: (turn.history = [...turn.prior, ...(await goals.history(driving.accountId, driving.taskId))].slice(-screenLimits.moves)),
       guidance: driving.guidance,
       memories: turn.memories,
@@ -1206,6 +1219,10 @@ export class GoalLoop {
     }
     this.#publish(turn, proposed.task, proposed.move, picture);
     if (judgement.verdict === "refuse") {
+      if (driving.work.brief !== null) {
+        turn.failures += 1;
+        return turn.failures < this.#limits.failuresInARow || this.#alone(driving, turn, proposed.move.detail ?? "VENOM will not make that move.", endBriefs.held);
+      }
       return this.#listen(driving, turn, refusedMoveWords(proposed.move.detail ?? "VENOM will not make that move."));
     }
     if (judgement.verdict === "ask") {
@@ -1395,6 +1412,11 @@ export class GoalLoop {
     }
   }
 
+  async #alone(driving: Driving, turn: Turn, why: string, brief: string): Promise<false> {
+    await this.#end(driving, turn, "failed", goalCannotWords(turn.task, why), brief, why);
+    return false;
+  }
+
   async #listen(driving: Driving, turn: Turn, words: string, choices: readonly string[] = []): Promise<boolean> {
     const heard = await this.#ask(driving, turn, { question: words, choices: [...choices], stuck: null, pause: null });
     if (heard === false) {
@@ -1409,6 +1431,9 @@ export class GoalLoop {
 
   async #offer(driving: Driving, turn: Turn, reason: StuckReason, needs: EngineLevel | null): Promise<boolean> {
     const { power, availableEngines, publishPower } = this.#options;
+    if (driving.work.brief !== null) {
+      return reason === "big_job" || this.#alone(driving, turn, "none of the ways I tried worked.", endBriefs.failing);
+    }
     const [now, available] = await Promise.all([power.status(driving.accountId), availableEngines()]);
     const engine = engines[now.engine];
     const stronger = strongerEngine(now.engine, available, now.balance, needs);
@@ -1655,6 +1680,9 @@ export class GoalLoop {
 
   async #keepGoing(driving: Driving, turn: Turn): Promise<boolean> {
     const more = driving.work.moves;
+    if (driving.work.brief !== null) {
+      return this.#alone(driving, turn, `it was not finished after ${turn.task.moves} moves.`, endBriefs.moves);
+    }
     const carry = await this.#listen(driving, turn, keepGoingWords(turn.task, turn.task.moves, more));
     if (carry) {
       turn.budget = turn.task.moves + more;

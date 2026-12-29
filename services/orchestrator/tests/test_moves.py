@@ -37,7 +37,7 @@ from venom_contracts.models import (
     SkillDraft,
 )
 from venom_orchestrator.engines import EngineCatalogue
-from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, PREPARED, SOURCES, MoveChooser, briefing, preferred
+from venom_orchestrator.moves import BACK, HOLDING, DOUBTED, LEADING, PREPARED, SOURCES, WONDERED, MoveChooser, briefing, preferred
 from venom_reasoning.errors import ReasoningError
 from venom_reasoning.openrouter_provider import ListedModel
 from venom_reasoning.provider import TextChunk, Thinking
@@ -209,6 +209,13 @@ def test_asks_for_proof_when_it_said_done_before_a_single_move() -> None:
 
     assert f"{DOUBTED}\nThey open at 8." in texts
     assert all(DOUBTED not in entry.text for entry in briefing(asked()))
+
+
+def test_shows_the_question_it_wanted_to_ask_so_it_can_do_it_itself() -> None:
+    texts = [entry.text for entry in briefing(asked().model_copy(update={"wondered": "Please choose the Novemba account."}))]
+
+    assert f"{WONDERED}\nPlease choose the Novemba account." in texts
+    assert all(WONDERED not in entry.text for entry in briefing(asked()))
 
 
 async def test_clicks_the_mark_when_a_click_names_both_a_mark_and_a_point() -> None:

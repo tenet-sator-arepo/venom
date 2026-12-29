@@ -32,6 +32,8 @@ export interface BuildLive {
   readonly hands: string | null;
 }
 
+export const handsStarting = "starting";
+
 export type BuildAsk =
   | { readonly kind: "setup"; readonly have: readonly string[]; readonly ways: readonly SetupWay[]; readonly gets: readonly SetupGet[] }
   | { readonly kind: "get"; readonly get: SetupGet };
