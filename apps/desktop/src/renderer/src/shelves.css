@@ -19,6 +19,10 @@
   font-size: 15px;
 }
 
+.shelves.hidden {
+  display: none;
+}
+
 html[data-theme="light"] .shelves {
   --back: #dfe3e8;
   --wall: #f7f8fa;
