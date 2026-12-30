@@ -367,7 +367,10 @@ def loose_json(text: str) -> object | None:
         value, end = json.JSONDecoder(strict=False).raw_decode(stripped)
     except ValueError:
         return None
-    return value if stripped[end:].strip(" \t\r\n}]") == "" else None
+    rest = stripped[end:].lstrip()
+    if rest.strip(" \t\r\n}]") == "":
+        return value
+    return loose_json(stripped[: end - 1] + rest) if rest.startswith(",") and stripped[end - 1] == "}" else None
 
 
 def settled(value: object) -> bool:

@@ -54,6 +54,14 @@ def test_reads_a_verdict_and_a_plan_with_small_slips() -> None:
     assert plan.needs[0].steps[0].personal
 
 
+def test_reads_an_answer_that_was_closed_too_early_in_the_middle() -> None:
+    text = '{"seen": "The studio.", "next": {"kind": "move", "intent": "Close it", "effects": [], "move": {"name": "key", "key": "escape"}, "finish": null}}, "on": 2, "steps": ["Close it", "Go on"]}'
+    read = completed(text, NextMove)
+    assert isinstance(read, NextMove)
+    chosen = read.model_dump()
+    assert [chosen["on"], chosen["steps"], chosen["next"]["move"]["key"]] == [2, ["Close it", "Go on"], "escape"]
+
+
 def test_reads_a_shortcut_that_was_written_as_a_single_key() -> None:
     chosen = kept(NextMove, {"seen": "The studio.", "next": {"kind": "move", "intent": "Save", "effects": [], "move": {"name": "key", "key": "ctrl+s"}}}).next.model_dump()
     assert chosen["move"] == {"name": "shortcut", "keys": "ctrl+s", "times": 1}

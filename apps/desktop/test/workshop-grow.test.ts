@@ -231,6 +231,63 @@ describe("eyes and hands in the workshop", () => {
     expect(done.remarks).toEqual([{ what: "Not confirmed: Sketch", why: "The Library was not seen." }, { what: "Not confirmed: Colour", why: "The Library was not seen." }]);
   });
 
+  it("compares the screen with what it left after a break, puts back what is missing and goes on with the same piece", async () => {
+    let shop: Workshop | null = null;
+    const worker = (stopAt: string | null): Script => (ask) => {
+      if (ask.piece.name === stopAt) {
+        shop?.stop();
+      }
+      if (ask.role === "checker") {
+        return ask.history.length === 0 ? craft({ actions: [look("screen")] }) : craft({ verdict: passed });
+      }
+      return ask.history.at(-1)?.say === "Draw it" ? craft({ done: `${ask.piece.name} is drawn` }) : craft({ say: "Draw it", actions: [{ kind: "hands", goal: `Draw ${ask.piece.name}` }] });
+    };
+    shop = open(worker("Colour"), [plan()]);
+    await shop.start(job);
+    await ends("stopped");
+    asked = [];
+    await open(worker(null), [plan()]).start(job);
+    await ends("done");
+    const notes = asked.filter((ask) => ask.role === "builder").map((ask) => ask.history.filter((step) => step.results.includes("put back only that")).length);
+    expect(made()).toEqual(["Colour", "Colour"]);
+    expect(notes).toEqual([1, 1]);
+    expect(asked[0]?.finished[0]).toContain("Sketch is drawn");
+    expect(planned).toHaveLength(1);
+  });
+
+  it("goes on to the next piece when an older run left a finished one in an endless check", async () => {
+    let shop: Workshop | null = null;
+    shop = open((ask) => {
+      if (ask.role === "builder" && ask.history.length === 0) {
+        shop?.stop();
+      }
+      return craft({ actions: [look("screen")] });
+    }, [plan()]);
+    await shop.start(job);
+    await ends("stopped");
+    const file = join(home, "kept", `${job.id}.json`);
+    const saved = JSON.parse(await readFile(file, "utf8")) as { going: Record<string, object> };
+    const [key = "", going] = Object.entries(saved.going)[0] ?? [];
+    await writeFile(file, JSON.stringify({ ...saved, going: { [key]: { ...going, phase: "build", round: 3, onScreen: true, summary: "The tempo is 128", feedback: "I could not see the Library." } } }));
+    asked = [];
+    await open(honest, [plan()]).start(job);
+    const done = await ends("done");
+    expect(made()).toEqual(["Colour"]);
+    expect(done.remarks[0]).toEqual({ what: "Not confirmed: Sketch", why: "I could not see the Library." });
+  });
+
+  it("asks for the check after eight goals on the screen instead of giving more and more", async () => {
+    let goals = 0;
+    await open((ask) => (ask.role === "builder" ? craft({ actions: [{ kind: "hands", goal: `Goal ${ask.history.length}` }] }) : ask.history.length === 0 ? craft({ actions: [look("screen")] }) : craft({ verdict: passed })), [plan({ parts: [part("Art", "Sketch")] })], {
+      hands: async () => {
+        goals += 1;
+        return { worked: true, words: "Did it." };
+      },
+    }).start(job);
+    expect(await ends("done")).toMatchObject({ percent: 100 });
+    expect(goals).toBe(8);
+  });
+
   it("repairs a wrong piece on the screen once, then leaves it instead of going round and round", async () => {
     await open(onScreen({ unsure: false }), [plan({ parts: [part("Art", "Sketch")] })]).start(job);
     expect((await ends("done")).remarks[0]?.what).toBe("Not solved: Sketch");
