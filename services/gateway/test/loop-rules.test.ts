@@ -1,6 +1,6 @@
-import { nothingChanged, Observation, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
+import { nothingChanged, Observation, pictureChanged, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clickedKey, clicksAround, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
+import { clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -63,6 +63,15 @@ describe("leaving a step that does not move", () => {
     expect(stuck).toMatchObject({ told: true, wasted: 0 });
     expect(triedEnough([false, false, false].reduce(triedStep, stuck as StepTries))).toBe(false);
     expect(triedEnough([false, false, true, false, false].reduce(triedStep, stuck as StepTries))).toBe(true);
+  });
+
+  it("does not count a move that drew in the picture or a command that ran, but counts one that failed or did nothing", () => {
+    const ran = { output: "Made beat.mid", ok: true } as unknown as Observation["ran"];
+    expect(countsAsTry({ changed: [nothingChanged], ran: null }, false)).toBe(true);
+    expect(countsAsTry({ changed: [pictureChanged], ran: null }, false)).toBe(false);
+    expect(countsAsTry({ changed: [nothingChanged], ran }, false)).toBe(false);
+    expect(countsAsTry({ changed: null, ran: null }, false)).toBe(false);
+    expect(countsAsTry({ changed: [pictureChanged], ran: null }, true)).toBe(true);
   });
 
   it("never minds a long step that really moves on", () => {

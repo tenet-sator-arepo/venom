@@ -949,14 +949,44 @@ namespace Venom
         private const int PrintHeight = 60;
         private const int PrintTolerance = 24;
         private const int CalmPixels = 6;
+        private const int FineWidth = 480;
+        private const int FineHeight = 300;
+        private const int RedrawnPixels = 14;
         private const int CalmEveryMs = 120;
 
         public static byte[] Print()
         {
+            return Shrink(PrintWidth, PrintHeight);
+        }
+
+        public static byte[] FinePrint()
+        {
+            return Shrink(FineWidth, FineHeight);
+        }
+
+        public static bool Redrawn(byte[] before, byte[] after)
+        {
+            if (before == null || after == null || before.Length != FineWidth * FineHeight || after.Length != before.Length)
+            {
+                return false;
+            }
+            int changed = 0;
+            for (int at = 0; at < before.Length; at++)
+            {
+                if (Math.Abs(before[at] - after[at]) > PrintTolerance)
+                {
+                    changed++;
+                }
+            }
+            return changed > RedrawnPixels;
+        }
+
+        private static byte[] Shrink(int width, int height)
+        {
             int screenWidth = Math.Max(1, Native.GetSystemMetrics(0));
             int screenHeight = Math.Max(1, Native.GetSystemMetrics(1));
             using (Bitmap screen = new Bitmap(screenWidth, screenHeight, PixelFormat.Format32bppArgb))
-            using (Bitmap small = new Bitmap(PrintWidth, PrintHeight, PixelFormat.Format24bppRgb))
+            using (Bitmap small = new Bitmap(width, height, PixelFormat.Format24bppRgb))
             {
                 using (Graphics canvas = Graphics.FromImage(screen))
                 {
@@ -965,20 +995,20 @@ namespace Venom
                 using (Graphics canvas = Graphics.FromImage(small))
                 {
                     canvas.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                    canvas.DrawImage(screen, new Rectangle(0, 0, PrintWidth, PrintHeight));
+                    canvas.DrawImage(screen, new Rectangle(0, 0, width, height));
                 }
-                BitmapData bits = small.LockBits(new Rectangle(0, 0, PrintWidth, PrintHeight), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                BitmapData bits = small.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
                 try
                 {
-                    byte[] raw = new byte[bits.Stride * PrintHeight];
+                    byte[] raw = new byte[bits.Stride * height];
                     Marshal.Copy(bits.Scan0, raw, 0, raw.Length);
-                    byte[] gray = new byte[PrintWidth * PrintHeight];
-                    for (int y = 0; y < PrintHeight; y++)
+                    byte[] gray = new byte[width * height];
+                    for (int y = 0; y < height; y++)
                     {
-                        for (int x = 0; x < PrintWidth; x++)
+                        for (int x = 0; x < width; x++)
                         {
                             int at = y * bits.Stride + x * 3;
-                            gray[y * PrintWidth + x] = (byte)((raw[at] * 29 + raw[at + 1] * 150 + raw[at + 2] * 77) >> 8);
+                            gray[y * width + x] = (byte)((raw[at] * 29 + raw[at + 1] * 150 + raw[at + 2] * 77) >> 8);
                         }
                     }
                     return gray;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { unsealedWords, type CommandBody, type CommandFrame, type CommandReport, type DeviceAction, type Observation, type ObservationReport, type RemoteAction, type ScreenMove, type SpotReport, type StepOutputChunk } from "@venom/contracts";
+import { nothingChanged, pictureChanged, unsealedWords, type CommandBody, type CommandFrame, type CommandReport, type DeviceAction, type Observation, type ObservationReport, type RemoteAction, type ScreenMove, type SpotReport, type StepOutputChunk } from "@venom/contracts";
 import { commandText, newKeyPair, signText, unconfirmedMoveWords, unconfirmedScriptWords } from "@venom/safety/device";
 import { describe, expect, it } from "vitest";
 import type { HandRequest, HandResult, SendOptions } from "../src/main/hand-helper.ts";
@@ -741,6 +741,7 @@ describe("the hands in VENOM's look, think, act loop", () => {
   it("says plainly when nothing changed, when only the content changed, and which files and windows came and went", () => {
     const before: Observation = { ...look, open: [{ number: 1, app: "Chrome", title: "One", tabs: [], profile: null }, { number: 2, app: "Notepad", title: "Notes", tabs: [], profile: null }], downloads: { started: 0, going: 0, finished: ["old.zip"] } };
     expect(changesSince(before, before)).toEqual(["Nothing visible changed."]);
+    expect(changesSince(before, before, true)).toEqual([pictureChanged]);
     expect(changesSince(before, { ...before, focused: 2 })).toEqual(["The same window stayed in front, and what it shows changed."]);
     expect(changesSince(before, { ...before, window: "Saved - Notepad" })).toEqual(['The window in front now reads "Saved - Notepad".']);
     expect(changesSince(before, { ...before, open: [{ number: 1, app: "Chrome", title: "One", tabs: [], profile: null }, { number: 3, app: "Chrome", title: "Two", tabs: [], profile: null }], downloads: { started: 1, going: 0, finished: ["old.zip", "new.msi"] } })).toEqual([
@@ -749,6 +750,28 @@ describe("the hands in VENOM's look, think, act loop", () => {
       'New file in Downloads: "new.msi".',
     ]);
     expect(changesSince(before, { ...before, downloads: { started: 1, going: 1, finished: ["old.zip"] } })).toEqual(["A download started."]);
+  });
+
+  it("tells the brain that a move drew something, also when no button changed and the screen needed two looks to settle", async () => {
+    const looks = [
+      { redrawn: true, calm: true },
+      { redrawn: true, calm: false },
+      { redrawn: false, calm: true },
+      { redrawn: false, calm: true },
+    ];
+    const { hands, answered } = bench(async (request) => {
+      const next = request.op === "observe" ? looks.shift() : undefined;
+      return next === undefined ? ok("Clicked.", { window: 4242 }) : ok("Looked.", { observation: { ...look, calm: next.calm }, window: 4242, redrawn: next.redrawn });
+    });
+    const task = randomUUID();
+    const observe = () => signed({ kind: "observe", task_id: task }).frame;
+    const click = () => signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "click", mark: null, point: { x: 40, y: 50 }, double: false }, confirmed: false }).frame;
+    for (const [index, frame] of [observe, click, observe, observe, click, observe].entries()) {
+      hands.receive(frame());
+      await answered(index + 1);
+    }
+    const sights = (await answered(6)).flatMap((answer) => ("observation" in answer && answer.observation !== undefined ? [answer.observation.changed] : []));
+    expect(sights).toEqual([null, [pictureChanged], [pictureChanged], [nothingChanged]]);
   });
 
   it("lists the downloads folder, and nothing when it is missing", async () => {

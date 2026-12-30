@@ -2,6 +2,7 @@ import {
   engines,
   MoveRequest,
   nothingChanged,
+  pictureChanged,
   guardLimits,
   jobLimits,
   pauseLimits,
@@ -568,6 +569,10 @@ export function triedStep({ lately, told, wasted }: StepTries = { lately: [], to
   return { lately: seen, told: told || seen.filter((one) => !one).length >= triesWasted, wasted: told && !moved ? wasted + 1 : wasted };
 }
 
+export function countsAsTry({ changed, ran }: Pick<Observation, "changed" | "ran">, flopped: boolean): boolean {
+  return flopped || (changed !== null && ran === null && !changed.includes(pictureChanged));
+}
+
 export function triedEnough({ wasted }: StepTries): boolean {
   return wasted >= triesWasted;
 }
@@ -940,7 +945,7 @@ export class GoalLoop {
     noteStill(driving.made, observation.changed, driving.still);
     driving.made = null;
     const step = driving.work.brief === null ? undefined : turn.steps[turn.on - 1];
-    if (step !== undefined && (turn.flopped || observation.changed !== null)) {
+    if (step !== undefined && countsAsTry(observation, turn.flopped)) {
       const tries = triedStep(turn.tries.get(turn.on), !turn.flopped && observation.changed?.includes(nothingChanged) !== true);
       turn.tries.set(turn.on, tries);
       turn.lingering = tries.told ? step : null;

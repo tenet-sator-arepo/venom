@@ -69,6 +69,18 @@ const drawingPage = [
   "</script></body></html>",
 ].join("\n");
 
+const canvasPage = [
+  "<!doctype html>",
+  '<html><head><meta charset="utf-8"><title>VENOM music sheet</title></head>',
+  '<body style="margin: 0; background: #1f2937">',
+  '<canvas id="notes" style="display: block"></canvas>',
+  "<script>",
+  "const notes = document.getElementById('notes');",
+  "notes.width = innerWidth; notes.height = innerHeight;",
+  "notes.addEventListener('pointerdown', (event) => { const pen = notes.getContext('2d'); pen.fillStyle = '#f472b6'; pen.fillRect(event.clientX - 20, event.clientY - 7, 40, 14); });",
+  "</script></body></html>",
+].join("\n");
+
 function profilesOf(result: HandResult): readonly string[] {
   const value = result.data["profiles"];
   return Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.length > 0) : [];
@@ -697,6 +709,32 @@ const checks: readonly Check[] = [
       const described = await helper.send({ op: "describe", window });
       console.log(`      the page saw: ${described.detail}`);
       return drawn.ok && menu.ok && pressed.ok && described.detail.includes("moves many shift true ends 1 menu 1 keys 2") ? "passed" : "failed";
+    },
+  },
+  {
+    name: "See that one small music note was drawn, although no button changed",
+    run: async () => {
+      if (chrome === null) {
+        return "skipped";
+      }
+      const file = work(task, "music.html");
+      await writeFile(file, canvasPage, "utf8");
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: file, profile: chromeProfiles.at(-1) ?? null, task });
+      say(opened);
+      const window = windowOf(opened);
+      const look = () => helper.send({ op: "observe", window });
+      await look();
+      await sleep(1500);
+      const first = Observed.safeParse((await look()).data["observation"]);
+      if (!first.success || window === null) {
+        return "failed";
+      }
+      const quiet = await look();
+      const drawn = await helper.send({ op: "move", move: { kind: "click", mark: null, point: { x: Math.round(first.data.width * 0.5), y: Math.round(first.data.height * 0.6) }, double: false } });
+      say(drawn);
+      const noticed = await look();
+      console.log(`      before the note: ${quiet.data["redrawn"] === true ? "changed" : "nothing changed"}; after the note: ${noticed.data["redrawn"] === true ? "changed" : "nothing changed"}`);
+      return drawn.ok && quiet.data["redrawn"] === false && noticed.data["redrawn"] === true ? "passed" : "failed";
     },
   },
   {

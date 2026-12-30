@@ -106,6 +106,7 @@ export const OpenWindow = z
   .register(contracts, { id: "OpenWindow" });
 
 export const nothingChanged = "Nothing visible changed.";
+export const pictureChanged = "The picture changed, but no button, box or text that can be named did. Look at the picture to see whether it is what you wanted.";
 
 export const ScreenDownloads = z
   .strictObject({

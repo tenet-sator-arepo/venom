@@ -5,6 +5,7 @@ import {
   screenLimits,
   ScreenSpot,
   nothingChanged,
+  pictureChanged,
   type CommandFrame,
   type CommandOutput,
   type CommandReport,
@@ -125,7 +126,7 @@ function windowsWord(count: number): string {
   return count === 1 ? "window" : "windows";
 }
 
-export function changesSince(before: Observation, after: Observation): string[] {
+export function changesSince(before: Observation, after: Observation, redrawn = false): string[] {
   const lines: string[] = [];
   if (after.app !== before.app) {
     lines.push(`The window in front is now ${windowNamed(after.app, after.window)}; before it was ${windowNamed(before.app, before.window)}.`);
@@ -153,7 +154,7 @@ export function changesSince(before: Observation, after: Observation): string[] 
   lines.push(...files.map((name) => `New file in Downloads: "${shown(name)}".`));
   if (lines.length === 0) {
     const same = after.focused === before.focused && JSON.stringify(after.marks) === JSON.stringify(before.marks);
-    lines.push(same ? nothingChanged : "The same window stayed in front, and what it shows changed.");
+    lines.push(same ? (redrawn ? pictureChanged : nothingChanged) : "The same window stayed in front, and what it shows changed.");
   }
   return lines.slice(0, screenLimits.changes).map((line) => line.slice(0, screenLimits.change));
 }
@@ -464,6 +465,7 @@ export class Hands {
   readonly #fetched = new Map<string, Fetched>();
   readonly #lastLook = new Map<string, Observation>();
   readonly #movedFrom = new Map<string, Observation>();
+  readonly #redrawn = new Set<string>();
   readonly #numbers = new Map<string, WindowNumbers>();
   readonly #readings = new Map<string, FileReading>();
   readonly #ran = new Map<string, CommandOutput>();
@@ -709,10 +711,15 @@ export class Hands {
     this.#ran.delete(task);
     const looked: Observation = { ...seen.data, downloads: await this.#downloadsOf(task, seen.data.calm), reading, ran };
     const before = this.#movedFrom.get(task);
+    if (before !== undefined && result.data["redrawn"] === true) {
+      this.#redrawn.add(task);
+    }
+    const redrawn = this.#redrawn.has(task);
     if (seen.data.calm) {
+      this.#redrawn.delete(task);
       this.#movedFrom.delete(task);
     }
-    const changed: Observation = { ...looked, changed: withBlinks(before === undefined ? null : changesSince(before, looked), result.data["blinked"]) };
+    const changed: Observation = { ...looked, changed: withBlinks(before === undefined ? null : changesSince(before, looked, redrawn), result.data["blinked"]) };
     const places = fresh ? await this.#places() : null;
     const observation: Observation = { ...changed, places };
     this.#lastLook.delete(task);

@@ -1127,6 +1127,8 @@ function Invoke-Observe($Request) {
     foreach ($mark in $marks) { $boxes.AddRange([int[]]@($mark.X, $mark.Y, $mark.W, $mark.H)) }
     $spent.buttons = $watch.ElapsedMilliseconds
     $print = [Venom.Hands]::Print()
+    $detailed = [Venom.Hands]::FinePrint()
+    $redrawn = $null -ne $script:LastLook -and [Venom.Hands]::Redrawn($script:LastLook.Detailed, $detailed)
     $picture = [Venom.Hands]::Look($width, $height, $boxes.ToArray(), $PictureLimit)
     $spent.picture = $watch.ElapsedMilliseconds
     $list = New-Object System.Collections.ArrayList
@@ -1151,9 +1153,9 @@ function Invoke-Observe($Request) {
     $handles = [object[]]@($opened | ForEach-Object { [long]$_.Handle })
     $what = if ($title.Length -gt 0) { "'$title'" } else { 'the desktop' }
     $shell = $window.Length -eq 0 -or $ShellClasses -contains $window[0].Class
-    $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Shell = $shell }
+    $script:LastLook = @{ Window = $target; Scale = $scale; Marks = $marks; Print = $print; Detailed = $detailed; Shell = $shell }
     $blinked = [object[]]@([Venom.Eyes]::Blinked())
-    $data = @{ observation = $observation; opened = $handles; blinked = $blinked; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited); spent = $spent }
+    $data = @{ observation = $observation; opened = $handles; blinked = $blinked; redrawn = $redrawn; window = $target; front = ($front -eq $target); scale = $scale; calm = $calm; waited = [Math]::Abs($waited); spent = $spent }
     $still = if ($calm) { '' } else { ' The screen was still moving when I looked.' }
     [Venom.Eyes]::Arm($target)
     return New-Result $true "Looked at the screen and $what, and found $($list.Count) things to use.$still" $data
