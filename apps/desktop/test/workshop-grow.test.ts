@@ -216,6 +216,41 @@ describe("eyes and hands in the workshop", () => {
     expect(asked.find((ask) => ask.role === "checker" && ask.history.length === 1)?.history[0]?.results).toContain("never works on the screen");
   });
 
+  const onScreen = (verdict: { readonly unsure: boolean }): Script => (ask) => {
+    if (ask.role === "checker") {
+      return ask.history.length === 0 ? craft({ actions: [look("screen")] }) : craft({ verdict: { passed: false, found: "The Library was not seen.", fixes: ["Show the Library"], ...verdict } });
+    }
+    return ask.history.at(-1)?.say === "Set it" ? craft({ done: "The tempo is 128" }) : craft({ say: "Set it", actions: [{ kind: "hands", goal: "Set the tempo" }] });
+  };
+
+  it("goes on when nothing on the screen is wrong and only something stays unconfirmed, and says so at the end", async () => {
+    await open(onScreen({ unsure: true }), [plan()]).start(job);
+    const done = await ends("done");
+    expect(made().filter((name) => name === "Sketch")).toHaveLength(2);
+    expect(done).toMatchObject({ percent: 100, line: "Finished. What I could not confirm is in the remarks" });
+    expect(done.remarks).toEqual([{ what: "Not confirmed: Sketch", why: "The Library was not seen." }, { what: "Not confirmed: Colour", why: "The Library was not seen." }]);
+  });
+
+  it("repairs a wrong piece on the screen once, then leaves it instead of going round and round", async () => {
+    await open(onScreen({ unsure: false }), [plan({ parts: [part("Art", "Sketch")] })]).start(job);
+    expect((await ends("done")).remarks[0]?.what).toBe("Not solved: Sketch");
+    expect(asked.filter((ask) => ask.role === "checker" && ask.history.length === 1)).toHaveLength(2);
+  });
+
+  it("keeps the percent of an unfinished piece after a stop and a restart", async () => {
+    let shop: Workshop | null = null;
+    shop = open(onScreen({ unsure: true }), [plan()], {
+      hands: async ({ went }) => {
+        went(0.5);
+        shop?.stop();
+        return { worked: true, words: "Half of it." };
+      },
+    });
+    await shop.start(job);
+    expect(await ends("stopped")).toMatchObject({ percent: 22 });
+    expect(await open(honest, [plan()]).views()).toMatchObject([{ percent: 22 }]);
+  });
+
   it("leaves a piece when the hands failed three times in a row, and tells the builder each time to find another way", async () => {
     let goals = 0;
     const shop = open((ask) => (ask.role === "builder" && ask.piece.name === "Sketch" ? craft({ actions: [{ kind: "hands", goal: "Click Studio" }] }) : honest(ask)), [plan()], {

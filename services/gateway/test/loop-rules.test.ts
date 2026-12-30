@@ -1,6 +1,6 @@
 import { nothingChanged, Observation, pictureChanged, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
+import { besideGreyed, clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -51,6 +51,20 @@ describe("working the same box again and again", () => {
     expect(worksSameBox(typing, seen, [typed(2, "11"), clicked(2), clicked(1), typed(2, "110"), clicked(2)])).toBe(false);
     expect(worksSameBox(onMark(2), seen, [clicked(2), clicked(2), clicked(2), clicked(2)])).toBe(false);
     expect(worksSameBox(typing, seen, [typed(4, "a"), typed(4, "b"), typed(4, "c"), typed(4, "d")])).toBe(false);
+  });
+});
+
+describe("a greyed button", () => {
+  const mark = (id: number, name: string): ScreenMark => ({ id, kind: "button", name, editable: false, password: false, box: { x: 0, y: 0, width: 9, height: 9 } });
+  const click = (at: number): ScreenMove => ({ name: "click", mark: at, point: null, double: false });
+  const studio = { marks: [mark(1, "Publish"), mark(2, "Close")], greyed: ["Save", "Undo"] };
+
+  it("never lets another button be pressed in its place", () => {
+    expect(besideGreyed(click(1), "Click the Save button at the top right", studio)).toContain('"Save" is greyed out');
+    expect(besideGreyed(click(1), "Click Publish and then Save", studio)).toBeNull();
+    expect(besideGreyed(click(2), "Leave the window, it is saved", studio)).toBeNull();
+    expect(besideGreyed(click(1), "Click the Save button", { ...studio, greyed: null })).toBeNull();
+    expect(besideGreyed(click(1), "Click the Save button", { ...studio, marks: [...studio.marks, mark(3, "Save")] })).toBeNull();
   });
 });
 

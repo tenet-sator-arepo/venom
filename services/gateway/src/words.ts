@@ -260,6 +260,10 @@ export function goalCannotWords(task: Task, reason: string): string {
 
 export const rereadWords = "I already read this part and kept notes on it, so I did not scroll back again.";
 
+export function greyedWords(wanted: string, pointed: string): string {
+  return `"${wanted}" is greyed out right now, so there is nothing for it to do, and the place I was about to click is "${pointed}". I did not click. I go on with the next step.`;
+}
+
 export const circleWords = "I clicked these same two places back and forth and it did not get me further, so I did not click again. I will try another way.";
 
 export const sameBoxWords = "I have worked on that same box 4 times in a row and it did not get me further, so I did not touch it again. I will try another way.";

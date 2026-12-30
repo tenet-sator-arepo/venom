@@ -225,6 +225,14 @@ def test_checks_the_browser_profile_before_it_asks_for_a_password() -> None:
     assert all(UNLOCKING not in entry.text for entry in briefing(asked()))
 
 
+def test_names_the_greyed_buttons_so_that_none_is_clicked_in_their_place() -> None:
+    seen = asked().observation
+    greyed = briefing(asked().model_copy(update={"observation": seen.model_copy(update={"greyed": ["Save", "Undo"]})}))[-1].text
+
+    assert 'cannot be pressed: "Save", "Undo".' in greyed
+    assert "Greyed out" not in briefing(asked())[-1].text
+
+
 def test_tells_the_model_to_leave_a_step_that_does_not_move() -> None:
     texts = [entry.text for entry in briefing(asked().model_copy(update={"lingering": "Set the tempo"}))]
 

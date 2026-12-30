@@ -54,6 +54,11 @@ def test_reads_a_verdict_and_a_plan_with_small_slips() -> None:
     assert plan.needs[0].steps[0].personal
 
 
+def test_reads_a_shortcut_that_was_written_as_a_single_key() -> None:
+    chosen = kept(NextMove, {"seen": "The studio.", "next": {"kind": "move", "intent": "Save", "effects": [], "move": {"name": "key", "key": "ctrl+s"}}}).next.model_dump()
+    assert chosen["move"] == {"name": "shortcut", "keys": "ctrl+s", "times": 1}
+
+
 def test_reads_a_click_that_holds_the_look_ahead_in_the_wrong_place() -> None:
     click: dict[str, object] = {"name": "click", "mark": 48, "point": None, "double": False, "then": []}
     chosen = kept(NextMove, {"seen": "The project list.", "next": {"kind": "move", "intent": "Open the project", "effects": [], "move": click, "finish": None}}).next.model_dump()

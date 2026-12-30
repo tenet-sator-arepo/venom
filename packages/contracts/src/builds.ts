@@ -96,7 +96,7 @@ export const GetAction = z
 
 export const CraftAction = z.discriminatedUnion("kind", [WriteAction, EditAction, ReadAction, RunAction, NeedAction, LookAction, HandsAction, ShowAction, GetAction]).register(contracts, { id: "CraftAction" });
 
-export const CraftVerdict = z.strictObject({ passed: z.boolean(), found: said(buildLimits.found), fixes: z.array(said(buildLimits.fix)).max(buildLimits.fixes) }).register(contracts, { id: "CraftVerdict" });
+export const CraftVerdict = z.strictObject({ passed: z.boolean(), unsure: z.boolean().nullish(), found: said(buildLimits.found), fixes: z.array(said(buildLimits.fix)).max(buildLimits.fixes) }).register(contracts, { id: "CraftVerdict" });
 
 export const Craft = z
   .strictObject({

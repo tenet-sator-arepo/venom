@@ -388,6 +388,9 @@ def screen(seen: Observation) -> str:
         lines.extend(mark(item, seen.focused) for item in seen.marks)
     else:
         lines.append("There are no marks in this window; point at the picture when you click.")
+    if seen.greyed:
+        names = ", ".join(f'"{flat(name)}"' for name in seen.greyed)
+        lines.append(f"Greyed out right now, so they have no number and cannot be pressed: {names}. Never click another mark in their place. A greyed button has nothing to do now; a greyed Save means that everything is saved already, so go on with the next step.")
     if seen.open:
         lines.append("Windows already open on the computer, the one in front first (number, app, title); each window keeps its number for the whole job:")
         lines.extend(opened(item) for item in seen.open)

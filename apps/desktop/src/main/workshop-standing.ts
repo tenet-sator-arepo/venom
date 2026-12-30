@@ -11,6 +11,8 @@ export const Going = z.object({
   step: z.number().int().min(0),
   history: z.array(CraftStep),
   touching: z.array(z.string()).default([]),
+  onScreen: z.boolean().default(false),
+  share: z.number().min(0).max(1).default(0),
   looked: z.object({ history: z.array(CraftStep), proved: z.boolean() }).nullable().default(null),
 });
 
@@ -30,7 +32,7 @@ export interface Standing {
 const pieceNumber = /^\W*(\d+)\.(\d+)(?!\d)/u;
 const namedFiles = 12;
 
-export const freshGoing = (feedback: string | null): Going => ({ phase: "build", round: 1, feedback, summary: "", step: 0, history: [], touching: [], looked: null });
+export const freshGoing = (feedback: string | null): Going => ({ phase: "build", round: 1, feedback, summary: "", step: 0, history: [], touching: [], onScreen: false, share: 0, looked: null });
 
 export function changesOf(before: Marks, now: Marks): FileChange[] {
   const kept = Object.keys(before).flatMap((path): FileChange[] => (now[path] === undefined ? [{ path, how: "missing" }] : now[path] === before[path] ? [] : [{ path, how: "changed" }]));

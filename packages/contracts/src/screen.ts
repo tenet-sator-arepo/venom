@@ -154,6 +154,7 @@ export const Observation = z
     marks: z.array(ScreenMark).max(screenLimits.marks),
     focused: markNumber.nullable(),
     calm: z.boolean().default(true),
+    greyed: z.array(z.string().min(1).max(screenLimits.markName)).max(20).nullish(),
     open: z.array(OpenWindow).max(screenLimits.openWindows).default([]),
     downloads: ScreenDownloads.nullable().default(null),
     changed: z.array(z.string().min(1).max(screenLimits.change)).max(screenLimits.changes).nullable().default(null),

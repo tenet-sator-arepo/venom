@@ -405,6 +405,11 @@ def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
         return False
     fields = cast(dict[str, object], here)
     name = cast(str, last)
+    if kind == "literal_error" and name == "key" and fields.get("name") == "key" and "+" in str(fields.get("key")):
+        keys = str(fields["key"])
+        fields.clear()
+        fields.update(name="shortcut", keys=keys, times=1)
+        return True
     if name == "on" and kind in UNPLACED:
         fields[name] = None
         return True

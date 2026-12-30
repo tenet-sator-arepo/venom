@@ -82,6 +82,7 @@ import {
   goalCannotWords,
   goalDoneWords,
   goalFailedWords,
+  greyedWords,
   movesFailedWords,
   goalPowerWords,
   guidedWords,
@@ -534,6 +535,16 @@ export function worksSameBox(move: ScreenMove, observation: Observation, past: r
     }
   }
   return false;
+}
+
+export function besideGreyed(move: ScreenMove, intent: string, { marks, greyed }: Pick<Observation, "marks" | "greyed">): string | null {
+  const pointed = move.name === "click" && move.mark !== null ? (marks[move.mark - 1]?.name.trim() ?? "") : "";
+  const says = (name: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}])`, "iu").test(intent);
+  if (pointed === "" || says(pointed)) {
+    return null;
+  }
+  const wanted = (greyed ?? []).find((name) => says(name) && !marks.some((mark) => mark.name.trim().toLowerCase() === name.toLowerCase()));
+  return wanted === undefined ? null : greyedWords(wanted, pointed);
 }
 
 export function clickedKey(move: ScreenMove, observation: Observation): string | null {
@@ -1230,7 +1241,7 @@ export class GoalLoop {
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
-    const guarded = handsOff(choice.move, observation);
+    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation);
     const again = guarded === null ? fetchedAgain(choice.move, observation, driving.fetched) : null;
     const files = observation.downloads?.finished ?? [];
     if (again !== null && files.length > 0) {

@@ -47,7 +47,7 @@ export interface WorkshopOptions {
   readonly growMs?: number;
 }
 
-export const workshopLimits = { builderSteps: 40, checkerSteps: 14, rounds: 4, stuckInARow: 2, handsInARow: 3, dayMs: 5 * 60 * 60 * 1000, recent: 6, older: 700 } as const;
+export const workshopLimits = { builderSteps: 40, checkerSteps: 14, rounds: 4, screenRounds: 2, stuckInARow: 2, handsInARow: 3, dayMs: 5 * 60 * 60 * 1000, recent: 6, older: 700 } as const;
 
 export function planningWords(ms: number, again: number): string {
   const minutes = Math.floor(ms / 60_000);
@@ -79,6 +79,7 @@ const Saved = z.object({
   chosen: Chosen.default(nothingChosen),
   going: z.record(z.string(), Going).default({}),
   broken: z.record(z.string(), z.string()).default({}),
+  open: z.record(z.string(), z.string()).default({}),
   checked: z.string().nullable().default(null),
   proposals: z.array(z.object({ what: z.string(), why: z.string(), answer: z.enum(["open", "yes", "no"]) })).default([]),
 });
@@ -501,13 +502,14 @@ export class Workshop {
     const spots = this.#spots(saved);
     const total = spots.length;
     const done = spots.filter((spot) => saved.finished[spot.key] !== undefined).length;
+    const share = done === total ? 0 : Math.max(0, ...spots.flatMap((spot) => (saved.finished[spot.key] === undefined ? [saved.going[spot.key]?.share ?? 0] : [])));
     const { ready } = await new WorkshopFolder(saved.folder).keys();
     const asked = new Set(Object.values(saved.waits).flat());
     return {
       job: saved.job,
       name: saved.blueprint.name,
       state,
-      percent: total === 0 ? 0 : Math.floor((done / total) * 100),
+      percent: total === 0 ? 0 : Math.floor(((done + share * shareMost) / total) * 100),
       line,
       folder: saved.folder,
       facts: saved.proved.length,
@@ -917,6 +919,7 @@ export class Workshop {
         chosen,
         going: {},
         broken: {},
+        open: {},
         checked: null,
         proposals: proposalsOf(blueprint),
       },
@@ -1006,7 +1009,7 @@ export class Workshop {
       saved.line = `Needs your ${need?.name ?? "key"} to go on`;
     } else {
       saved.state = "done";
-      saved.line = Object.keys(saved.stuck).length === 0 ? "Finished, and every piece was checked" : "Finished, with some pieces not solved. See the remarks";
+      saved.line = Object.keys(saved.stuck).length === 0 ? (Object.keys(saved.open).length === 0 ? "Finished, and every piece was checked" : "Finished. What I could not confirm is in the remarks") : "Finished, with some pieces not solved. See the remarks";
       await writeFile(join(folder.root, "VENOM remarks.md"), remarksPaper(saved.blueprint.name, saved.blueprint.run, this.#remarks(saved)), "utf8");
     }
     await this.#mark(site);
@@ -1017,7 +1020,7 @@ export class Workshop {
 
   #remarks(saved: Saved): BuildRemark[] {
     const names = new Map(this.#spots(saved).map((spot) => [spot.key, spot.piece.name]));
-    return [...Object.entries(saved.stuck).map(([key, why]) => ({ what: `Not solved: ${names.get(key) ?? key}`, why })), ...saved.blueprint.remains];
+    return [...Object.entries(saved.stuck).map(([key, why]) => ({ what: `Not solved: ${names.get(key) ?? key}`, why })), ...Object.entries(saved.open).map(([key, why]) => ({ what: `Not confirmed: ${names.get(key) ?? key}`, why })), ...saved.blueprint.remains];
   }
 
   #spots(saved: Saved): Spot[] {
@@ -1040,9 +1043,9 @@ export class Workshop {
       going.feedback = saved.broken[spot.key] ?? null;
       delete saved.broken[spot.key];
     }
-    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "", hands: null, share: 0 };
+    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "", hands: null, share: going.share };
     this.#options.stage.print(`\n${spot.part}: ${spot.piece.name}\n`);
-    for (; going.round <= workshopLimits.rounds; going.round += 1) {
+    for (; going.round <= (going.onScreen ? workshopLimits.screenRounds : workshopLimits.rounds); going.round += 1) {
       if (going.phase === "build") {
         const built = await this.#builder(site, spot, going, signal);
         if (built.kind !== "built") {
@@ -1052,13 +1055,20 @@ export class Workshop {
           return built;
         }
         going.phase = "check";
+        going.share = 1;
+        this.#went(saved.job, 1);
         going.summary = built.summary;
         going.looked = null;
         await this.#note(site);
       }
       const verdict = await this.#checker(site, spot, signal, going);
       going.looked = null;
-      if (verdict.passed) {
+      const settled = !verdict.passed && verdict.unsure === true && going.onScreen;
+      if (verdict.passed || settled) {
+        delete saved.open[spot.key];
+        if (settled) {
+          saved.open[spot.key] = clip(verdict.found, buildLimits.result);
+        }
         delete saved.going[spot.key];
         return { kind: "passed", summary: clip(going.summary, 190) };
       }
@@ -1078,6 +1088,7 @@ export class Workshop {
       going.step += 1;
       going.history = [...remember(going.history), { say: craft.say, results: clip(unsureStep(craft.actions), buildLimits.results) }];
       going.touching = touchedBy(craft.actions);
+      going.onScreen ||= craft.actions.some((action) => action.kind === "hands" || (action.kind === "look" && action.at === "screen"));
       await this.#note(site);
       const { results: happened, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
       const byHand = craft.actions.some((action) => action.kind === "hands");
@@ -1307,7 +1318,13 @@ export class Workshop {
               title: `${saved.blueprint.name}: ${spot.piece.name}`,
               brief: screenBrief(saved),
               began: (task) => this.#handed(saved.job, task),
-              went: (share) => this.#went(saved.job, share),
+              went: (share) => {
+                const going = saved.going[spot.key];
+                if (going !== undefined) {
+                  going.share = Math.max(going.share, share);
+                }
+                this.#went(saved.job, share);
+              },
               heard: (words) => {
                 saved.heard = hearing(saved.heard, words);
                 void this.#note(site).catch((error: unknown) => console.warn("[venom] could not keep what she said", error));

@@ -920,6 +920,10 @@ $MarkCondition = New-Object System.Windows.Automation.AndCondition -ArgumentList
 $ReadOnlyProperty = [System.Windows.Automation.ValuePattern]::IsReadOnlyProperty
 $script:Woken = @{}
 
+$GreyedLimit = 20
+$script:Greyed = @()
+$script:OwnWindows = @()
+
 function New-MarkCache {
     $cache = New-Object System.Windows.Automation.CacheRequest
     foreach ($property in @(
@@ -954,10 +958,16 @@ function Get-Marks($Window, [double]$Scale, [int]$Width, [int]$Height) {
     finally { $active.Dispose() }
     $seen = @{}
     $marks = New-Object System.Collections.ArrayList
+    $greyed = New-Object System.Collections.ArrayList
     foreach ($element in $found) {
         try {
             $cached = $element.Cached
-            if (-not $cached.IsEnabled) { continue }
+            if (-not $cached.IsEnabled) {
+                $asleep = ([string]$cached.Name -replace '\s+', ' ').Trim()
+                $sort = $MarkKinds[($cached.ControlType.ProgrammaticName -replace '^ControlType\.', '')]
+                if (@('button', 'menu', 'tab') -contains $sort -and $asleep.Length -gt 1 -and $asleep.Length -le 120 -and $greyed.Count -lt $GreyedLimit -and $greyed -notcontains $asleep) { [void]$greyed.Add($asleep) }
+                continue
+            }
             $type = $cached.ControlType.ProgrammaticName -replace '^ControlType\.', ''
             $kind = $MarkKinds[$type]
             if ($null -eq $kind) { continue }
@@ -987,6 +997,7 @@ function Get-Marks($Window, [double]$Scale, [int]$Width, [int]$Height) {
         }
         catch { }
     }
+    $script:Greyed = $greyed.ToArray()
     $chosen = @($marks | Sort-Object -Property Rank, Row, X | Select-Object -First $MarkLimit | Sort-Object -Property Row, X)
     return $chosen
 }
@@ -1099,6 +1110,8 @@ function Invoke-Observe($Request) {
     $width = [Math]::Max(1, [int][Math]::Round($screen[0] * $scale))
     $height = [Math]::Max(1, [int][Math]::Round($screen[1] * $scale))
     $marks = @()
+    $script:Greyed = @()
+    $script:OwnWindows = $own
     $title = ''
     $app = ''
     if ($window.Length -gt 0 -and $ShellClasses -notcontains $window[0].Class) {
@@ -1147,7 +1160,7 @@ function Invoke-Observe($Request) {
     $script:LastOpen = $opened
     $observation = @{
         picture = $picture.Data; width = $picture.Width; height = $picture.Height
-        window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm
+        window = $title; app = $app; marks = $list.ToArray(); focused = $focused; calm = $calm; greyed = [object[]]@($script:Greyed)
         open = [object[]]@($opened | ForEach-Object { @{ app = $_.App; title = $_.Title; tabs = [object[]]@($_.Tabs); profile = $_.Profile } })
     }
     $handles = [object[]]@($opened | ForEach-Object { [long]$_.Handle })
@@ -1502,10 +1515,38 @@ $AgainMs = 45000
 $HeldClock = [System.Diagnostics.Stopwatch]::StartNew()
 $script:HeldBack = $null
 
+function Test-OwnElement($Element) {
+    try { $owner = $Element.Current.ProcessId } catch { return $false }
+    foreach ($handle in $script:OwnWindows) {
+        try { if ($Automation::FromHandle([IntPtr][long]$handle).Current.ProcessId -eq $owner) { return $true } } catch { }
+    }
+    return $false
+}
+
+function Test-NamedAt($Target) {
+    $window = @(Get-TopWindows | Where-Object { $_.Handle -eq $script:LastLook.Window })
+    if ($window.Length -eq 0) { return $false }
+    $active = (New-MarkCache).Activate()
+    try { $found = $window[0].Element.FindAll($TreeScope::Descendants, $MarkCondition) }
+    finally { $active.Dispose() }
+    foreach ($element in $found) {
+        try {
+            $rect = $element.Cached.BoundingRectangle
+            $inside = $Target.Point[0] -ge $rect.Left -and $Target.Point[0] -le $rect.Right -and $Target.Point[1] -ge $rect.Top -and $Target.Point[1] -le $rect.Bottom
+            $name = ([string]$element.Cached.Name -replace '\s+', ' ').Trim()
+            if ($name.Length -gt 120) { $name = $name.Substring(0, 117) + '...' }
+            if ($inside -and $element.Cached.IsEnabled -and $name -ceq $Target.Mark.Name) { return $true }
+        }
+        catch { }
+    }
+    return $false
+}
+
 function Test-StillThere($Target) {
     if ($null -eq $Target.Mark -or $Target.Mark.Name.Length -eq 0) { return $false }
     try {
         $element = $Automation::FromPoint((New-Object System.Windows.Point -ArgumentList ([double]$Target.Point[0]), ([double]$Target.Point[1])))
+        if ($null -ne $element -and (Test-OwnElement $element)) { return (Test-NamedAt $Target) }
         $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
         for ($depth = 0; $null -ne $element -and $depth -lt 6; $depth++) {
             $name = ([string]$element.Current.Name -replace '\s+', ' ').Trim()

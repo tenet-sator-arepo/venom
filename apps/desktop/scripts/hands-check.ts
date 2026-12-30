@@ -35,6 +35,7 @@ const Observed = z.object({
   app: z.string(),
   marks: z.array(z.object({ id: z.number().int(), name: z.string(), editable: z.boolean() })),
   focused: z.number().int().nullable(),
+  greyed: z.array(z.string()).default([]),
   open: z.array(z.object({ app: z.string(), title: z.string() })).default([]),
 });
 
@@ -75,6 +76,7 @@ const restlessPage = [
   '<body style="margin: 0; background: #111827">',
   '<div id="wave" style="height: 260px"></div>',
   "<button onclick=\"document.title = 'Studio is open'\" style=\"display: block; margin: 0 auto; width: 220px; height: 50px\">Open studio</button>",
+  "<button disabled>Save the song</button>",
   "<script>let on = 0; setInterval(() => { on = (on + 1) % 7; document.getElementById('wave').style.background = `hsl(${on * 51} 90% ${20 + on * 10}%)`; }, 170);</script>",
   "</body></html>",
 ].join("\n");
@@ -764,13 +766,15 @@ const checks: readonly Check[] = [
         console.log("      the button was not found on the look");
         return "failed";
       }
+      const greyed = seen.success ? seen.data.greyed : [];
+      console.log(`      greyed out on the page: ${greyed.join(", ")}`);
       await sleep(1000);
       const clicked = await helper.send({ op: "move", move: { kind: "click", mark: button.id, point: null, double: false } });
       say(clicked);
       await sleep(400);
       const described = await helper.send({ op: "describe", window });
       console.log(`      the page says: ${described.detail}`);
-      return clicked.ok && described.detail.includes("Studio is open") ? "passed" : "failed";
+      return clicked.ok && greyed.includes("Save the song") && described.detail.includes("Studio is open") ? "passed" : "failed";
     },
   },
   {
