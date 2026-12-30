@@ -2296,6 +2296,12 @@
         "passed": {
           "type": "boolean"
         },
+        "unsure": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "found": {
           "type": "string",
           "minLength": 1,
@@ -6125,6 +6131,22 @@
         "calm": {
           "default": true,
           "type": "boolean"
+        },
+        "greyed": {
+          "anyOf": [
+            {
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "open": {
           "default": [],

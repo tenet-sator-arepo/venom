@@ -306,6 +306,7 @@ class CraftVerdict(BaseModel):
         extra="forbid",
     )
     passed: bool
+    unsure: bool | None = None
     found: Annotated[str, Field(max_length=1200, min_length=1)]
     fixes: Annotated[list[Fix], Field(max_length=8)]
 
@@ -782,6 +783,12 @@ type Advisor1 = Annotated[str, Field(max_length=60, min_length=1, pattern="\\S")
 
 
 type Focused = Annotated[int, Field(ge=1, le=60)]
+
+
+type GreyedItem = Annotated[str, Field(max_length=120, min_length=1)]
+
+
+type Greyed = Annotated[list[GreyedItem], Field(max_length=20)]
 
 
 type ChangedItem = Annotated[str, Field(max_length=300, min_length=1)]
@@ -3320,6 +3327,7 @@ class Observation(BaseModel):
     marks: Annotated[list[ScreenMark], Field(max_length=60)]
     focused: Focused | None
     calm: bool = True
+    greyed: Greyed | None = None
     open: Annotated[list[OpenWindow], Field(max_length=15, validate_default=True)] = []
     downloads: ScreenDownloads | None = None
     changed: Changed | None = None
