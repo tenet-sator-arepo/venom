@@ -492,7 +492,7 @@ class HandsAction(BaseModel):
         extra="forbid",
     )
     kind: Literal["hands"]
-    goal: Annotated[str, Field(max_length=1500, min_length=1)]
+    goal: Annotated[str, Field(max_length=3000, min_length=1)]
 
 
 class HearAudio(BaseModel):

@@ -82,6 +82,8 @@ import {
   goalCannotWords,
   goalDoneWords,
   goalFailedWords,
+  manyClicksWords,
+  toggledWords,
   greyedWords,
   movesFailedWords,
   goalPowerWords,
@@ -134,6 +136,7 @@ export interface LoopLimits {
   readonly jobMoves: number;
   readonly jobMs: number;
   readonly failuresInARow: number;
+  readonly spotClicks: number;
   readonly retryMs: number;
   readonly graceMs: number;
   readonly recheckMs: number;
@@ -310,6 +313,7 @@ const defaults: LoopLimits = {
   jobMoves: jobLimits.moves,
   jobMs: jobLimits.hoursADay * 60 * 60_000,
   failuresInARow: 3,
+  spotClicks: 16,
   retryMs: 3000,
   graceMs: 15_000,
   recheckMs: 5000,
@@ -499,6 +503,18 @@ export function clicksAround(move: ScreenMove, observation: Observation, past: r
   const next = move.point !== null ? `${move.point.x},${move.point.y}` : move.mark === null ? null : observation.marks[move.mark - 1]?.name || null;
   const [first, second, third, fourth] = last.map(clickedAt);
   return next !== null && first === next && third === next && second !== null && fourth !== null && second !== next && fourth !== next;
+}
+
+const spotReach = 10;
+const spotTries = 2;
+const spotsRecent = 8;
+
+export function spotsClicked(past: readonly PastMove[]): ScreenPoint[] {
+  return past.flatMap(({ move, outcome }) => (outcome === "done" && move.name === "click" && move.point !== null ? [move.point] : []));
+}
+
+export function pressedAgain(point: ScreenPoint, spots: readonly ScreenPoint[]): boolean {
+  return spots.slice(-spotsRecent).filter((spot) => Math.abs(spot.x - point.x) <= spotReach && Math.abs(spot.y - point.y) <= spotReach).length >= spotTries;
 }
 
 export const sameBoxTries = 4;
@@ -1241,7 +1257,13 @@ export class GoalLoop {
 
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
-    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation);
+    const aimed = driving.work.brief !== null && choice.move.name === "click" ? choice.move.point : null;
+    const spots = aimed === null ? [] : spotsClicked(await goals.history(driving.accountId, driving.taskId));
+    if (spots.length >= this.#limits.spotClicks) {
+      return this.#alone(driving, turn, manyClicksWords(spots.length), endBriefs.failing);
+    }
+    const toggled = aimed !== null && pressedAgain(aimed, spots) ? toggledWords : null;
+    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation) ?? toggled;
     const again = guarded === null ? fetchedAgain(choice.move, observation, driving.fetched) : null;
     const files = observation.downloads?.finished ?? [];
     if (again !== null && files.length > 0) {

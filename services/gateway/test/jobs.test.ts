@@ -42,7 +42,7 @@ async function arrive(connected = true, seen = look, move?: ActingScreen["move"]
 
 beforeAll(async () => {
   environment = await createEnvironment();
-  gateway = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { retryMs: 10, moves: 2, totalMs: 60_000, jobMoves: 5 } });
+  gateway = await startGateway(environment, { commandGraceMs: 2000, loopLimits: { retryMs: 10, moves: 2, totalMs: 60_000, jobMoves: 5, spotClicks: 3 } });
 });
 
 afterEach(() => near?.close());
@@ -129,6 +129,17 @@ describe("starting a saved job", () => {
     await ended(task.id, "failed");
     const last = near?.events.findLast((event) => event.type === "task" && event.task.id === task.id);
     expect(last?.type === "task" ? last.task.result : null).toBe(`3 moves in a row did not work. The last one was "Click Studio": ${why}`);
+  });
+
+  it("stops clicking one by one inside a picture and tells the workshop to bring in a file", async () => {
+    await arrive();
+    gateway.brain.mover = async () =>
+      choose({ seen: "The drum grid.", next: { kind: "move", intent: "Switch on the next step", effects: [], move: { name: "click", mark: null, point: { x: 40 + thoughts().length * 50, y: 60 }, double: false } } });
+    const task = Task.parse(await (await start(job)).json());
+    await ended(task.id, "failed");
+    const last = near?.events.findLast((event) => event.type === "task" && event.task.id === task.id);
+    expect(last?.type === "task" ? last.task.result : null).toContain("Make this content as a file with a script");
+    expect(near?.moves).toHaveLength(3);
   });
 
   it("ends a job that takes too many moves without asking to keep going", async () => {

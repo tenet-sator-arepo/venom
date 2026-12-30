@@ -3,7 +3,7 @@ import { ReasoningFailed, TokenUsage } from "./brain.ts";
 import { Id } from "./primitives.ts";
 import { contracts } from "./registry.ts";
 
-export const buildLimits = { job: 4000, notes: 6000, sources: 30, source: 15_000, name: 260, facts: 60, says: 300, parts: 16, pieces: 10, title: 100, result: 300, task: 1200, proof: 600, needs: 12, steps: 10, remains: 12, stack: 1200, run: 600, tree: 12_000, done: 160, doneLine: 300, history: 24, results: 12_000, actions: 12, content: 60_000, command: 6000, seconds: 900, feedback: 6000, found: 1200, fixes: 8, fix: 400, summary: 600, ideas: 6, at: 400, goal: 1500, pictures: 8, picture: 700_000, adding: 2000, underway: 30_000, drop: 40, computer: 8000, have: 12, ways: 4, gets: 8 } as const;
+export const buildLimits = { job: 4000, notes: 6000, sources: 30, source: 15_000, name: 260, facts: 60, says: 300, parts: 16, pieces: 10, title: 100, result: 300, task: 1200, proof: 600, needs: 12, steps: 10, remains: 12, stack: 1200, run: 600, tree: 12_000, done: 160, doneLine: 300, history: 24, results: 12_000, actions: 12, content: 60_000, command: 6000, seconds: 900, feedback: 6000, found: 1200, fixes: 8, fix: 400, summary: 600, ideas: 6, at: 400, goal: 3000, pictures: 8, picture: 700_000, adding: 2000, underway: 30_000, drop: 40, computer: 8000, have: 12, ways: 4, gets: 8 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit);
 const inside = z.string().min(1).max(buildLimits.name);

@@ -1,6 +1,6 @@
 import { nothingChanged, Observation, pictureChanged, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { besideGreyed, clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, same, sameMoveKey, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
+import { besideGreyed, clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, pressedAgain, same, sameMoveKey, spotsClicked, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -91,6 +91,16 @@ describe("leaving a step that does not move", () => {
   it("never minds a long step that really moves on", () => {
     const long = after(Array.from({ length: 60 }, (_, index) => index % 4 !== 0));
     expect(long).toMatchObject({ told: false, wasted: 0 });
+  });
+});
+
+describe("clicking inside a picture", () => {
+  it("does not press the same spot a third time, because that only switches it on and off", () => {
+    const spots = spotsClicked([pointed(108, 583), clicked(1), pointed(258, 583), pointed(110, 580)]);
+    expect(spots).toHaveLength(3);
+    expect(pressedAgain({ x: 108, y: 583 }, spots)).toBe(true);
+    expect(pressedAgain({ x: 258, y: 583 }, spots)).toBe(false);
+    expect(pressedAgain({ x: 108, y: 583 }, [...spots, ...Array.from({ length: 8 }, (_, index) => ({ x: 300 + index * 40, y: 100 }))])).toBe(false);
   });
 });
 
