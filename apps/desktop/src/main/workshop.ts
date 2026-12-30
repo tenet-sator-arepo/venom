@@ -47,7 +47,7 @@ export interface WorkshopOptions {
   readonly growMs?: number;
 }
 
-export const workshopLimits = { builderSteps: 40, checkerSteps: 14, rounds: 4, stuckInARow: 2, dayMs: 5 * 60 * 60 * 1000, recent: 6, older: 700 } as const;
+export const workshopLimits = { builderSteps: 40, checkerSteps: 14, rounds: 4, stuckInARow: 2, handsInARow: 3, dayMs: 5 * 60 * 60 * 1000, recent: 6, older: 700 } as const;
 
 export function planningWords(ms: number, again: number): string {
   const minutes = Math.floor(ms / 60_000);
@@ -150,6 +150,7 @@ const dayOf = (now: Date): string => `${now.getFullYear()}-${now.getMonth() + 1}
 const defaultWaits = [10_000, 30_000, 90_000, 180_000] as const;
 const smaller: CraftStep = { say: "The last answer did not arrive whole", results: "Make this step smaller: fewer or shorter files in one answer." };
 const stoppedWords = "Stopped. Everything finished is kept";
+const handsFailedWords = (times: number): string => `VENOM's hands failed ${times} ${times === 1 ? "time" : "times"} in a row on this piece. After ${workshopLimits.handsInARow} VENOM leaves the piece. Never give them this goal again: reach the result in a truly different way, such as another door into the program, its direct address, or a file you make yourself and only bring in.`;
 const addingWords = "Putting what you added into the plan";
 const closedWords = "VENOM was closed while it worked. Everything up to the last step is kept";
 const askFirst = "That puts something on her computer itself, so it did not run.";
@@ -1070,6 +1071,7 @@ export class Workshop {
 
   async #builder(site: Site, spot: Spot, going: Going, signal: AbortSignal): Promise<Outcome | { readonly kind: "built"; readonly summary: string }> {
     let sight: readonly string[] = [];
+    let handsFailed = 0;
     for (let step = 1; step <= workshopLimits.builderSteps; step += 1) {
       const { craft, refused } = await this.#think(site, spot, "builder", going.feedback, going.history, sight, signal);
       this.#show(site.saved, "building", craft.say);
@@ -1077,7 +1079,10 @@ export class Workshop {
       going.history = [...remember(going.history), { say: craft.say, results: clip(unsureStep(craft.actions), buildLimits.results) }];
       going.touching = touchedBy(craft.actions);
       await this.#note(site);
-      const { results, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
+      const { results: happened, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
+      const byHand = craft.actions.some((action) => action.kind === "hands");
+      handsFailed = byHand ? (worked ? 0 : handsFailed + 1) : handsFailed;
+      const results = byHand && !worked ? `${handsFailedWords(handsFailed)}\n${happened}`.slice(0, buildLimits.results) : happened;
       sight = pictures;
       going.history = [...going.history.slice(0, -1), { say: craft.say, results }];
       going.touching = [];
@@ -1088,6 +1093,9 @@ export class Workshop {
       }
       if (craft.done !== null && worked && pictures.length === 0) {
         return { kind: "built", summary: craft.done };
+      }
+      if (handsFailed >= workshopLimits.handsInARow) {
+        return { kind: "stuck", why: clip(`VENOM's hands could not do it ${handsFailed} times in a row. ${happened}`, buildLimits.result) };
       }
     }
     return { kind: "stuck", why: "It was not finished after many steps." };

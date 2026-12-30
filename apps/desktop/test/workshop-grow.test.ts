@@ -216,6 +216,22 @@ describe("eyes and hands in the workshop", () => {
     expect(asked.find((ask) => ask.role === "checker" && ask.history.length === 1)?.history[0]?.results).toContain("never works on the screen");
   });
 
+  it("leaves a piece when the hands failed three times in a row, and tells the builder each time to find another way", async () => {
+    let goals = 0;
+    const shop = open((ask) => (ask.role === "builder" && ask.piece.name === "Sketch" ? craft({ actions: [{ kind: "hands", goal: "Click Studio" }] }) : honest(ask)), [plan()], {
+      hands: async () => {
+        goals += 1;
+        return { worked: false, words: "The screen changed." };
+      },
+    });
+    await shop.start(job);
+    const done = await ends("done");
+    expect(goals).toBe(3);
+    expect(asked[2]?.history[1]?.results).toContain("failed 2 times in a row");
+    expect(done.remarks[0]).toMatchObject({ what: "Not solved: Sketch", why: expect.stringContaining("The screen changed.") as string });
+    expect(made().at(-1)).toBe("Colour");
+  });
+
   it("looks only at the project, its own server and the screen", async () => {
     const folder = new WorkshopFolder(join(home, "project"));
     await folder.prepare();

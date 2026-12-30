@@ -1,7 +1,7 @@
 import { nothingChanged, Observation, Task, type DeviceSession, type StartJob } from "@venom/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { choose, handToLoop, type ScriptedMove } from "../src/testing.ts";
-import { actingDevice, type ActingDevice } from "./acting-device.ts";
+import { actingDevice, type ActingDevice, type Screen as ActingScreen } from "./acting-device.ts";
 import { call, createEnvironment, destroyEnvironment, signUpOverHttp, startGateway, type Environment, type RunningGateway } from "./harness.ts";
 
 const look = () => Observation.parse({ picture: "aGk=", width: 1280, height: 800, window: "BandLab", app: "Chrome", marks: [], focused: null });
@@ -32,11 +32,11 @@ const start = (body: unknown) => call(gateway.base, "POST", "/v1/jobs/start", { 
 const ended = (id: string, status: Task["status"]) => near?.until((event) => event.type === "task" && event.task.id === id && event.task.status === status);
 const thoughts = () => gateway.brain.moves.filter((request) => request.account_id === here.device.account_id);
 
-async function arrive(connected = true, seen = look): Promise<void> {
+async function arrive(connected = true, seen = look, move?: ActingScreen["move"]): Promise<void> {
   accounts += 1;
   here = await signUpOverHttp(gateway.base, environment.mailer, `jobs-${accounts}@venom.test`, "jobs secret word");
   await call(gateway.base, "PUT", "/v1/devices/current/capabilities", { token: here.device_token, body: { device_id: here.device.id, capabilities: { ...here.device.capabilities, screen_control: true } } });
-  near = connected ? await actingDevice(gateway.base, here, { screen: { look: seen } }) : null;
+  near = connected ? await actingDevice(gateway.base, here, { screen: { look: seen, ...(move === undefined ? {} : { move }) } }) : null;
   gateway.brain.script = handToLoop;
 }
 
@@ -119,6 +119,16 @@ describe("starting a saved job", () => {
     await ended(task.id, "completed");
     expect(thoughts().at(-1)?.lingering).toBe("Set the tempo");
     expect(near?.moves).toHaveLength(4);
+  });
+
+  it("tells the workshop exactly why its moves failed", async () => {
+    const why = "Something else is covering mark 34.";
+    await arrive(true, look, () => ({ outcome: "failed", detail: why }));
+    gateway.brain.mover = async () => choose({ seen: "The project page.", next: { kind: "move", intent: "Click Studio", effects: [], move: { name: "key", key: "enter" } } });
+    const task = Task.parse(await (await start(job)).json());
+    await ended(task.id, "failed");
+    const last = near?.events.findLast((event) => event.type === "task" && event.task.id === task.id);
+    expect(last?.type === "task" ? last.task.result : null).toBe(`3 moves in a row did not work. The last one was "Click Studio": ${why}`);
   });
 
   it("ends a job that takes too many moves without asking to keep going", async () => {

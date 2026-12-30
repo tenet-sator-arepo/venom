@@ -1497,11 +1497,44 @@ function Invoke-MoveScroll($Window, $Move) {
     return New-Result $true "Scrolled $direction $steps steps in '$($Window.Name)'." @{ window = $Window.Handle }
 }
 
+$AgainReach = 24
+$AgainMs = 45000
+$HeldClock = [System.Diagnostics.Stopwatch]::StartNew()
+$script:HeldBack = $null
+
+function Test-StillThere($Target) {
+    if ($null -eq $Target.Mark -or $Target.Mark.Name.Length -eq 0) { return $false }
+    try {
+        $element = $Automation::FromPoint((New-Object System.Windows.Point -ArgumentList ([double]$Target.Point[0]), ([double]$Target.Point[1])))
+        $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+        for ($depth = 0; $null -ne $element -and $depth -lt 6; $depth++) {
+            $name = ([string]$element.Current.Name -replace '\s+', ' ').Trim()
+            if ($name.Length -gt 120) { $name = $name.Substring(0, 117) + '...' }
+            if ($name -ceq $Target.Mark.Name) { return $true }
+            $element = $walker.GetParent($element)
+        }
+    }
+    catch { }
+    return $false
+}
+
+function Test-ChosenAgain($Target) {
+    $held = $script:HeldBack
+    $name = if ($null -ne $Target.Mark) { $Target.Mark.Name } else { '' }
+    $script:HeldBack = @{ X = $Target.Point[0]; Y = $Target.Point[1]; Name = $name; Window = $script:LastLook.Window; At = $HeldClock.ElapsedMilliseconds }
+    if ($null -eq $held -or $held.Window -ne $script:LastLook.Window -or $held.Name -cne $name -or $HeldClock.ElapsedMilliseconds - $held.At -gt $AgainMs) { return $false }
+    if ([Math]::Abs($held.X - $Target.Point[0]) -gt $AgainReach -or [Math]::Abs($held.Y - $Target.Point[1]) -gt $AgainReach) { return $false }
+    $script:HeldBack = $null
+    return $true
+}
+
 function Test-Changed($Move) {
     if ($null -eq $script:LastLook -or @('click', 'type', 'scroll') -notcontains [string](Get-Arg $Move 'kind')) { return $false }
     $target = Get-Target $Move
     if ($null -eq $target) { return $false }
-    return [Venom.Hands]::Moved($script:LastLook.Print, [Venom.Hands]::Print(), $target.Point[0], $target.Point[1], $ChangeReach) -gt $ChangePixels
+    if ([Venom.Hands]::Moved($script:LastLook.Print, [Venom.Hands]::Print(), $target.Point[0], $target.Point[1], $ChangeReach) -le $ChangePixels) { return $false }
+    if (Test-StillThere $target) { return $false }
+    return -not (Test-ChosenAgain $target)
 }
 
 function Invoke-DesktopMove($Move) {

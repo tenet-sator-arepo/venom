@@ -82,6 +82,7 @@ import {
   goalCannotWords,
   goalDoneWords,
   goalFailedWords,
+  movesFailedWords,
   goalPowerWords,
   guidedWords,
   lostDeviceWords,
@@ -1315,7 +1316,7 @@ export class GoalLoop {
     turn.flopped = outcome !== "done";
     turn.failures = outcome === "done" ? 0 : turn.failures + 1;
     if (turn.failures >= this.#limits.failuresInARow) {
-      await this.#end(driving, turn, "failed", goalFailedWords(finished.task, `${this.#limits.failuresInARow} moves in a row did not work.`), endBriefs.failing);
+      await this.#end(driving, turn, "failed", goalFailedWords(finished.task, `${this.#limits.failuresInARow} moves in a row did not work.`), endBriefs.failing, driving.work.brief === null ? undefined : movesFailedWords(this.#limits.failuresInARow, choice.intent, detail));
       return false;
     }
     return true;

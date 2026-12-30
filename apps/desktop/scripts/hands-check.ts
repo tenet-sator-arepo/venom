@@ -69,6 +69,16 @@ const drawingPage = [
   "</script></body></html>",
 ].join("\n");
 
+const restlessPage = [
+  "<!doctype html>",
+  '<html><head><meta charset="utf-8"><title>VENOM restless page</title></head>',
+  '<body style="margin: 0; background: #111827">',
+  '<div id="wave" style="height: 260px"></div>',
+  "<button onclick=\"document.title = 'Studio is open'\" style=\"display: block; margin: 0 auto; width: 220px; height: 50px\">Open studio</button>",
+  "<script>let on = 0; setInterval(() => { on = (on + 1) % 7; document.getElementById('wave').style.background = `hsl(${on * 51} 90% ${20 + on * 10}%)`; }, 170);</script>",
+  "</body></html>",
+].join("\n");
+
 const canvasPage = [
   "<!doctype html>",
   '<html><head><meta charset="utf-8"><title>VENOM music sheet</title></head>',
@@ -735,6 +745,32 @@ const checks: readonly Check[] = [
       const noticed = await look();
       console.log(`      before the note: ${quiet.data["redrawn"] === true ? "changed" : "nothing changed"}; after the note: ${noticed.data["redrawn"] === true ? "changed" : "nothing changed"}`);
       return drawn.ok && quiet.data["redrawn"] === false && noticed.data["redrawn"] === true ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Click a button although the picture beside it never stops moving",
+    run: async () => {
+      if (chrome === null) {
+        return "skipped";
+      }
+      const file = work(task, "restless.html");
+      await writeFile(file, restlessPage, "utf8");
+      const opened = await helper.send({ op: "open_app", app: "Chrome", open: file, profile: chromeProfiles.at(-1) ?? null, task });
+      say(opened);
+      const window = windowOf(opened);
+      const seen = Observed.safeParse((await helper.send({ op: "observe", window })).data["observation"]);
+      const button = seen.success ? seen.data.marks.find((mark) => mark.name === "Open studio") : undefined;
+      if (button === undefined || window === null) {
+        console.log("      the button was not found on the look");
+        return "failed";
+      }
+      await sleep(1000);
+      const clicked = await helper.send({ op: "move", move: { kind: "click", mark: button.id, point: null, double: false } });
+      say(clicked);
+      await sleep(400);
+      const described = await helper.send({ op: "describe", window });
+      console.log(`      the page says: ${described.detail}`);
+      return clicked.ok && described.detail.includes("Studio is open") ? "passed" : "failed";
     },
   },
   {

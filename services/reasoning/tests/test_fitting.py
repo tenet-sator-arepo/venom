@@ -54,6 +54,13 @@ def test_reads_a_verdict_and_a_plan_with_small_slips() -> None:
     assert plan.needs[0].steps[0].personal
 
 
+def test_reads_a_click_that_holds_the_look_ahead_in_the_wrong_place() -> None:
+    click: dict[str, object] = {"name": "click", "mark": 48, "point": None, "double": False, "then": []}
+    chosen = kept(NextMove, {"seen": "The project list.", "next": {"kind": "move", "intent": "Open the project", "effects": [], "move": click, "finish": None}}).next.model_dump()
+    assert chosen["move"]["mark"] == 48
+    assert chosen["then"] == []
+
+
 def test_reads_a_move_with_a_step_too_many_or_a_broken_look_ahead() -> None:
     press: dict[str, object] = {"kind": "move", "intent": "Press Enter", "effects": [], "move": {"name": "key", "key": "enter"}, "finish": "All done", "then": []}
     read = kept(NextMove, {"seen": "A studio.", "steps": ["One", "Two", "Three", "Four", "Five", "Six", "Seven"], "on": 1, "next": press})

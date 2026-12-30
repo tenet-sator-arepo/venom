@@ -273,6 +273,10 @@ export function fetchedWords(files: readonly string[]): string {
   return files.length === 0 ? "This click started a download, and it is still going." : `This click downloaded ${filesNamed(files)}, finished in the Downloads folder.`;
 }
 
+export function movesFailedWords(made: number, intent: string, why: string): string {
+  return `${made} moves in a row did not work. The last one was "${intent}": ${why}`;
+}
+
 export const endBriefs = {
   failing: "My moves kept failing",
   held: "I couldn't find another way",

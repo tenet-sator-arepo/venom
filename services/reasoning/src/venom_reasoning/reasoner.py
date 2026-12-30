@@ -389,7 +389,7 @@ def settled(value: object) -> bool:
 
 
 def repaired(value: object, kind: str, place: tuple[int | str, ...]) -> bool:
-    if place[0] == "next" and "then" in place:
+    if place[0] == "next" and "then" in place[1:3]:
         return unplanned(value)
     *path, last = place
     here = value
