@@ -1,6 +1,6 @@
 import { nothingChanged, Observation, pictureChanged, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { besideGreyed, clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, pressedAgain, same, sameMoveKey, spotsClicked, strongerEngine, sureSteps, triedEnough, triedStep, worksSameBox, type StepTries } from "../src/loop.ts";
+import { besideGreyed, clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, pressedAgain, same, sameMoveKey, sinceTyping, spotsClicked, strongerEngine, sureSteps, triedEnough, triedStep, typedAgain, worksSameBox, type StepTries } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -101,6 +101,25 @@ describe("clicking inside a picture", () => {
     expect(pressedAgain({ x: 108, y: 583 }, spots)).toBe(true);
     expect(pressedAgain({ x: 258, y: 583 }, spots)).toBe(false);
     expect(pressedAgain({ x: 108, y: 583 }, [...spots, ...Array.from({ length: 8 }, (_, index) => ({ x: 300 + index * 40, y: 100 }))])).toBe(false);
+  });
+});
+
+describe("a message that comes back in a file window", () => {
+  const path = "C:\\Users\\her\\VENOM Projects\\Beat\\drums.mid";
+  const entered = (text: string): PastMove => ({ intent: "Type the path", move: { name: "type", text, mark: 1, enter: true }, outcome: "done", detail: "Typed.", seen: null });
+
+  it("lets VENOM press OK every time the message is new, because it typed in between", () => {
+    const past = [entered(path), pointed(742, 396), entered(path), pointed(742, 396), entered(path)];
+    expect(pressedAgain({ x: 742, y: 396 }, spotsClicked(past))).toBe(true);
+    expect(pressedAgain({ x: 742, y: 396 }, spotsClicked(sinceTyping(past)))).toBe(false);
+    expect(sinceTyping([pointed(1, 1)])).toHaveLength(1);
+  });
+
+  it("does not type the same refused text a third time", () => {
+    const again = entered(path).move;
+    expect(typedAgain(again, [entered(path)])).toBe(false);
+    expect(typedAgain(again, [entered(path), pointed(742, 396), entered(path)])).toBe(true);
+    expect(typedAgain({ name: "type", text: "128", mark: 1, enter: true }, [entered("128"), entered("128")])).toBe(false);
   });
 });
 

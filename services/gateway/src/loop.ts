@@ -83,6 +83,7 @@ import {
   goalDoneWords,
   goalFailedWords,
   manyClicksWords,
+  retypedWords,
   toggledWords,
   greyedWords,
   movesFailedWords,
@@ -508,6 +509,17 @@ export function clicksAround(move: ScreenMove, observation: Observation, past: r
 const spotReach = 10;
 const spotTries = 2;
 const spotsRecent = 8;
+
+export function sinceTyping(past: readonly PastMove[]): readonly PastMove[] {
+  return past.slice(past.findLastIndex(({ move, outcome }) => outcome === "done" && (move.name === "type" || move.name === "open")) + 1);
+}
+
+const retypedFrom = 20;
+const retypedTries = 2;
+
+export function typedAgain(move: ScreenMove, past: readonly PastMove[]): boolean {
+  return move.name === "type" && move.enter && move.text.length >= retypedFrom && past.filter((made) => made.outcome === "done" && made.move.name === "type" && made.move.enter && made.move.text === move.text).length >= retypedTries;
+}
 
 export function spotsClicked(past: readonly PastMove[]): ScreenPoint[] {
   return past.flatMap(({ move, outcome }) => (outcome === "done" && move.name === "click" && move.point !== null ? [move.point] : []));
@@ -1258,12 +1270,13 @@ export class GoalLoop {
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
     const aimed = driving.work.brief !== null && choice.move.name === "click" ? choice.move.point : null;
-    const spots = aimed === null ? [] : spotsClicked(await goals.history(driving.accountId, driving.taskId));
+    const spots = aimed === null ? [] : spotsClicked(sinceTyping(await goals.history(driving.accountId, driving.taskId)));
     if (spots.length >= this.#limits.spotClicks) {
       return this.#alone(driving, turn, manyClicksWords(spots.length), endBriefs.failing);
     }
     const toggled = aimed !== null && pressedAgain(aimed, spots) ? toggledWords : null;
-    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation) ?? toggled;
+    const retyped = driving.work.brief !== null && choice.move.name === "type" && typedAgain(choice.move, await goals.history(driving.accountId, driving.taskId)) ? retypedWords : null;
+    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation) ?? toggled ?? retyped;
     const again = guarded === null ? fetchedAgain(choice.move, observation, driving.fetched) : null;
     const files = observation.downloads?.finished ?? [];
     if (again !== null && files.length > 0) {

@@ -264,6 +264,8 @@ export function greyedWords(wanted: string, pointed: string): string {
   return `"${wanted}" is greyed out right now, so there is nothing for it to do, and the place I was about to click is "${pointed}". I did not click. I go on with the next step.`;
 }
 
+export const retypedWords = "I typed exactly this text here twice already and it was not taken, so I did not type it again. The text itself is wrong for this place: read what the message on the screen says, close it, and use another text or another way.";
+
 export const toggledWords = "I clicked this same spot twice already, and one more click only switches it on or off again, so I did not click. Look at the picture as it is now, take it as it is, and go on with another place or the next step.";
 
 export function manyClicksWords(clicks: number): string {

@@ -33,7 +33,7 @@ type Answer = (request: HandRequest, options: SendOptions) => Promise<HandResult
 
 const ok = (detail: string, data: Record<string, unknown> = {}): HandResult => ({ ok: true, stopped: false, detail, data });
 
-function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "saw" | "stepAside" | "lookAfterMoves" | "readFile" | "readPage" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs"> = {}): Bench {
+function bench(answer: Answer | null, own: readonly number[] = [], watch?: HandsWatch, more: Pick<HandsOptions, "downloading" | "downloadCheckMs" | "downloads" | "saw" | "stepAside" | "lookAfterMoves" | "readFile" | "readPage" | "runCommand" | "askSecret" | "places" | "stirred" | "eyesEveryMs" | "notePath"> = {}): Bench {
   const calls: Call[] = [];
   const reports: CommandReport[] = [];
   const sights: (ObservationReport | SpotReport)[] = [];
@@ -316,6 +316,17 @@ describe("the hands in VENOM's look, think, act loop", () => {
     const [, , again] = await answered(3);
     expect(again).toMatchObject({ outcome: "failed", detail: "VENOM must look at the screen again before this move, so it did nothing." });
     expect(calls.map((call) => [call.request.op, call.timeoutMs])).toEqual([["observe", 60_000], ["move", 25_400]]);
+  });
+
+  it("types nothing when the path cannot exist, and says what is really there", async () => {
+    const { hands, calls, answered } = bench(async (request) => (request.op === "observe" ? looked(4242) : ok("Typed.")), [], undefined, { notePath: async () => ({ stop: true, words: "The folder does not exist." }) });
+    const task = randomUUID();
+    hands.receive(signed({ kind: "observe", task_id: task }).frame);
+    await answered(1);
+    hands.receive(signed({ kind: "move", task_id: task, move_id: randomUUID(), move: { name: "type", text: "C:\\no\\drums.mid", mark: 1, enter: true }, confirmed: false }).frame);
+    const [, done] = await answered(2);
+    expect(done).toMatchObject({ outcome: "failed", detail: "The folder does not exist." });
+    expect(calls.map((call) => call.request.op)).toEqual(["observe"]);
   });
 
   it("sends the next look with a move that worked, so the next move needs no separate look, and none with a move that failed", async () => {

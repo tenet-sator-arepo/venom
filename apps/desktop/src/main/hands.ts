@@ -32,6 +32,7 @@ import { readdir } from "node:fs/promises";
 import { runCommand, type CommandRunner } from "./commands.ts";
 import { homePlaces, readNamed, type FileRead } from "./files.ts";
 import { pageAddress } from "./page-text.ts";
+import { notePath, type PathNote } from "./typed-path.ts";
 import type { Vision } from "../shared/bridge.ts";
 import type { HandMove, HandRequest, HandResult, SendOptions } from "./hand-helper.ts";
 import type { SealRequest } from "./sealer.ts";
@@ -56,6 +57,7 @@ export interface HandsOptions {
   readonly stepAside?: (aside: boolean) => void;
   readonly saw?: (vision: Vision) => unknown;
   readonly lookAfterMoves?: boolean;
+  readonly notePath?: (text: string, enter: boolean) => Promise<PathNote | null>;
   readonly refused?: (reason: string) => void;
   readonly worker?: HandWorker | null;
   readonly flushMs?: number;
@@ -856,6 +858,10 @@ export class Hands {
     if (sealed !== null && sealed.kind === "finished") {
       return sealed;
     }
+    const note = move.name === "type" ? await (this.#options.notePath ?? notePath)(move.text, move.enter) : null;
+    if (note?.stop === true) {
+      return finished("failed", clip(note.words, detailLimit));
+    }
     this.#showScreen(task, move);
     this.#looked = null;
     this.#spots.delete(task);
@@ -877,7 +883,7 @@ export class Hands {
     if (move.name === "secret") {
       return finished(result.ok ? "done" : "failed", result.ok ? sealedFillWords : clip(result.detail, detailLimit) || "The hands gave no answer.");
     }
-    return finished(result.ok ? "done" : "failed", clip(result.detail, detailLimit) || "The hands gave no answer.");
+    return finished(result.ok ? "done" : "failed", clip([note?.words ?? "", result.detail].filter(Boolean).join(" "), detailLimit) || "The hands gave no answer.");
   }
 
   async #waitWatching(worker: HandWorker, seconds: number, signal: AbortSignal): Promise<Sent> {
