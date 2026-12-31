@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as rest } from "node:timers/promises";
-import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction, type Setup, type SetupReply, type SetupRequest } from "@venom/contracts";
+import { Blueprint, buildLimits, BuildFact, BuildNeed, BuildPart, BuildRemark, type Blocker, type BlockerKind, type BlueprintReply, type BlueprintRequest, type BuildPiece, type Craft, type CraftAction, type CraftReply, type CraftRequest, type CraftStep, type CraftVerdict, type RefusedAction, type Setup, type SetupReply, type SetupRequest } from "@venom/contracts";
 import { z } from "zod";
 import type { Job } from "../shared/bridge.ts";
 import { isBuilding, type BuildAnswer, type BuildAsk, type BuildChoice, type BuildLive, type BuildPaper, type BuildPlan, type BuildState, type BuildView, type KeyStep, type LiveStep, type PlanStage } from "../shared/build-view.ts";
@@ -41,6 +41,8 @@ export interface WorkshopOptions {
   readonly openFolder: (path: string) => void;
   readonly changed: (view: BuildView) => void;
   readonly working: (on: boolean) => void;
+  readonly doctor?: () => Promise<Pick<Blocker, "kind" | "balance"> | null | "failed">;
+  readonly blocked?: (job: string, blocker: Pick<Blocker, "kind" | "balance">) => void;
   readonly now?: () => Date;
   readonly waitsMs?: readonly number[];
   readonly beatMs?: number;
@@ -169,6 +171,15 @@ const shownSteps = 3;
 const growSteps = 20;
 const resultsRoom = buildLimits.results - 1200;
 const restWords = "VENOM worked five hours today. Start it again to go on.";
+const firmBlockers: ReadonlySet<BlockerKind> = new Set(["key", "credit", "company"]);
+const blockedWords: Record<BlockerKind, string> = {
+  key: "My key to the thinking models does not work any more. Everything finished is kept. Give my brain a new key, then go on.",
+  credit: "My thinking credit is used up. Everything finished is kept. Add credit, then go on.",
+  company: "This network stops me from reaching the thinking models. Everything finished is kept.",
+  offline: "The internet is gone. Everything finished is kept. Go on when it is back.",
+  brain: "My brain is not running. Everything finished is kept. Start it, then go on.",
+  models: "The thinking models do not answer right now. Everything finished is kept. Go on in a moment.",
+};
 const lostWords = "VENOM's thinking did not answer several times in a row. Everything finished is kept. Start it again in a moment.";
 const stuckWords = "Two pieces in a row could not be solved, so VENOM stopped before wasting more. Everything finished is kept.";
 
@@ -1399,6 +1410,16 @@ export class Workshop {
         return answer as Exclude<T, { readonly type: "failed" }>;
       }
       const wait = waits[tries];
+      const ill = (await this.#options.doctor?.().catch(() => null)) ?? null;
+      if (signal.aborted) {
+        throw new Pause("stopped", stoppedWords);
+      }
+      if (ill !== null && ill !== "failed" && (wait === undefined || firmBlockers.has(ill.kind))) {
+        if (this.#busy !== null) {
+          this.#options.blocked?.(this.#busy.job, ill);
+        }
+        throw new Pause("stopped", blockedWords[ill.kind]);
+      }
       if (wait === undefined) {
         throw new Pause("stopped", lostWords);
       }

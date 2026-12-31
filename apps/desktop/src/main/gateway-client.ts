@@ -884,6 +884,11 @@ export class GatewayClient {
     return result.ok ? result.value.blocker : "failed";
   }
 
+  async askDoctor(): Promise<Checked> {
+    const result = await this.#api.request("GET", "/v1/builds/doctor", { schema: BlockerCheck, token: this.#token, timeoutMs: 25_000 });
+    return result.ok ? result.value.blocker : "failed";
+  }
+
   async resumeBlocker(taskId: string): Promise<boolean> {
     return (await this.#api.request("POST", `/v1/tasks/${encodeURIComponent(taskId)}/blocker/resume`, { token: this.#token })).ok;
   }

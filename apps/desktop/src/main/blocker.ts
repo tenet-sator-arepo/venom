@@ -30,6 +30,7 @@ export class BlockerController {
   #view: BlockerView | null = null;
   #held: BlockerHeld | null = null;
   #task: string | null = null;
+  #job: string | null = null;
   #dismissed: BlockerKind | null = null;
 
   constructor(options: BlockerOptions) {
@@ -43,6 +44,14 @@ export class BlockerController {
   onChange(listener: (state: BlockerState) => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  hold(job: string, { kind, balance }: Pick<Blocker, "kind" | "balance">): void {
+    this.#job = job;
+    this.#task = job;
+    this.#held = { kind, balance };
+    this.#dismissed = null;
+    this.#open({ kind, stage: "ask", balance });
   }
 
   follow(event: GatewayEvent): void {
@@ -68,6 +77,7 @@ export class BlockerController {
       return;
     }
     this.#task = blocker.task_id;
+    this.#job = null;
     this.#held = blocker.task_id !== null && this.#ended.has(blocker.task_id) ? null : { kind: blocker.kind, balance: blocker.balance };
     if (blocker.kind === this.#dismissed) {
       this.#emit();
@@ -145,7 +155,7 @@ export class BlockerController {
       return;
     }
     const resumed = await this.#options.resume(task).catch(() => false);
-    if (!resumed) {
+    if (!resumed || this.#job === task) {
       this.#release();
       return;
     }
@@ -160,6 +170,7 @@ export class BlockerController {
   #release(): void {
     this.#held = null;
     this.#task = null;
+    this.#job = null;
     this.#dismissed = null;
     if (this.#view !== null) {
       this.#hide();

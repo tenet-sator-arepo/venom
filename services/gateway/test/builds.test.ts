@@ -80,6 +80,20 @@ describe("the workshop's thinking through the gateway", () => {
     await gateway.stop();
   });
 
+  it("says what holds a job back, and nothing when the models are only busy", async () => {
+    const gateway = await startGateway(environment);
+    const { device_token: token } = await signUpOverHttp(gateway.base, environment.mailer, "builds-6@venom.test", "builds secret word");
+    const ask = async (): Promise<unknown> => (await call(gateway.base, "GET", "/v1/builds/doctor", { token })).json();
+    gateway.brain.doctored = { blocker: "key", balance: null };
+    expect(await ask()).toEqual({ blocker: { kind: "key", task_id: null, balance: null } });
+    gateway.brain.doctored = { blocker: "models", balance: 3 };
+    expect(await ask()).toEqual({ blocker: null });
+    gateway.brain.doctored = "unreachable";
+    expect(await ask()).toMatchObject({ blocker: { kind: "brain" } });
+    expect((await call(gateway.base, "GET", "/v1/builds/doctor", {})).status).toBe(401);
+    await gateway.stop();
+  });
+
   it("answers a failed thought plainly, and lets nobody in without signing in", async () => {
     const gateway = await startGateway(environment);
     gateway.brain.crafter = () => {

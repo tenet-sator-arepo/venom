@@ -288,6 +288,24 @@ describe("eyes and hands in the workshop", () => {
     expect(goals).toBe(8);
   });
 
+  it("stops at once and calls the doctor when the key no longer works, but waits through a short network break", async () => {
+    const held: string[] = [];
+    let asks = 0;
+    const dead = async (): Promise<CraftReply> => {
+      asks += 1;
+      return { type: "failed", reason: "refused", detail: "The key expired." };
+    };
+    const blocked = (id: string, { kind }: { readonly kind: string }): void => void held.push(`${id === job.id} ${kind}`);
+    await open(honest, [plan()], { craft: dead, doctor: async () => ({ kind: "key", balance: null }), blocked }).start(job);
+    expect((await ends("stopped")).trouble).toContain("My key to the thinking models");
+    expect([asks, held]).toEqual([1, ["true key"]]);
+
+    asks = 0;
+    await open(honest, [plan()], { craft: async (ask) => (asks === 0 ? dead() : { type: "crafted", craft: await honest(ask), refused: [], model: "m", usage }), doctor: async () => ({ kind: "offline", balance: null }), blocked }).start(job);
+    expect((await ends("done")).percent).toBe(100);
+    expect(held).toHaveLength(1);
+  });
+
   it("repairs a wrong piece on the screen once, then leaves it instead of going round and round", async () => {
     await open(onScreen({ unsure: false }), [plan({ parts: [part("Art", "Sketch")] })]).start(job);
     expect((await ends("done")).remarks[0]?.what).toBe("Not solved: Sketch");

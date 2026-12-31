@@ -58,6 +58,18 @@ describe("the blocker card", () => {
     expect(controller.state).toEqual({ shown: null, held: null });
   });
 
+  it("holds a job from the Jobs page too, and goes on with it after Reload and Resume", async () => {
+    const { asked, controller } = screen("handed", [{ kind: "key", task_id: null, balance: null }, null]);
+    controller.hold(mine, { kind: "key", balance: null });
+    expect(controller.state.shown).toEqual({ kind: "key", stage: "ask", balance: null });
+    await controller.act("reload");
+    expect(controller.state.shown?.stage).toBe("still");
+    await controller.act("reload");
+    await controller.act("resume");
+    expect(asked).toEqual([`reload ${mine}`, `reload ${mine}`, `resume ${mine}`]);
+    expect(controller.state).toEqual({ shown: null, held: null });
+  });
+
   it("hands over the page, then waits for Reload and Resume before the job carries on", async () => {
     const { fixed, asked, controller } = screen("handed", [{ kind: "credit", task_id: mine, balance: 0.4 }, null]);
     controller.follow(task(mine, device));

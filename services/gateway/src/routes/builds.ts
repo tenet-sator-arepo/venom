@@ -1,4 +1,4 @@
-import { BlueprintReply, BlueprintRequest, CraftReply, CraftRequest, engines, guardLimits, SetupReply, SetupRequest, type CraftAction, type ReasoningFailed, type RefusedAction, type TokenUsage } from "@venom/contracts";
+import { BlockerCheck, BlueprintReply, BlueprintRequest, CraftReply, CraftRequest, engines, guardLimits, SetupReply, SetupRequest, type CraftAction, type ReasoningFailed, type RefusedAction, type TokenUsage } from "@venom/contracts";
 import type { DeviceRef } from "@venom/db";
 import { judgeMove } from "@venom/safety";
 import type { FastifyInstance } from "fastify";
@@ -54,6 +54,12 @@ export function buildRoutes(app: FastifyInstance, { brain, power, store, stoppin
     const rule = reply.rule === null ? undefined : rules[reply.rule - 1];
     return rule === undefined ? null : `Her own rule says: ${rule}`.slice(0, 400);
   }
+
+  app.get("/v1/builds/doctor", async (request) => {
+    requireSignedIn(request);
+    const { blocker: kind, balance } = await brain.doctor(stopping).catch(() => ({ blocker: "brain" as const, balance: null }));
+    return BlockerCheck.parse({ blocker: kind === null || kind === "models" ? null : { kind, balance } });
+  });
 
   app.post("/v1/builds/setup", { bodyLimit }, async (request, reply) => {
     const device = requireSignedIn(request);

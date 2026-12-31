@@ -565,12 +565,17 @@ function wire(): void {
       }
     }
   };
+  let goOn: ((job: Job) => Promise<BuildAnswer>) | null = null;
+  const savedJob = async (id: string): Promise<Job | undefined> => (await readJobsFile(join(app.getPath("userData"), "jobs.json"))).find((saved) => saved.id === id);
   const blocker = new BlockerController({
     create: () => centerCard(createBlocker()),
     deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null),
     fix: fixBlocker,
-    reload: (taskId) => gateway.reloadBlocker(taskId),
-    resume: (taskId) => gateway.resumeBlocker(taskId),
+    reload: async (id) => ((await savedJob(id)) === undefined ? gateway.reloadBlocker(id) : gateway.askDoctor()),
+    resume: async (id) => {
+      const job = await savedJob(id);
+      return job === undefined ? gateway.resumeBlocker(id) : ((await goOn?.(job))?.ok ?? false);
+    },
   });
   const beckon = new Beckon({ window: () => mainWindow, deviceId: () => (sessions.view.kind === "signed_in" ? sessions.view.device.id : null) });
   tray = new VenomTray(appIcon, () => companion.reveal());
@@ -899,6 +904,8 @@ function wire(): void {
     stage,
     plan: (asked, signal) => gateway.planBuild(asked, signal),
     craft: (asked, signal) => gateway.craft(asked, signal),
+    doctor: () => gateway.askDoctor(),
+    blocked: (job, ill) => blocker.hold(job, ill),
     run: runCommand,
     gather: async (job) => {
       const { tools, save } = await readingTools(job.description.slice(0, comprehendLimits.job));
@@ -923,6 +930,7 @@ function wire(): void {
     tones.set(job.id, job.tone);
     return job.last === null ? builder.start(job) : onScreen(job);
   };
+  goOn = wantCover;
   const jobOf = async (id: string): Promise<Job | undefined> => (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
   const stateOf = async (id: string): Promise<ClockState> => {
     const job = await jobOf(id);
