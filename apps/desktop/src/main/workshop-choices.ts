@@ -65,6 +65,7 @@ export function actOf(action: CraftAction): LiveAct {
     case "get":
       return "run";
     case "look":
+    case "listen":
     case "show":
     case "hands":
       return "look";
@@ -86,6 +87,8 @@ export function actionWords(action: CraftAction): string {
       return `Run ${action.command.trim().split("\n")[0]?.slice(0, 80) ?? ""}`;
     case "look":
       return `Look at ${action.at}`;
+    case "listen":
+      return `Listen for ${action.goal.length > 80 ? `${action.goal.slice(0, 79).trimEnd()}…` : action.goal}`;
     case "show":
       return `Show you ${action.at}`;
     case "hands":

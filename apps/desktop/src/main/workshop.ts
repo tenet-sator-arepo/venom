@@ -12,11 +12,12 @@ import { actionWords, actOf, Chosen, chosenFrom, computerTold, installsOnCompute
 import { noComputer, onHere, programNamed, type Computer } from "./workshop-computer.ts";
 import { FolderRefusal, withoutSecrets, WorkshopFolder } from "./workshop-folder.ts";
 import { factsToTell, grow, hearing, herNotes, jobWords, proposalsOf, screenBrief, together, underway } from "./workshop-growth.ts";
+import { deafWords, type Listen } from "./workshop-ears.ts";
 import type { UseHands } from "./workshop-hands.ts";
 import { pieceKey, planPaper, proveFacts, remarksPaper, shelve, type FullSource } from "./workshop-papers.ts";
 import { namedPictures, sightOf, type Look } from "./workshop-sight.ts";
 import { editorHere, type Stage } from "./workshop-stage.ts";
-import { brokenIn, changesOf, changesTold, freshGoing, Going, numberOf, standOf, touchedBy, unsureStep, type Marks } from "./workshop-standing.ts";
+import { brokenIn, changesOf, changesTold, freshGoing, Going, numberOf, standOf, shareOf, touchedBy, unsureStep, workingOn, type Marks } from "./workshop-standing.ts";
 
 export interface GatheredSources {
   readonly texts: readonly FullSource[];
@@ -36,6 +37,7 @@ export interface WorkshopOptions {
   readonly errand: (job: Job) => Promise<BuildAnswer>;
   readonly look: Look;
   readonly hands: UseHands;
+  readonly listen?: Listen;
   readonly openPage: (address: string) => void;
   readonly openText: (path: string) => void;
   readonly openFolder: (path: string) => void;
@@ -78,6 +80,7 @@ const Saved = z.object({
   dropped: z.array(z.string()).default([]),
   notes: z.array(z.string()).default([]),
   heard: z.array(z.string()).default([]),
+  keep: z.string().default(""),
   chosen: Chosen.default(nothingChosen),
   going: z.record(z.string(), Going).default({}),
   broken: z.record(z.string(), z.string()).default({}),
@@ -92,7 +95,7 @@ type Outcome = { readonly kind: "passed"; readonly summary: string } | { readonl
 
 interface Doing {
   readonly job: string;
-  readonly piece: string;
+  piece: string;
   began: number;
   steps: LiveStep[];
   printed: string;
@@ -935,6 +938,7 @@ export class Workshop {
         dropped: [],
         notes: [...job.notes],
         heard: [],
+        keep: "",
         chosen,
         going: {},
         broken: {},
@@ -1063,7 +1067,7 @@ export class Workshop {
       going.feedback = saved.broken[spot.key] ?? null;
       delete saved.broken[spot.key];
     }
-    this.#doing = { job: site.saved.job, piece: spot.piece.name, began: Date.now(), steps: [], printed: "", hands: null, share: going.share };
+    this.#doing = { job: site.saved.job, piece: workingOn(spot.piece.name, going.todo), began: Date.now(), steps: [], printed: "", hands: null, share: going.share };
     this.#options.stage.print(`\n${spot.part}: ${spot.piece.name}\n`);
     if (going.onScreen && going.round > workshopLimits.screenRounds && going.summary !== "") {
       saved.open[spot.key] = clip(going.feedback ?? "The checker could not confirm all of it.", buildLimits.result);
@@ -1116,10 +1120,11 @@ export class Workshop {
       this.#back = false;
       const { craft, refused } = await this.#think(site, spot, "builder", going.feedback, going.history, sight, signal);
       this.#show(site.saved, "building", craft.say);
+      this.#remember(site.saved, spot, going, craft);
       going.step += 1;
       going.history = [...remember(going.history), { say: craft.say, results: clip(unsureStep(craft.actions), buildLimits.results) }];
       going.touching = touchedBy(craft.actions);
-      going.onScreen ||= craft.actions.some((action) => action.kind === "hands" || (action.kind === "look" && action.at === "screen"));
+      going.onScreen ||= craft.actions.some((action) => action.kind === "hands" || action.kind === "listen" || (action.kind === "look" && action.at === "screen"));
       site.saved.onScreen ||= going.onScreen;
       await this.#note(site);
       const { results: happened, worked, asked, pictures } = await this.#carry(site, craft, refused, "builder", spot, signal);
@@ -1135,7 +1140,7 @@ export class Workshop {
       if (asked.length > 0) {
         return { kind: "needs", keys: asked };
       }
-      if (craft.done !== null && worked && pictures.length === 0) {
+      if (craft.done !== null && worked && pictures.length === 0 && !craft.actions.some((action) => action.kind === "listen")) {
         return { kind: "built", summary: craft.done };
       }
       if (goals >= workshopLimits.screenGoals && worked) {
@@ -1146,6 +1151,20 @@ export class Workshop {
       }
     }
     return { kind: "stuck", why: "It was not finished after many steps." };
+  }
+
+  #remember(saved: Saved, spot: Spot, going: Going, { todo, keep }: Craft): void {
+    if (todo != null && todo.length > 0) {
+      going.todo = todo;
+      going.share = Math.max(going.share, shareOf(todo));
+      this.#went(saved.job, going.share);
+      if (this.#doing !== null) {
+        this.#doing.piece = workingOn(spot.piece.name, todo);
+      }
+    }
+    if (keep != null && keep.trim() !== "") {
+      saved.keep = keep;
+    }
   }
 
   async #checker(site: Site, spot: Spot, signal: AbortSignal, going: Going | null = null): Promise<CraftVerdict> {
@@ -1160,7 +1179,7 @@ export class Workshop {
         return craft.verdict;
       }
       const carried = await this.#carry(site, craft, refused, "checker", spot, signal);
-      if (craft.verdict !== null && ready && carried.worked && carried.pictures.length === 0) {
+      if (craft.verdict !== null && ready && carried.worked && carried.pictures.length === 0 && !craft.actions.some((action) => action.kind === "listen")) {
         return craft.verdict;
       }
       proved ||= carried.proved;
@@ -1205,6 +1224,8 @@ export class Workshop {
       keys: saved.needs.map((need) => ({ key: need.key, name: need.name, ready: ready.has(need.key) })),
       feedback,
       notes: herNotes(saved),
+      todo: role === "builder" ? (saved.going[spot.key]?.todo ?? []) : [],
+      keep: saved.keep,
       history: remember(history),
       computer: computerTold(site.computer, saved.chosen),
       pictures: [...sight],
@@ -1217,7 +1238,7 @@ export class Workshop {
   async #carry(site: Site, craft: Craft, refused: readonly RefusedAction[], role: CraftRequest["role"], spot: Spot, signal: AbortSignal): Promise<Carried> {
     const told: string[] = [];
     const pictures: string[] = [];
-    const speaking = craft.actions.filter((action) => action.kind === "read" || action.kind === "run" || action.kind === "look" || action.kind === "hands").length;
+    const speaking = craft.actions.filter((action) => action.kind === "read" || action.kind === "run" || action.kind === "look" || action.kind === "hands" || action.kind === "listen").length;
     const echoed = role === "builder" ? echoOf(craft.actions, resultsRoom * (speaking === 0 ? 1 : 0.6)) : new Set<CraftAction>();
     const room = Math.floor((resultsRoom - [...echoed].reduce((sum, action) => sum + (action.kind === "write" ? action.content.length : 0), 0)) / Math.max(1, speaking));
     let proved = false;
@@ -1243,7 +1264,7 @@ export class Workshop {
       if (done.asked !== null) {
         return { results: told.join("\n"), worked: false, proved, asked: [done.asked], pictures };
       }
-      proved ||= because === undefined && ((action.kind === "run" && !done.words.startsWith(askFirst)) || (action.kind === "look" && done.worked));
+      proved ||= because === undefined && ((action.kind === "run" && !done.words.startsWith(askFirst)) || ((action.kind === "look" || action.kind === "listen") && done.worked));
       if (!done.worked) {
         const left = craft.actions.length - index - 1;
         return { results: clip([...told, ...(left === 0 ? [] : [`The ${left} actions after it were not carried out.`])].join("\n"), buildLimits.results), worked: false, proved, asked: [], pictures };
@@ -1344,6 +1365,13 @@ export class Workshop {
           const pictures = seen.pictures.slice(0, buildLimits.pictures - shown);
           return { words: clip(namedPictures(action.at, seen.words, shown + 1, pictures.length), Math.max(400, room)), worked: pictures.length > 0, asked: null, pictures };
         }
+        case "listen": {
+          const heard = await this.#options.listen?.({ goal: action.goal, seconds: action.seconds }, signal);
+          if (signal.aborted) {
+            throw new Pause("stopped", stoppedWords);
+          }
+          return { words: clip(heard?.words ?? deafWords, Math.max(400, room)), worked: true, asked: null };
+        }
         case "hands": {
           if (role === "checker") {
             return { words: "The checker looks and measures, and never works on the screen.", worked: false, asked: null };
@@ -1354,8 +1382,9 @@ export class Workshop {
               title: `${saved.blueprint.name}: ${spot.piece.name}`,
               brief: screenBrief(saved),
               began: (task) => this.#handed(saved.job, task),
-              went: (share) => {
+              went: (part) => {
                 const going = saved.going[spot.key];
+                const share = shareOf(going?.todo ?? [], part);
                 if (going !== undefined) {
                   going.share = Math.max(going.share, share);
                 }

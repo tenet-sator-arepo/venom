@@ -65,6 +65,10 @@ def craft_messages(asked: CraftRequest, *, seeing: bool = True) -> list[Conversa
         entries.append(said("Keys in .env, by name only:\n" + "\n".join(f"- {key.key} ({key.name}): {'filled in' if key.ready else 'still empty'}" for key in asked.keys)))
     you = "You are the builder of this piece." if asked.role == "builder" else "You are the checker of this piece. Change nothing."
     entries.append(said(f"{you}\nPart: {asked.part}\nPiece: {asked.piece.name}\n\nTask: {asked.piece.task}\n\nProof: {asked.piece.proof}"))
+    if asked.keep:
+        entries.append(said(f"Your notebook for this job:\n{asked.keep}"))
+    if asked.todo:
+        entries.append(said("Your list for this piece:\n" + "\n".join(f"{number}. [{'done' if item.done else 'open'}] {item.what}" for number, item in enumerate(asked.todo, 1))))
     if asked.feedback:
         entries.append(said(f"The checker did not accept your last work on this piece. Fix every point, then prove it again:\n{asked.feedback}"))
     for number, step in enumerate(asked.history, 1):

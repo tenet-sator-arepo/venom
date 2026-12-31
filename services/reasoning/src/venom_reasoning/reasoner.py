@@ -84,6 +84,7 @@ ACTION_KEYS: Mapping[str, frozenset[str]] = {
     "look": frozenset({"at"}),
     "show": frozenset({"at", "program"}),
     "hands": frozenset({"goal"}),
+    "listen": frozenset({"goal", "seconds"}),
     "need": frozenset({"need"}),
     "get": frozenset({"name", "why", "command", "seconds"}),
 }

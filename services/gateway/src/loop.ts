@@ -313,7 +313,7 @@ const defaults: LoopLimits = {
   jobMoves: jobLimits.moves,
   jobMs: jobLimits.hoursADay * 60 * 60_000,
   failuresInARow: 3,
-  spotClicks: 16,
+  spotClicks: 8,
   retryMs: 3000,
   graceMs: 15_000,
   recheckMs: 5000,

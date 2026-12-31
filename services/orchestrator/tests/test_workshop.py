@@ -106,6 +106,14 @@ async def test_looks_with_a_model_that_sees_and_says_so_when_none_can() -> None:
     assert "cannot look at pictures right now" in provider.calls[1].turns[-1].text
 
 
+async def test_gives_the_builder_its_own_list_and_notebook_back() -> None:
+    provider = ScriptedProvider({"maker": [structured(CRAFT, "maker")]})
+    await workshop(provider).craft(craft_request("builder", todo=[{"what": "Make the beat", "done": True}, {"what": "Bring it in", "done": False}], keep="The project is at https://studio.test/p/1"))
+    told = "\n".join(turn.text for turn in provider.calls[0].turns)
+    assert "Your notebook for this job:\nThe project is at https://studio.test/p/1" in told
+    assert "1. [done] Make the beat\n2. [open] Bring it in" in told
+
+
 async def test_fits_the_fullest_step_in_what_one_thought_may_hold() -> None:
     provider = ScriptedProvider({"maker": [structured(CRAFT, "maker")]})
     full = craft_request("builder", facts=["f" * 300] * 60, finished=["d" * 300] * 160, tree="t" * 12_000, feedback="b" * 6000, history=[CraftStep(say="s" * 300, results="r" * 12_000)] * 24)

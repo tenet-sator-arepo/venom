@@ -11,6 +11,7 @@ import { percentWith, Workshop, type WorkshopOptions } from "../src/main/worksho
 import { WorkshopFolder } from "../src/main/workshop-folder.ts";
 import { factsToTell, hearing, herNotes, jobWords, screenBrief } from "../src/main/workshop-growth.ts";
 import { handsOf, type HandsErrand } from "../src/main/workshop-hands.ts";
+import { deafWords, earsOf, type Recorded } from "../src/main/workshop-ears.ts";
 import { sightOf } from "../src/main/workshop-sight.ts";
 
 type Ask = Omit<CraftRequest, "request_id">;
@@ -214,6 +215,56 @@ describe("eyes and hands in the workshop", () => {
     expect(asked[1]).toMatchObject({ role: "builder", pictures: ["QUJD"] });
     expect(asked[1]?.history[0]?.results).toContain("Drew the hall. Looked at the screen.");
     expect(asked.find((ask) => ask.role === "checker" && ask.history.length === 1)?.history[0]?.results).toContain("never works on the screen");
+  });
+
+  it("never finishes a piece in the step that listens, because it does not know yet how it sounds", async () => {
+    const heard: string[] = [];
+    const listen: CraftAction = { kind: "listen", goal: "Is the beat steady?", seconds: 8 };
+    await open((ask) => (ask.role === "builder" && ask.history.length === 0 ? craft({ actions: [listen], done: "It sounds good" }) : honest(ask)), [plan({ parts: [part("Art", "Sketch")] })], {
+      listen: async ({ goal, seconds }) => {
+        heard.push(`${goal} ${seconds}`);
+        return { words: "The kick is late." };
+      },
+    }).start(job);
+    await ends("done");
+    expect(heard).toEqual(["Is the beat steady? 8"]);
+    expect(asked[1]).toMatchObject({ role: "builder" });
+    expect(asked[1]?.history[0]?.results).toContain("1. The kick is late.");
+  });
+
+  it("asks the listening model only when something really sounds, and says plainly when it could not hear", async () => {
+    let asks = 0;
+    const ears = (recorded: Recorded | null, answers = true) =>
+      earsOf({
+        record: async () => recorded,
+        watch: async () => {
+          asks += 1;
+          return answers ? { about: "A steady kick, the hat is too loud.", length: "0:08", moments: [{ at: "0:01", seen: "The studio", said: "" }], words: [], heard: true } : null;
+        },
+      })({ goal: "Is it good?", seconds: 8 }, new AbortController().signal);
+    const loud: Recorded = { video: "data:video/webm;base64,AAAA", sound: true, peak: 1, level: 0.1 };
+    expect((await ears(null)).words).toBe(deafWords);
+    expect((await ears({ ...loud, sound: false })).words).toBe(deafWords);
+    expect((await ears({ ...loud, peak: 0 })).words).toContain("no sound at all");
+    expect(asks).toBe(0);
+    const { words } = await ears(loud);
+    expect(words).toContain("loudest point 0.0 dB, usual level -20.0 dB, so it is too loud");
+    expect(words).toContain("the hat is too loud");
+    expect((await ears(loud, false)).words).toContain("how it sounds is not known");
+  });
+
+  it("keeps its list and its notebook between steps, shows which thing it is on, and the percent rises inside a piece", async () => {
+    const todo = [{ what: "Make the beat file", done: true }, { what: "Bring it into the studio", done: false }];
+    await open((ask) => {
+      if (ask.role === "checker") {
+        return honest(ask);
+      }
+      return ask.piece.name === "Sketch" && ask.history.length === 0 ? craft({ todo, keep: "The project is at https://studio.test/p/1", actions: [look("screen")] }) : honest(ask);
+    }, [plan()]).start(job);
+    await ends("done");
+    expect(asked[1]).toMatchObject({ todo, keep: "The project is at https://studio.test/p/1" });
+    expect(asked.filter((ask) => ask.piece.name === "Colour").every((ask) => ask.todo.length === 0 && ask.keep !== "")).toBe(true);
+    expect(views.some((view) => view.live?.piece === "2 of 2: Bring it into the studio" && view.percent > 0 && view.percent < 50)).toBe(true);
   });
 
   const onScreen = (verdict: { readonly unsure: boolean }): Script => (ask) => {

@@ -273,6 +273,9 @@ class ConnectorTarget(BaseModel):
     connector_id: UUID
 
 
+type Keep = Annotated[str, Field(max_length=2000)]
+
+
 type Done = Annotated[str, Field(max_length=600, min_length=1)]
 
 
@@ -664,6 +667,15 @@ type Way = Annotated[str, Field(max_length=300, min_length=1)]
 
 
 type FailedItem = Annotated[str, Field(max_length=300, min_length=1)]
+
+
+class ListenAction(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    kind: Literal["listen"]
+    goal: Annotated[str, Field(max_length=3000, min_length=1)]
+    seconds: Annotated[int, Field(ge=3, le=20)]
 
 
 type ListeningMode = Literal["wake_word", "press_to_talk"]
@@ -1768,6 +1780,14 @@ type Thumbnail = Annotated[
 ]
 
 
+class TodoItem(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    what: Annotated[str, Field(max_length=160, min_length=1)]
+    done: bool
+
+
 class TokenUsage(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2195,6 +2215,9 @@ class ConversationEntry(BaseModel):
     text: Annotated[str, Field(max_length=16000, min_length=1)]
 
 
+type Todo = Annotated[list[TodoItem], Field(max_length=12)]
+
+
 class CraftKey(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -2221,6 +2244,8 @@ class CraftRequest(BaseModel):
     keys: Annotated[list[CraftKey], Field(max_length=24)]
     feedback: Feedback | None
     notes: Annotated[str, Field(max_length=6000)] = ""
+    todo: Annotated[list[TodoItem], Field(max_length=12, validate_default=True)] = []
+    keep: Annotated[str, Field(max_length=2000)] = ""
     history: Annotated[list[CraftStep], Field(max_length=24)]
     computer: Annotated[str, Field(max_length=8000)] = ""
     pictures: Annotated[list[Picture1], Field(max_length=8)] = []
@@ -3134,7 +3159,7 @@ class ConfirmationEvent(BaseModel):
 
 
 type CraftAction = Annotated[
-    WriteAction | EditAction | ReadAction | RunAction | NeedAction | LookAction | HandsAction | ShowAction | GetAction,
+    WriteAction | EditAction | ReadAction | RunAction | NeedAction | LookAction | HandsAction | ListenAction | ShowAction | GetAction,
     Field(discriminator="kind"),
 ]
 
@@ -3689,6 +3714,8 @@ class Craft(BaseModel):
     actions: Annotated[
         list[CraftAction], Field(max_length=12, validate_default=True)
     ] = []
+    todo: Todo | None = None
+    keep: Keep | None = None
     done: Done | None = None
     verdict: CraftVerdict | None = None
 

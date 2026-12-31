@@ -2014,6 +2014,31 @@
             "$ref": "#/$defs/CraftAction"
           }
         },
+        "todo": {
+          "anyOf": [
+            {
+              "maxItems": 12,
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TodoItem"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keep": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "done": {
           "default": null,
           "anyOf": [
@@ -2066,6 +2091,9 @@
         },
         {
           "$ref": "#/$defs/HandsAction"
+        },
+        {
+          "$ref": "#/$defs/ListenAction"
         },
         {
           "$ref": "#/$defs/ShowAction"
@@ -2228,6 +2256,19 @@
           "default": "",
           "type": "string",
           "maxLength": 6000
+        },
+        "todo": {
+          "default": [],
+          "maxItems": 12,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TodoItem"
+          }
+        },
+        "keep": {
+          "default": "",
+          "type": "string",
+          "maxLength": 2000
         },
         "history": {
           "maxItems": 24,
@@ -4853,6 +4894,31 @@
       "required": [
         "goal",
         "worked"
+      ],
+      "additionalProperties": false
+    },
+    "ListenAction": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "listen"
+        },
+        "goal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 20
+        }
+      },
+      "required": [
+        "kind",
+        "goal",
+        "seconds"
       ],
       "additionalProperties": false
     },
@@ -11017,6 +11083,24 @@
       "minLength": 1,
       "maxLength": 200000,
       "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+    },
+    "TodoItem": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "done": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "what",
+        "done"
+      ],
+      "additionalProperties": false
     },
     "TokenUsage": {
       "type": "object",

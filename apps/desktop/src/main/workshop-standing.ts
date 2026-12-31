@@ -1,4 +1,4 @@
-import { CraftStep, type CraftAction, type CraftVerdict } from "@venom/contracts";
+import { CraftStep, TodoItem, type CraftAction, type CraftVerdict } from "@venom/contracts";
 import { z } from "zod";
 import type { BuildStand } from "../shared/build-view.ts";
 import { actionWords } from "./workshop-choices.ts";
@@ -13,6 +13,7 @@ export const Going = z.object({
   touching: z.array(z.string()).default([]),
   onScreen: z.boolean().default(false),
   share: z.number().min(0).max(1).default(0),
+  todo: z.array(TodoItem).default([]),
   looked: z.object({ history: z.array(CraftStep), proved: z.boolean() }).nullable().default(null),
 });
 
@@ -32,7 +33,16 @@ export interface Standing {
 const pieceNumber = /^\W*(\d+)\.(\d+)(?!\d)/u;
 const namedFiles = 12;
 
-export const freshGoing = (feedback: string | null): Going => ({ phase: "build", round: 1, feedback, summary: "", step: 0, history: [], touching: [], onScreen: false, share: 0, looked: null });
+export const freshGoing = (feedback: string | null): Going => ({ phase: "build", round: 1, feedback, summary: "", step: 0, history: [], touching: [], onScreen: false, share: 0, todo: [], looked: null });
+
+export function workingOn(piece: string, todo: readonly TodoItem[]): string {
+  const next = todo.findIndex((item) => !item.done);
+  return next < 0 ? piece : `${next + 1} of ${todo.length}: ${todo[next]?.what ?? piece}`;
+}
+
+export function shareOf(todo: readonly TodoItem[], hands = 0): number {
+  return todo.length === 0 ? hands : Math.min(1, (todo.filter((item) => item.done).length + hands) / todo.length);
+}
 
 export function changesOf(before: Marks, now: Marks): FileChange[] {
   const kept = Object.keys(before).flatMap((path): FileChange[] => (now[path] === undefined ? [{ path, how: "missing" }] : now[path] === before[path] ? [] : [{ path, how: "changed" }]));

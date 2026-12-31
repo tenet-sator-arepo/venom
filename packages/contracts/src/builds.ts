@@ -3,7 +3,7 @@ import { ReasoningFailed, TokenUsage } from "./brain.ts";
 import { Id } from "./primitives.ts";
 import { contracts } from "./registry.ts";
 
-export const buildLimits = { job: 4000, notes: 6000, sources: 30, source: 15_000, name: 260, facts: 60, says: 300, parts: 16, pieces: 10, title: 100, result: 300, task: 1200, proof: 600, needs: 12, steps: 10, remains: 12, stack: 1200, run: 600, tree: 12_000, done: 160, doneLine: 300, history: 24, results: 12_000, actions: 12, content: 60_000, command: 6000, seconds: 900, feedback: 6000, found: 1200, fixes: 8, fix: 400, summary: 600, ideas: 6, at: 400, goal: 3000, pictures: 8, picture: 700_000, adding: 2000, underway: 30_000, drop: 40, computer: 8000, have: 12, ways: 4, gets: 8 } as const;
+export const buildLimits = { job: 4000, notes: 6000, sources: 30, source: 15_000, name: 260, facts: 60, says: 300, parts: 16, pieces: 10, title: 100, result: 300, task: 1200, proof: 600, needs: 12, steps: 10, remains: 12, stack: 1200, run: 600, tree: 12_000, done: 160, doneLine: 300, history: 24, results: 12_000, actions: 12, content: 60_000, command: 6000, seconds: 900, feedback: 6000, found: 1200, fixes: 8, fix: 400, summary: 600, ideas: 6, at: 400, goal: 3000, pictures: 8, picture: 700_000, todo: 12, todoWords: 160, keep: 2000, listen: 20, adding: 2000, underway: 30_000, drop: 40, computer: 8000, have: 12, ways: 4, gets: 8 } as const;
 
 const said = (limit: number) => z.string().min(1).max(limit);
 const inside = z.string().min(1).max(buildLimits.name);
@@ -89,12 +89,15 @@ export const NeedAction = z.strictObject({ kind: z.literal("need"), need: BuildN
 export const LookAction = z.strictObject({ kind: z.literal("look"), at: said(buildLimits.at) }).register(contracts, { id: "LookAction" });
 export const HandsAction = z.strictObject({ kind: z.literal("hands"), goal: said(buildLimits.goal) }).register(contracts, { id: "HandsAction" });
 
+export const ListenAction = z.strictObject({ kind: z.literal("listen"), goal: said(buildLimits.goal), seconds: z.int().min(3).max(buildLimits.listen) }).register(contracts, { id: "ListenAction" });
+export const TodoItem = z.strictObject({ what: said(buildLimits.todoWords), done: z.boolean() }).register(contracts, { id: "TodoItem" });
+
 export const ShowAction = z.strictObject({ kind: z.literal("show"), at: said(buildLimits.at), program: z.string().max(buildLimits.name).nullable().default(null) }).register(contracts, { id: "ShowAction" });
 export const GetAction = z
   .strictObject({ kind: z.literal("get"), name: said(buildLimits.title), why: said(buildLimits.result), command: said(buildLimits.command), seconds: z.int().min(1).max(buildLimits.seconds) })
   .register(contracts, { id: "GetAction" });
 
-export const CraftAction = z.discriminatedUnion("kind", [WriteAction, EditAction, ReadAction, RunAction, NeedAction, LookAction, HandsAction, ShowAction, GetAction]).register(contracts, { id: "CraftAction" });
+export const CraftAction = z.discriminatedUnion("kind", [WriteAction, EditAction, ReadAction, RunAction, NeedAction, LookAction, HandsAction, ListenAction, ShowAction, GetAction]).register(contracts, { id: "CraftAction" });
 
 export const CraftVerdict = z.strictObject({ passed: z.boolean(), unsure: z.boolean().nullish(), found: said(buildLimits.found), fixes: z.array(said(buildLimits.fix)).max(buildLimits.fixes) }).register(contracts, { id: "CraftVerdict" });
 
@@ -102,6 +105,8 @@ export const Craft = z
   .strictObject({
     say: said(buildLimits.says),
     actions: z.array(CraftAction).max(buildLimits.actions).default([]),
+    todo: z.array(TodoItem).max(buildLimits.todo).nullish(),
+    keep: z.string().max(buildLimits.keep).nullish(),
     done: said(buildLimits.summary).nullable().default(null),
     verdict: CraftVerdict.nullable().default(null),
   })
@@ -126,6 +131,8 @@ export const CraftRequest = z
     keys: z.array(CraftKey).max(buildLimits.needs * 2),
     feedback: z.string().max(buildLimits.feedback).nullable(),
     notes: z.string().max(buildLimits.notes).default(""),
+    todo: z.array(TodoItem).max(buildLimits.todo).default([]),
+    keep: z.string().max(buildLimits.keep).default(""),
     history: z.array(CraftStep).max(buildLimits.history),
     computer: z.string().max(buildLimits.computer).default(""),
     pictures: z.array(z.string().min(1).max(buildLimits.picture).regex(/^[A-Za-z0-9+/]+={0,2}$/)).max(buildLimits.pictures).default([]),
@@ -159,6 +166,7 @@ export type BlueprintReply = z.infer<typeof BlueprintReply>;
 export type CraftAction = z.infer<typeof CraftAction>;
 export type CraftVerdict = z.infer<typeof CraftVerdict>;
 export type Craft = z.infer<typeof Craft>;
+export type TodoItem = z.infer<typeof TodoItem>;
 export type RefusedAction = z.infer<typeof RefusedAction>;
 export type CraftStep = z.infer<typeof CraftStep>;
 export type CraftRequest = z.infer<typeof CraftRequest>;

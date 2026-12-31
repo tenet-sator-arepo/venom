@@ -35,6 +35,8 @@ import { choiceOf } from "./workshop-choices.ts";
 import { computerOf } from "./workshop-computer.ts";
 import { stageOf } from "./workshop-stage.ts";
 import { projectsPlace } from "./workshop-folder.ts";
+import { recordNow } from "./sound-recorder.ts";
+import { earsOf } from "./workshop-ears.ts";
 import { eyesOf } from "./workshop-eyes.ts";
 import { handsOf } from "./workshop-hands.ts";
 import { gatherSources } from "./workshop-sources.ts";
@@ -886,6 +888,7 @@ function wire(): void {
       return whole === null ? null : gateway.watch({ job: "Judge the finished video: what is seen and heard, its rhythm, its words and anything broken.", name: basename(path), video: whole.data });
     },
   });
+  const ears = earsOf({ record: recordNow, watch: (asked) => gateway.watch(asked) });
   const useHands = handsOf({
     start: (job) => gateway.startJob(job),
     stop: (task) => gateway.stopTask(task, randomUUID()),
@@ -915,6 +918,7 @@ function wire(): void {
     },
     errand: onScreen,
     look: (sight, signal) => (sight.kind === "screen" ? cover.unseen(() => eyes(sight, signal)) : eyes(sight, signal)),
+    listen: (wanted, signal) => cover.unseen(() => ears(wanted, signal)),
     hands: (errand, signal) => cover.behind(() => useHands(errand, signal)),
     openPage: (address) => void openLink(address),
     openText: (path) => void openInNotepad(path),
