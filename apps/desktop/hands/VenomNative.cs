@@ -263,6 +263,10 @@ namespace Venom
         [DllImport("user32.dll")] internal static extern bool GetWindowRect(IntPtr window, out Rect rect);
         [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] internal static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] internal static extern IntPtr SendText(IntPtr window, uint message, IntPtr wParam, string text, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] internal static extern IntPtr ReadText(IntPtr window, uint message, IntPtr size, StringBuilder text, uint flags, uint timeout, out IntPtr result);
+        [DllImport("user32.dll")] internal static extern int GetDlgCtrlID(IntPtr window);
+        [DllImport("user32.dll")] internal static extern IntPtr GetParent(IntPtr window);
         [DllImport("user32.dll")] internal static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr data);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetClassName(IntPtr window, StringBuilder name, int size);
         [DllImport("user32.dll", SetLastError = true)] internal static extern uint SendInput(uint count, Input[] inputs, int size);
@@ -917,6 +921,56 @@ namespace Venom
             point.X = x;
             point.Y = y;
             return Same(Native.WindowFromPoint(point), target) && Same(Native.GetForegroundWindow(), target);
+        }
+
+        public static long FileNameBox(long window)
+        {
+            const int openBox = 1148;
+            const int saveBox = 1001;
+            bool files = false;
+            long found = 0;
+            StringBuilder name = new StringBuilder(64);
+            Native.EnumChildWindows(new IntPtr(window), (child, data) =>
+            {
+                name.Length = 0;
+                Native.GetClassName(child, name, name.Capacity);
+                string kind = name.ToString();
+                files = files || kind == "DUIViewWndClassName" || kind == "SHELLDLL_DefView";
+                if (found == 0 && kind == "Edit" && Native.IsWindowVisible(child))
+                {
+                    int id = Native.GetDlgCtrlID(child);
+                    if (id == openBox || id == saveBox || Native.GetDlgCtrlID(Native.GetParent(child)) == openBox)
+                    {
+                        found = child.ToInt64();
+                    }
+                }
+                return true;
+            }, IntPtr.Zero);
+            return files ? found : 0;
+        }
+
+        public static bool IsSaveBox(long box)
+        {
+            return Native.GetDlgCtrlID(new IntPtr(box)) == 1001;
+        }
+
+        public static int[] Middle(long window)
+        {
+            Rect rect;
+            return Native.GetWindowRect(new IntPtr(window), out rect) ? new int[] { (rect.Left + rect.Right) / 2, (rect.Top + rect.Bottom) / 2 } : new int[0];
+        }
+
+        public static bool SetBoxText(long box, string text)
+        {
+            IntPtr answer;
+            return Native.SendText(new IntPtr(box), 0x000C, IntPtr.Zero, text, 0x2, 2000, out answer) != IntPtr.Zero;
+        }
+
+        public static string BoxText(long box)
+        {
+            IntPtr answer;
+            StringBuilder text = new StringBuilder(4096);
+            return Native.ReadText(new IntPtr(box), 0x000D, new IntPtr(text.Capacity), text, 0x2, 2000, out answer) == IntPtr.Zero ? "" : text.ToString();
         }
 
         public static int WakePages(long window)

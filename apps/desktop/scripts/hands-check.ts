@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -164,6 +164,62 @@ async function countTicks(): Promise<number> {
     return (await readFile(work(stopTask, "ticks.txt"), "utf8")).split(/\r?\n/).filter(Boolean).length;
   } catch {
     return 0;
+  }
+}
+
+async function windowTitled(title: string): Promise<number | null> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const looked = await helper.send({ op: "observe", window: null, desktop: false });
+    const seen = Observed.safeParse(looked.data["observation"]);
+    const handles = looked.data["opened"];
+    const index = seen.success ? seen.data.open.findIndex((item) => item.title === title) : -1;
+    const handle = Array.isArray(handles) && index >= 0 ? handles[index] : null;
+    if (typeof handle === "number") {
+      return handle;
+    }
+    await sleep(500);
+  }
+  return null;
+}
+
+async function pickFile(kind: "Open" | "Save", path: string): Promise<boolean> {
+  const title = `VENOM ${kind} window`;
+  const script = [
+    "Add-Type -AssemblyName System.Windows.Forms",
+    `$box = New-Object System.Windows.Forms.${kind}FileDialog`,
+    `$box.Title = '${title}'`,
+    "$box.FileName = 'old-song.mid'",
+    "if ($box.ShowDialog() -eq 'OK') { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; [Console]::Out.Write($box.FileName) }",
+  ].join("; ");
+  const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", script], { stdio: ["ignore", "pipe", "ignore"] });
+  let chosen = "";
+  child.stdout.setEncoding("utf8").on("data", (text: string) => {
+    chosen += text;
+  });
+  const closed = new Promise<void>((resolve) => {
+    child.once("close", () => resolve());
+    child.once("error", () => resolve());
+  });
+  try {
+    const window = await windowTitled(title);
+    if (window === null) {
+      console.log(`      the ${kind} window never came`);
+      return false;
+    }
+    const seen = Observed.safeParse((await helper.send({ op: "observe", window })).data["observation"]);
+    const marks = seen.success ? seen.data.marks : [];
+    const list = marks.find((mark) => mark.name === "Items View") ?? marks.find((mark) => !mark.editable);
+    console.log(`      boxes VENOM can type in: ${marks.filter((mark) => mark.editable).map((mark) => `'${mark.name}'`).join(", ")}; wrong place on purpose: '${list?.name ?? "nothing"}'`);
+    if (list === undefined) {
+      return false;
+    }
+    const typed = await helper.send({ op: "move", move: { kind: "type", text: path, mark: list.id, enter: true } });
+    say(typed);
+    await Promise.race([closed, sleep(5000)]);
+    console.log(`      the ${kind} window gave back: ${chosen.trim() || "nothing"}`);
+    return typed.ok && chosen.trim().toLowerCase() === path.toLowerCase();
+  } finally {
+    child.kill();
   }
 }
 
@@ -775,6 +831,18 @@ const checks: readonly Check[] = [
       const described = await helper.send({ op: "describe", window });
       console.log(`      the page says: ${described.detail}`);
       return clicked.ok && greyed.includes("Save the song") && described.detail.includes("Studio is open") ? "passed" : "failed";
+    },
+  },
+  {
+    name: "Put a long path in the file name box of an Open and a Save window, even when VENOM points at the file list",
+    run: async () => {
+      const folder = work(task, "VENOM Projects", "Novemba 128 BPM Pop Beat", "assets", "drums");
+      await mkdir(folder, { recursive: true });
+      const song = join(folder, "novemba_drums_24bars.mid");
+      await writeFile(song, "MThd", "utf8");
+      const opened = await pickFile("Open", song);
+      const saved = await pickFile("Save", join(folder, "novemba_drums_new.mid"));
+      return opened && saved ? "passed" : "failed";
     },
   },
   {

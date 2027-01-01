@@ -25,6 +25,7 @@ $MarkLimit = 60
 $FewMarks = 12
 $TypeLimit = 2000
 $PasteFrom = 80
+$WholePath = '^"?([A-Za-z]:\\|\\\\)[^<>:"|?*\r\n]+\.\w{1,8}"?$'
 
 $Apps = [ordered]@{
     notepad  = @{ Title = 'Notepad'; Words = @('notepad'); Processes = @('notepad'); Classes = @() }
@@ -1365,7 +1366,64 @@ function Invoke-NumberBox($Window, $Target, [string]$Text, [bool]$Enter) {
     return New-Result $false "$($Target.Label) still shows '$($set.Shown)' and not $Text. I typed it, pasted it and set it directly, so this box does not take the number this way." $data
 }
 
+function Get-FileBox($Window, $Move, [string]$Text) {
+    if ($Window.Class -ne '#32770' -or $Text.Trim().Length -eq 0 -or $Text.Length -gt $TypeLimit -or $Text -match '[\r\n]') { return [long]0 }
+    $number = Get-Arg $Move 'mark'
+    $astray = $null -ne $number -and (Get-LookMark $number).Editable -ne $true
+    if (-not $astray -and $Text.Trim() -notmatch $WholePath) { return [long]0 }
+    return [Venom.Hands]::FileNameBox($Window.Handle)
+}
+
+function Set-FileBox($Window, [long]$Box, [string]$Text) {
+    $ways = if ([Venom.Hands]::IsSaveBox($Box)) { @('paste', 'type') } else { @('set', 'paste') }
+    foreach ($way in $ways) {
+        if ($way -eq 'set') { [void][Venom.Hands]::SetBoxText($Box, $Text) }
+        else {
+            if (-not [Venom.Hands]::Chord($Window.Handle, [int[]]@(0x11, 0x41))) { return $false }
+            Start-Sleep -Milliseconds 120
+            $sent = if ($way -eq 'paste') { Send-Paste $Window.Handle $Text } else { [Venom.Hands]::Type($Window.Handle, $Text, 10) -eq $Text.Length }
+            if (-not $sent) { continue }
+        }
+        Start-Sleep -Milliseconds 150
+        if ([Venom.Hands]::BoxText($Box) -ceq $Text) { return $true }
+    }
+    return $false
+}
+
+function Wait-Closed([long]$Handle, [int]$TimeoutMs) {
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ([Venom.Hands]::Exists($Handle)) {
+        if ($watch.ElapsedMilliseconds -ge $TimeoutMs) { return $false }
+        Start-Sleep -Milliseconds 100
+    }
+    return $true
+}
+
+function Invoke-FileBox($Window, [long]$Box, [string]$Text, [bool]$Enter) {
+    $wanted = $Text.Trim()
+    if ($wanted -match $WholePath) { $wanted = $wanted.Trim('"') }
+    $middle = [Venom.Hands]::Middle($Box)
+    if ($middle.Length -ne 2 -or -not [Venom.Hands]::ClickTimes($Window.Handle, $middle[0], $middle[1], 1)) {
+        return New-Result $false "Something else is covering the file name box in '$($Window.Name)', so I typed nothing. Close the message in front first."
+    }
+    Start-Sleep -Milliseconds 150
+    if (-not (Set-FileBox $Window $Box $wanted)) {
+        $arrived = [Venom.Hands]::BoxText($Box)
+        if ($arrived.Length -gt 300) { $arrived = $arrived.Substring(0, 300) }
+        return New-Result $false "The file name box in '$($Window.Name)' did not take the text, so I did not press Enter." @{ window = $Window.Handle; verified = 'different'; typed = $wanted.Length; arrived = $arrived }
+    }
+    $after = ''
+    if ($Enter) {
+        if (-not [Venom.Hands]::Chord($Window.Handle, [int[]]@(0x0D))) { return New-Result $false "'$($Window.Name)' lost focus before I could press Enter." @{ window = $Window.Handle; verified = 'match'; typed = $wanted.Length } }
+        $after = if (Wait-Closed $Window.Handle 4000) { ', then pressed Enter, and the file window closed' } else { ', then pressed Enter, but the file window is still open, so look for a message in front of it' }
+    }
+    return New-Result $true "Typed $($wanted.Length) characters into the file name box and checked that it arrived$after." @{ window = $Window.Handle; verified = 'match'; typed = $wanted.Length; file_box = $true }
+}
+
 function Invoke-MoveType($Window, $Move) {
+    $asked = [string](Get-Arg $Move 'text')
+    $box = Get-FileBox $Window $Move $asked
+    if ($box -ne 0) { return (Invoke-FileBox $Window $box $asked ((Get-Arg $Move 'enter') -eq $true)) }
     $text = [string](Get-Arg $Move 'text')
     if ($text.Length -eq 0 -or $text.Length -gt $TypeLimit) { return New-Result $false "I can type 1 to $TypeLimit characters in one move." }
     $target = Get-Target $Move
