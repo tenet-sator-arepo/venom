@@ -2,7 +2,7 @@ import type { GatewayEvent, Task, TaskMove } from "@venom/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { JobCover, type CoverWindow } from "../src/main/job-cover.ts";
 import type { MainWindow, WorkArea } from "../src/main/companion.ts";
-import type { BuildState, BuildView, CoverView } from "../src/shared/build-view.ts";
+import type { BuildState, BuildView, CoverShown, CoverView } from "../src/shared/build-view.ts";
 
 const area: WorkArea = { x: 0, y: 0, width: 1536, height: 816 };
 const build = (state: BuildState, job = "shop"): BuildView => ({ job, name: "Shop", state, percent: 6, line: "", folder: "", facts: 0, unproved: 0, parts: [], need: null, remarks: [], trouble: null, ideas: [], live: null, ask: null, stand: null, held: "no", stage: null });
@@ -15,7 +15,7 @@ let made = 0;
 let small = false;
 let holds: (readonly [string, boolean])[] = [];
 let stops: string[] = [];
-let told: (CoverView | null)[] = [];
+let told: (CoverShown | null)[] = [];
 let cover: JobCover;
 
 const popup: CoverWindow = {
@@ -47,11 +47,13 @@ const main: MainWindow = {
 
 beforeEach(() => {
   [bounds, shown, hiddenFromPictures, passes, made, small, holds, stops, told] = [null, false, false, false, 0, false, [], [], []];
-  cover = new JobCover({ create: () => ((made += 1), popup), main: () => main, workArea: () => area, hold: (job, on) => (holds.push([job, on]), { ok: true }), stop: (job) => void stops.push(job), changed: (view) => void told.push(view), unseenMs: 1 });
+  cover = new JobCover({ create: () => ((made += 1), popup), main: () => main, workArea: () => area, hold: (job, on) => (holds.push([job, on]), { ok: true }), stop: (job) => void stops.push(job), changed: (view) => void told.push(view), unseenMs: 1, noticeMs: 40 });
 });
 
 const taskEvent = (id: string, job: boolean, status: Task["status"] = "running") => ({ type: "task", task: { id, job, status, asking: null } }) as GatewayEvent;
 const moveEvent = (task: string, status: TaskMove["status"]) => ({ type: "move", move: { id: "move", task_id: task, status } }) as GatewayEvent;
+
+const hands = () => (cover.view as CoverView | null)?.hands;
 
 const begin = (): void => {
   cover.want("shop", 2);
@@ -147,12 +149,12 @@ describe("the job popup", () => {
     await cover.behind(async () => {
       expect(cover.watch(taskEvent("chat", false))).toBe(false);
       expect(cover.watch(taskEvent("piece", true))).toBe(true);
-      expect(cover.view?.hands?.task.id).toBe("piece");
+      expect(hands()?.task.id).toBe("piece");
       expect(cover.watch(moveEvent("chat", "done"))).toBe(false);
       expect(cover.watch(moveEvent("piece", "running"))).toBe(true);
-      expect(cover.view?.hands?.moves).toHaveLength(1);
+      expect(hands()?.moves).toHaveLength(1);
       expect(cover.watch(taskEvent("piece", true, "completed"))).toBe(true);
-      expect(cover.view?.hands).toBeNull();
+      expect(hands()).toBeNull();
     });
   });
 
@@ -174,6 +176,52 @@ describe("the job popup", () => {
       expect(passes).toBe(true);
     });
     expect(cover.sealed(true)).toBe(false);
+  });
+
+  it("tells her when her plan wants a job, and starts it in the corner when nobody answers", async () => {
+    const answer = cover.tell("Shop", 2, null, 840);
+    expect([shown, small, cover.view?.size]).toEqual([true, false, "notice"]);
+    expect(bounds).toEqual({ x: 996, y: 560, width: 520, height: 236 });
+    expect(await answer).toBe("go");
+    expect([shown, cover.view]).toEqual([false, null]);
+    cover.plan("shop", "plan");
+    cover.follow(build("building"));
+    expect([shown, small, bounds?.width]).toEqual([true, false, 128]);
+    expect(cover.view).toMatchObject({ size: "mini", by: "plan" });
+    cover.follow(build("stopped"));
+    expect([shown, small, cover.view]).toEqual([false, false, null]);
+  });
+
+  it("covers the screen when she presses Start now, and still knows why it began", async () => {
+    const answer = cover.tell("Shop", 2, null, 840);
+    cover.act("begin");
+    expect(await answer).toBe("go");
+    cover.plan("shop", "plan");
+    cover.follow(build("building"));
+    expect([bounds, small]).toEqual([area, true]);
+    expect(cover.view).toMatchObject({ size: "full", tone: 2, by: "plan" });
+  });
+
+  it("goes away after Not today, and when she starts a job or changes the plan herself", async () => {
+    const no = cover.tell("Shop", 2, null, 840);
+    cover.act("skip");
+    expect([await no, shown]).toEqual(["skip", false]);
+    const changed = cover.tell("Shop", 2, null, 840);
+    cover.dismiss();
+    expect([await changed, shown]).toEqual(["gone", false]);
+    const hers = cover.tell("Shop", 2, null, 840);
+    begin();
+    expect([await hers, bounds]).toEqual(["gone", area]);
+    expect(cover.view).toMatchObject({ size: "full", by: null });
+  });
+
+  it("shows the work of the queue beside VENOM's open window", () => {
+    cover.plan("shop", "queue");
+    cover.follow(build("building"));
+    expect([shown, small, bounds?.width]).toEqual([true, false, 128]);
+    cover.act("open");
+    main.restore();
+    expect([shown, bounds?.width]).toEqual([true, 128]);
   });
 
   it("never traps her when its picture breaks", () => {

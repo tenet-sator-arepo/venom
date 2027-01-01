@@ -747,6 +747,9 @@ function wire(): void {
       return unreadable;
     }
     hands.haltTask(parsed.data);
+    void readJobsFile(jobsFile)
+      .then((all) => clock.letGo(all.find((job) => job.last?.task_id === parsed.data)?.id ?? ""))
+      .catch(() => undefined);
     return gateway.stopTask(parsed.data, randomUUID());
   });
   handle(channels.confirm, (taskId, stepId, decision) => {
@@ -868,9 +871,10 @@ function wire(): void {
     main: () => mainWindow,
     workArea: () => displays.getDisplayMatching(mainWindow?.getNormalBounds() ?? displays.getPrimaryDisplay().bounds).workArea,
     hold: (job, on) => builder.hold(job, on),
-    stop: (job) => builder.stop(job),
+    stop: (job) => stopHers(job),
     changed: (view) => broadcast(channels.coverChanged, view),
   });
+  const stopHers = (job: string): void => void clock.letGo(job).catch(() => undefined).finally(() => builder.stop(job));
   const tones = new Map<string, number>();
   const wantCover = async (job: Job): Promise<BuildAnswer> => {
     cover.want(job.id, job.tone);
@@ -948,13 +952,32 @@ function wire(): void {
     const state = await builder.state(id);
     return state === null || state === "stopped" || state === "ready" ? "idle" : state === "planning" || state === "building" ? "working" : state === "done" ? "done" : "waiting";
   };
+  const queueRested = readPlan(planFile, jobsFile)
+    .then((calendar) => (calendar.going ? savePlan(planFile, { ...calendar, going: false }, jobsFile) : calendar))
+    .catch((error: unknown) => console.error("[venom] the queue could not be put to rest", error));
+  const calendarNow = async () => {
+    await queueRested;
+    return readPlan(planFile, jobsFile);
+  };
   const clock = new JobClock({
-    calendar: () => readPlan(planFile, jobsFile),
+    calendar: calendarNow,
     change: async (calendar) => broadcast(channels.jobPlanChanged, await savePlan(planFile, calendar, jobsFile)),
     state: stateOf,
-    begin: async (id) => {
+    ready: async (id) => sessions.view.kind === "signed_in" && !builder.busy && (await jobOf(id)) !== undefined,
+    tell: async (id, until) => {
+      const job = await jobOf(id);
+      const build = (await builder.views()).find((view) => view.job === id) ?? null;
+      return job === undefined ? "gone" : cover.tell(build?.name ?? job.title, job.tone, build, until);
+    },
+    begin: async (id, by) => {
       const job = sessions.view.kind === "signed_in" ? await jobOf(id) : undefined;
-      return job === undefined ? { ok: false, reason: "That job cannot start now." } : beginJob(job);
+      if (job === undefined) {
+        return { ok: false, reason: "That job cannot start now." };
+      }
+      if (!builder.busy) {
+        cover.plan(id, by);
+      }
+      return beginJob(job);
     },
     stop: async (id) => {
       const job = await jobOf(id);
@@ -1001,7 +1024,7 @@ function wire(): void {
     return job.last === null ? wantCover(job) : onScreen(job);
   });
   handle(channels.builds, () => builder.views());
-  handle(channels.stopBuild, (id) => (typeof id === "string" ? builder.stop(id) : undefined));
+  handle(channels.stopBuild, (id) => (typeof id === "string" ? stopHers(id) : undefined));
   handle(channels.buildKey, async (id, key, step) => {
     const job = (await readJobsFile(jobsFile)).find((saved) => saved.id === id);
     return job === undefined || typeof key !== "string" || (step !== "page" && step !== "place" && step !== "finished") ? { ok: false as const, reason: "That job is no longer saved." } : builder.key(job, key, step);
@@ -1026,9 +1049,10 @@ function wire(): void {
   });
   handle(channels.cover, () => cover.view);
   handle(channels.coverAct, (act) => cover.act(act));
-  handle(channels.jobPlan, () => readPlan(planFile, jobsFile));
+  handle(channels.jobPlan, calendarNow);
   handle(channels.saveJobPlan, async (plan) => {
     const kept = await savePlan(planFile, plan, jobsFile);
+    cover.dismiss();
     void clock.tick().catch(() => undefined);
     return kept;
   });

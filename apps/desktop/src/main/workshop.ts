@@ -401,6 +401,10 @@ export class Workshop {
     return { ok: true };
   }
 
+  get busy(): boolean {
+    return this.#busy !== null;
+  }
+
   async state(job: string): Promise<BuildState | null> {
     await this.#loaded;
     return this.#views.get(job)?.state ?? null;

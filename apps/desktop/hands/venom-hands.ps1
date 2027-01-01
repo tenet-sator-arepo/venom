@@ -1366,12 +1366,12 @@ function Invoke-NumberBox($Window, $Target, [string]$Text, [bool]$Enter) {
     return New-Result $false "$($Target.Label) still shows '$($set.Shown)' and not $Text. I typed it, pasted it and set it directly, so this box does not take the number this way." $data
 }
 
-function Get-FileBox($Window, $Move, [string]$Text) {
-    if ($Window.Class -ne '#32770' -or $Text.Trim().Length -eq 0 -or $Text.Length -gt $TypeLimit -or $Text -match '[\r\n]') { return [long]0 }
+function Get-FileWindow($Window, $Move, [string]$Text) {
+    if ($Text.Trim().Length -eq 0 -or $Text.Length -gt $TypeLimit -or $Text -match '[\r\n]') { return [long]0 }
     $number = Get-Arg $Move 'mark'
     $astray = $null -ne $number -and (Get-LookMark $number).Editable -ne $true
     if (-not $astray -and $Text.Trim() -notmatch $WholePath) { return [long]0 }
-    return [Venom.Hands]::FileNameBox($Window.Handle)
+    return [Venom.Hands]::FileWindow($Window.Handle)
 }
 
 function Set-FileBox($Window, [long]$Box, [string]$Text) {
@@ -1422,8 +1422,13 @@ function Invoke-FileBox($Window, [long]$Box, [string]$Text, [bool]$Enter) {
 
 function Invoke-MoveType($Window, $Move) {
     $asked = [string](Get-Arg $Move 'text')
-    $box = Get-FileBox $Window $Move $asked
-    if ($box -ne 0) { return (Invoke-FileBox $Window $box $asked ((Get-Arg $Move 'enter') -eq $true)) }
+    $files = Get-FileWindow $Window $Move $asked
+    if ($files -ne 0) {
+        [void][Venom.Hands]::Focus($files)
+        $result = Invoke-FileBox ([pscustomobject]@{ Handle = $files; Name = 'the file window' }) ([Venom.Hands]::FileNameBox($files)) $asked ((Get-Arg $Move 'enter') -eq $true)
+        $result.Data['window'] = $Window.Handle
+        return $result
+    }
     $text = [string](Get-Arg $Move 'text')
     if ($text.Length -eq 0 -or $text.Length -gt $TypeLimit) { return New-Result $false "I can type 1 to $TypeLimit characters in one move." }
     $target = Get-Target $Move

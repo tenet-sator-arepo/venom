@@ -4,10 +4,11 @@ import type { Job } from "../../../shared/bridge.ts";
 import type { BuildPaper, BuildPlan, BuildView } from "../../../shared/build-view.ts";
 import { copyWeek, dayFrom, dayKey, dayMinutes, dayPlan, emptyDays, fillDays, lengthWords, mondayOf, monthDays, openAt, plannedMinutes, putDay, queueLimit, queueMinutes, ruledDays, takeOut, withDay, type DayRule, type JobCalendar } from "../../../shared/job-calendar.ts";
 import { button } from "../ui.ts";
+import { usePlanned } from "../use-planned.ts";
 import { isActive, shortName, worldJobs, type WorldJob, type WorldPlace } from "../world-view.ts";
 import { WorldScene, type WorldHit } from "../world-scene.ts";
 import { Icon } from "./Icon.tsx";
-import type { BoxPress } from "../box-view.ts";
+import { plannedWords, type BoxPress } from "../box-view.ts";
 import { JobBoxes, type BoxTool } from "./JobBoxes.tsx";
 import { JobPlan } from "./JobPlan.tsx";
 import "../world.css";
@@ -97,6 +98,8 @@ export function JobsWorld({ shown: visible, jobs, tasks, builds, calendar, picke
   const shownPlan = seen.find((job) => job.id === reads?.job && job.papers);
   const today = dayKey(now);
   const needing = seen.filter((job) => job.need !== null);
+  const planned = usePlanned();
+  const plannedJob = seen.find((job) => job.id === planned?.job);
 
   useEffect(() => {
     const clock = window.setInterval(() => setNow(new Date()), clockMs);
@@ -262,7 +265,7 @@ export function JobsWorld({ shown: visible, jobs, tasks, builds, calendar, picke
   const monthOf = new Date(now.getFullYear(), now.getMonth() + month, 1);
   const dates = (date: Date) => date.toLocaleDateString("en", { day: "numeric", month: "long" });
   const under = {
-    city: seen.length === 0 ? "Write your first job" : `${seen.filter((job) => job.state !== "done").length} not finished yet`,
+    city: planned !== null && plannedJob !== undefined ? `${shortName(plannedJob.title)} was started by ${plannedWords[planned.by]}` : seen.length === 0 ? "Write your first job" : `${seen.filter((job) => job.state !== "done").length} not finished yet`,
     queue: queue.length === 0 ? "Add jobs to run one after another" : `${queue.length} in a row, ${lengthWords(total)}${calendar.round ? ", then again" : ""}`,
     week: `${dates(monday)} to ${dates(dayFrom(monday, 6))}`,
     month: monthOf.toLocaleDateString("en", { month: "long", year: "numeric" }),

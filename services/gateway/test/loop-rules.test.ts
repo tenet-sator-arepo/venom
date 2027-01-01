@@ -1,6 +1,6 @@
 import { nothingChanged, Observation, pictureChanged, type EngineId, type PastMove, type ScreenMark, type ScreenMove, type SureMove } from "@venom/contracts";
 import { describe, expect, it } from "vitest";
-import { besideGreyed, clickedKey, clicksAround, countsAsTry, fetchedAgain, noteStill, pressedAgain, same, sameMoveKey, sinceTyping, spotsClicked, strongerEngine, sureSteps, triedEnough, triedStep, typedAgain, worksSameBox, type StepTries } from "../src/loop.ts";
+import { besideGreyed, betweenWindows, clickedKey, clicksAround, countsAsTry, deadSpot, dragsFile, fetchedAgain, noteStill, pressedAgain, same, sameMoveKey, sinceTyping, spotsClicked, strongerEngine, sureSteps, triedEnough, triedStep, typedAgain, worksSameBox, type StepTries } from "../src/loop.ts";
 import { pairedWords } from "../src/words.ts";
 
 const box = { x: 10, y: 10, width: 100, height: 30 };
@@ -120,6 +120,40 @@ describe("a message that comes back in a file window", () => {
     expect(typedAgain(again, [entered(path)])).toBe(false);
     expect(typedAgain(again, [entered(path), pointed(742, 396), entered(path)])).toBe(true);
     expect(typedAgain({ name: "type", text: "128", mark: 1, enter: true }, [entered("128"), entered("128")])).toBe(false);
+  });
+});
+
+describe("dragging a file between windows", () => {
+  const draw = (points: number): ScreenMove => ({ name: "draw", path: Array.from({ length: points }, (_, at) => ({ x: at * 10, y: 5 })), button: "left", hold: [] });
+
+  it("knows it by the file window it starts in, or by the file it names", () => {
+    expect(dragsFile(draw(2), "Move the beat to the studio", { app: "explorer" })).toBe(true);
+    expect(dragsFile(draw(2), "Drag novemba_drums.mid from Music onto the BandLab studio window", { app: "chrome" })).toBe(true);
+  });
+
+  it("lets real drawing and moving through", () => {
+    expect(dragsFile(draw(2), "Move the clip to bar 2.5 and make it 1.25 long", { app: "chrome" })).toBe(false);
+    expect(dragsFile(draw(2), "Draw the roof line. Then stop", { app: "blender" })).toBe(false);
+    expect(dragsFile(draw(1), "Open the menu of novemba_drums.mid", { app: "explorer" })).toBe(false);
+    expect(dragsFile(onMark(1), "Click novemba_drums.mid", { app: "explorer" })).toBe(false);
+  });
+});
+
+describe("moves that lead nowhere", () => {
+  const front = (window: number | null): ScreenMove => ({ name: "open", app: "Chrome", open: null, profile: null, window });
+  const fronted = (window: number): PastMove => ({ intent: "Bring it forward", move: front(window), outcome: "done", detail: "Brought forward.", seen: null });
+  const quiet: PastMove = { ...pointed(640, 290), detail: "Clicked the point 640,290 in 'Studio'. Nothing beyond it changed in the next 2 seconds, so the page may still be working on it." };
+
+  it("does not click again where a click did nothing, and tries every other spot", () => {
+    expect(deadSpot({ x: 640, y: 300 }, [quiet, clicked(1)])).toBe(true);
+    expect(deadSpot({ x: 762, y: 290 }, [quiet, clicked(1)])).toBe(false);
+    expect(deadSpot({ x: 640, y: 290 }, [pointed(640, 290)])).toBe(false);
+  });
+
+  it("stops going back and forth between two windows, and lets copying from one to the other through", () => {
+    expect(betweenWindows(front(4), [fronted(4), fronted(1), clicked(1), fronted(4), fronted(1), clicked(1)])).toBe(true);
+    expect(betweenWindows(front(4), [fronted(4), clicked(1), fronted(1), clicked(2), fronted(4), clicked(3)])).toBe(false);
+    expect(betweenWindows(front(null), [fronted(4), fronted(1), fronted(4), fronted(1)])).toBe(false);
   });
 });
 

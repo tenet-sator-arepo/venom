@@ -1,0 +1,102 @@
+.cover small {
+  display: block;
+  margin: -8px 0 14px;
+  color: var(--cover-soft);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.mini small {
+  color: var(--cover-soft);
+  font-size: 12.5px;
+}
+
+.notice {
+  --cover-ink: #f2f7ff;
+  --cover-soft: #a5b2c4;
+  --cover-plate: #0d131c;
+  --cover-line: #2b3747;
+  position: fixed;
+  inset: 10px;
+  display: grid;
+  grid-template: 1fr auto auto / 168px 1fr;
+  column-gap: 14px;
+  overflow: hidden;
+  border: 1px solid var(--cover-line);
+  border-radius: 24px;
+  background: var(--cover-plate);
+  color: var(--cover-ink);
+  font-family: "Bahnschrift", var(--font-sans);
+  user-select: none;
+}
+
+html[data-theme="light"] .notice {
+  --cover-ink: #0b1420;
+  --cover-soft: #4b5a6c;
+  --cover-plate: #ffffff;
+  --cover-line: #c6d1de;
+}
+
+.notice canvas {
+  grid-row: 1 / 3;
+  width: 304px;
+  height: 100%;
+  min-height: 0;
+  margin-left: -64px;
+  clip-path: inset(0 72px 0 64px);
+}
+
+.notice section {
+  align-self: center;
+  min-width: 0;
+  padding: 14px 20px 0 0;
+}
+
+.notice h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notice p {
+  margin: 4px 0 12px;
+  color: var(--cover-soft);
+  font-size: 15px;
+}
+
+.notice time {
+  grid-area: 2 / 2;
+  padding: 8px 0 12px;
+  color: var(--cover-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.notice-time {
+  grid-area: 3 / 1 / 4 / 3;
+  height: 6px;
+  background: var(--cover-line);
+}
+
+.notice-time i {
+  display: block;
+  height: 100%;
+  background: #2df06a;
+  transform-origin: left;
+  transition: transform 0.2s linear;
+}
+
+.notice .cover-wide {
+  flex: 1;
+}
+
+.notice .cover-go {
+  border-color: transparent;
+  background: #2df06a;
+  color: #02200e;
+  font-weight: 800;
+}

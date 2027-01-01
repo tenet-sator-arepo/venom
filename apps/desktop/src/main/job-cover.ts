@@ -1,6 +1,7 @@
 import type { GatewayEvent } from "@venom/contracts";
-import type { BuildAnswer, BuildView, CoverHands, CoverSize, CoverView } from "../shared/build-view.ts";
+import type { BuildAnswer, BuildView, CoverHands, CoverNotice, CoverShown, CoverSize, PlannedBy } from "../shared/build-view.ts";
 import type { MainWindow, WorkArea } from "./companion.ts";
+import type { NoticeAnswer } from "./job-clock.ts";
 
 export interface CoverWindow {
   isDestroyed(): boolean;
@@ -20,13 +21,16 @@ export interface JobCoverOptions {
   readonly workArea: () => WorkArea;
   readonly hold: (job: string, on: boolean) => BuildAnswer;
   readonly stop: (job: string) => void;
-  readonly changed: (view: CoverView | null) => void;
+  readonly changed: (view: CoverShown | null) => void;
   readonly unseenMs?: number;
+  readonly noticeMs?: number;
 }
 
 const miniSide = 128;
 const miniMargin = 20;
 const unseenFor = 160;
+const noticeFor = 30_000;
+const noticeSize = { width: 520, height: 236 } as const;
 const movesKept = 3;
 const open: ReadonlySet<string> = new Set(["created", "running", "awaiting_confirmation"]);
 
@@ -37,6 +41,10 @@ export class JobCover {
   #wanted: { readonly job: string; readonly tone: number } | null = null;
   #build: BuildView | null = null;
   #hands: CoverHands | null = null;
+  #planned: { readonly job: string; readonly by: PlannedBy } | null = null;
+  #notice: CoverNotice | null = null;
+  #answer: ((answer: NoticeAnswer) => void) | null = null;
+  #eager: number | null = null;
   #tone = 0;
   #size: CoverSize = "mini";
   #seen = false;
@@ -52,15 +60,59 @@ export class JobCover {
     this.#options = options;
   }
 
-  get view(): CoverView | null {
-    return this.#build === null ? null : { size: this.#size, tone: this.#tone, build: this.#build, hands: this.#hands };
+  get view(): CoverShown | null {
+    return this.#notice ?? (this.#build === null ? null : { size: this.#size, tone: this.#tone, build: this.#build, hands: this.#hands, by: this.#by });
+  }
+
+  get #by(): PlannedBy | null {
+    return this.#planned !== null && this.#planned.job === this.#build?.job ? this.#planned.by : null;
   }
 
   get working(): boolean {
     return this.#work > 0 && this.#build !== null && !this.#off;
   }
 
+  async tell(name: string, tone: number, build: BuildView | null, until: number): Promise<NoticeAnswer> {
+    this.dismiss();
+    if (this.#off) {
+      return "go";
+    }
+    const lasts = this.#options.noticeMs ?? noticeFor;
+    this.#notice = { size: "notice", tone, name, build, until, ends: Date.now() + lasts, lasts };
+    const answered = new Promise<NoticeAnswer>((resolve) => {
+      this.#answer = resolve;
+    });
+    const timer = setTimeout(() => this.#reply("go"), lasts);
+    this.#pass();
+    this.#place();
+    return answered.finally(() => clearTimeout(timer));
+  }
+
+  dismiss(): void {
+    this.#reply("gone");
+  }
+
+  plan(job: string, by: PlannedBy): void {
+    this.#planned = { job, by };
+    this.#wanted = this.#eager === null ? this.#wanted : { job, tone: this.#eager };
+    this.#eager = null;
+  }
+
+  #reply(answer: NoticeAnswer): void {
+    const reply = this.#answer;
+    if (reply === null) {
+      return;
+    }
+    this.#answer = null;
+    this.#notice = null;
+    this.#hide();
+    this.#place();
+    reply(answer);
+  }
+
   want(job: string, tone: number): void {
+    this.dismiss();
+    this.#planned = null;
     this.#wanted = { job, tone };
     this.#off = false;
     if (this.#build?.job === job && this.#build.state === "building") {
@@ -152,6 +204,13 @@ export class JobCover {
   }
 
   act(act: unknown): void {
+    if (this.#notice !== null) {
+      if (act === "begin" || act === "skip") {
+        this.#eager = act === "begin" ? this.#notice.tone : null;
+        this.#reply(act === "begin" ? "go" : "skip");
+      }
+      return;
+    }
     const build = this.#build;
     if (build === null) {
       return;
@@ -182,7 +241,7 @@ export class JobCover {
   }
 
   mainChanged(): void {
-    if (this.#build === null) {
+    if (this.#build === null || this.#notice !== null) {
       return;
     }
     if (this.#alone()) {
@@ -196,7 +255,7 @@ export class JobCover {
         this.#size = "mini";
       }
       this.#hide();
-      this.#tell();
+      this.#place();
     }
   }
 
@@ -244,6 +303,7 @@ export class JobCover {
 
   broken(): void {
     this.#off = true;
+    this.#reply("go");
     this.#size = "mini";
     this.#seen = false;
     this.#current()?.destroy();
@@ -256,6 +316,9 @@ export class JobCover {
   }
 
   close(): void {
+    this.#answer?.("gone");
+    this.#answer = null;
+    this.#notice = null;
     this.#build = null;
     this.#wanted = null;
     this.#seen = false;
@@ -327,12 +390,13 @@ export class JobCover {
 
   #place(chosen = false): void {
     this.#tell();
-    if (this.#off || this.#build === null || !this.#alone() || (this.#size === "full" && this.#build.state !== "building")) {
+    if (this.#off || !this.#may()) {
       return;
     }
     const window = this.#ensure();
     const area = this.#options.workArea();
-    window.setBounds(this.#size === "full" ? { ...area } : { x: area.x + area.width - miniSide - miniMargin, y: area.y + area.height - miniSide - miniMargin, width: miniSide, height: miniSide });
+    const { width, height } = this.#notice !== null ? noticeSize : { width: miniSide, height: miniSide };
+    window.setBounds(this.#notice === null && this.#size === "full" ? { ...area } : { x: area.x + area.width - width - miniMargin, y: area.y + area.height - height - miniMargin, width, height });
     if (!window.isVisible() || chosen) {
       if (chosen) {
         window.show();
@@ -341,6 +405,17 @@ export class JobCover {
       }
     }
     this.#seen = true;
+  }
+
+  #may(): boolean {
+    if (this.#notice !== null) {
+      return true;
+    }
+    if (this.#build === null) {
+      return false;
+    }
+    const planned = this.#size === "mini" && this.#by !== null && this.#build.state === "building";
+    return (this.#alone() || planned) && (this.#size === "mini" || this.#build.state === "building");
   }
 
   #hide(): void {

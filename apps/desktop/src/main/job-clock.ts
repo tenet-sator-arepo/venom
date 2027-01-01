@@ -1,13 +1,16 @@
-import { blockNow, dayFrom, dayKey, withoutJob, type JobCalendar } from "../shared/job-calendar.ts";
-import type { BuildAnswer } from "../shared/build-view.ts";
+import { blockNow, dayFrom, dayKey, dayPlan, endOf, takeOut, withDay, withoutJob, type JobCalendar } from "../shared/job-calendar.ts";
+import type { BuildAnswer, PlannedBy } from "../shared/build-view.ts";
 
 export type ClockState = "working" | "done" | "waiting" | "idle" | "gone";
+export type NoticeAnswer = "go" | "skip" | "gone";
 
 export interface JobClockOptions {
   readonly calendar: () => Promise<JobCalendar>;
   readonly change: (calendar: JobCalendar) => Promise<void>;
   readonly state: (job: string) => Promise<ClockState>;
-  readonly begin: (job: string) => Promise<BuildAnswer>;
+  readonly begin: (job: string, by: PlannedBy) => Promise<BuildAnswer>;
+  readonly ready: (job: string) => Promise<boolean>;
+  readonly tell: (job: string, until: number) => Promise<NoticeAnswer>;
   readonly stop: (job: string) => Promise<void>;
   readonly now?: () => Date;
 }
@@ -15,6 +18,7 @@ export interface JobClockOptions {
 interface Turn {
   readonly key: string;
   readonly job: string;
+  readonly until: number | null;
 }
 
 export const clockMs = 10_000;
@@ -56,8 +60,38 @@ export class JobClock {
     }
   }
 
+  async letGo(job: string): Promise<void> {
+    const turn = this.#mine;
+    if (turn?.job !== job) {
+      return;
+    }
+    const calendar = await this.#options.calendar();
+    await this.#options.change(turn.until === null ? { ...calendar, going: false } : this.#notToday(calendar, job));
+  }
+
+  #notToday(calendar: JobCalendar, job: string): JobCalendar {
+    const now = this.#now();
+    return withDay(calendar, now, takeOut(dayPlan(calendar, now), job));
+  }
+
+  #now(): Date {
+    return this.#options.now?.() ?? new Date();
+  }
+
+  async #agreed(turn: Turn): Promise<boolean> {
+    if (turn.until === null || !(await this.#options.ready(turn.job))) {
+      return true;
+    }
+    const answer = await this.#options.tell(turn.job, turn.until);
+    const calendar = await this.#options.calendar();
+    if (answer === "skip") {
+      await this.#options.change(this.#notToday(calendar, turn.job));
+    }
+    return answer === "go" && blockNow(calendar, this.#now())?.job === turn.job;
+  }
+
   async #turn(): Promise<void> {
-    const now = this.#options.now?.() ?? new Date();
+    const now = this.#now();
     const calendar = await this.#options.calendar();
     const turn = await this.#wanted(calendar, now);
     if (this.#mine !== null && this.#mine.job !== turn?.job) {
@@ -76,7 +110,10 @@ export class JobClock {
       this.#begun = turn.key;
       return;
     }
-    const begun = await this.#options.begin(turn.job);
+    if (!(await this.#agreed(turn))) {
+      return;
+    }
+    const begun = await this.#options.begin(turn.job, turn.until === null ? "queue" : "plan");
     if (begun.ok) {
       this.#begun = turn.key;
       this.#mine = turn;
@@ -92,7 +129,7 @@ export class JobClock {
         await this.#options.change(withoutJob(calendar, block.job, dayFrom(now)));
         return null;
       }
-      return { key: `${dayKey(now)} ${block.start} ${block.job}`, job: block.job };
+      return { key: `${dayKey(now)} ${block.start} ${block.job}`, job: block.job, until: endOf(dayPlan(calendar, now), block) };
     }
     return calendar.going ? this.#queued(calendar, now) : this.#quiet();
   }
@@ -122,7 +159,7 @@ export class JobClock {
       const state = await this.#options.state(stop.job);
       const ended = state === "done" || state === "gone" || state === "waiting" || (key === this.#begun && state !== "working");
       if (!over && !ended) {
-        return { key, job: stop.job };
+        return { key, job: stop.job, until: null };
       }
       this.#idle = over ? 0 : this.#idle + 1;
       this.#place += 1;

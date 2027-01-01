@@ -949,6 +949,30 @@ namespace Venom
             return files ? found : 0;
         }
 
+        public static long FileWindow(long window)
+        {
+            IntPtr target = new IntPtr(window);
+            List<long> places = new List<long>();
+            places.Add(Foreground());
+            places.Add(window);
+            places.AddRange(Shown());
+            StringBuilder name = new StringBuilder(64);
+            foreach (long place in places)
+            {
+                IntPtr one = new IntPtr(place);
+                name.Length = 0;
+                if (one != target && Native.GetAncestor(one, RootOwnerAncestor) != target)
+                {
+                    continue;
+                }
+                if (Native.GetClassName(one, name, name.Capacity) > 0 && name.ToString() == "#32770" && FileNameBox(place) != 0)
+                {
+                    return place;
+                }
+            }
+            return 0;
+        }
+
         public static bool IsSaveBox(long box)
         {
             return Native.GetDlgCtrlID(new IntPtr(box)) == 1001;

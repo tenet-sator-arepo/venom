@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { JobClock, type ClockState } from "../src/main/job-clock.ts";
+import { JobClock, type ClockState, type NoticeAnswer } from "../src/main/job-clock.ts";
+import type { PlannedBy } from "../src/shared/build-view.ts";
 import { blockNow, copyWeek, dayFrom, dayKey, dayPlan, emptyCalendar, emptyDays, fillDays, fitsDay, lastDayOf, lengthWords, mondayOf, monthDays, nextTime, plannedMinutes, putDay, ruledDays, soundCalendar, withDay, withoutJob, type JobCalendar } from "../src/shared/job-calendar.ts";
 
 const saturday = new Date(2026, 11, 26, 8, 0);
@@ -57,15 +58,21 @@ describe("the calendar of jobs", () => {
 
 describe("the clock that starts jobs by itself", () => {
   const setup = (calendar: JobCalendar, at: Date) => {
-    const world = { calendar, now: at, states: new Map<string, ClockState>(), log: [] as string[], refuse: false };
+    const world = { calendar, now: at, states: new Map<string, ClockState>(), log: [] as string[], refuse: false, ready: true, answer: "go" as NoticeAnswer, told: [] as string[], by: [] as PlannedBy[] };
     const clock = new JobClock({
       calendar: async () => world.calendar,
       change: async (next) => void (world.calendar = next),
       state: async (job) => world.states.get(job) ?? "idle",
-      begin: async (job) => {
+      ready: async () => world.ready,
+      tell: async (job, until) => {
+        world.told.push(`${job} until ${until}`);
+        return world.answer;
+      },
+      begin: async (job, by) => {
         if (world.refuse) {
           return { ok: false, reason: "busy" };
         }
+        world.by.push(by);
         world.log.push(`start ${job}`);
         world.states.set(job, "working");
         return { ok: true };
@@ -80,7 +87,7 @@ describe("the clock that starts jobs by itself", () => {
       world.now = new Date(world.now.getTime() + minutes * 60_000);
       await clock.tick();
     };
-    return { world, go };
+    return { world, clock, go };
   };
 
   it("starts a job at its hour, stops it at the end, and starts the next one", async () => {
@@ -154,6 +161,59 @@ describe("the clock that starts jobs by itself", () => {
     await stuck.go(0);
     expect(stuck.world.log).toEqual([]);
     expect(stuck.world.calendar.going).toBe(false);
+  });
+
+  const whole = withDay(withDay(emptyCalendar, saturday, putDay([], "wallet", 300) ?? []), dayFrom(saturday, 2), [beat]);
+
+  it("tells her before a planned job starts, once for hours that follow each other", async () => {
+    const { world, go } = setup(whole, saturday);
+    await go(60);
+    await go(1);
+    expect([world.told, world.log, world.by]).toEqual([["wallet until 840"], ["start wallet"], ["plan"]]);
+    await go(180);
+    expect([world.told.length, world.log]).toEqual([1, ["start wallet"]]);
+  });
+
+  it("leaves a job out for the rest of today when she says Not today, and keeps the other days", async () => {
+    const { world, go } = setup(whole, saturday);
+    world.answer = "skip";
+    await go(60);
+    await go(180);
+    expect([world.told.length, world.log]).toEqual([1, []]);
+    expect(Object.keys(world.calendar.days)).toEqual([dayKey(dayFrom(saturday, 2))]);
+  });
+
+  it("asks again when the notice went away without an answer, and says nothing while VENOM is busy", async () => {
+    const { world, go } = setup(whole, saturday);
+    world.answer = "gone";
+    await go(60);
+    expect(world.log).toEqual([]);
+    world.ready = false;
+    world.refuse = true;
+    await go(1);
+    expect(world.told).toHaveLength(1);
+    [world.ready, world.refuse, world.answer] = [true, false, "go"];
+    await go(1);
+    expect([world.told.length, world.log]).toEqual([2, ["start wallet"]]);
+  });
+
+  it("takes her Stop as not today for a planned job, and rests the queue for a queued one", async () => {
+    const planned = setup(whole, saturday);
+    await planned.go(60);
+    await planned.clock.letGo("wallet");
+    planned.world.states.set("wallet", "idle");
+    await planned.go(180);
+    expect(planned.world.log).toEqual(["start wallet"]);
+
+    const queued = setup({ ...emptyCalendar, queue: [{ job: "a", minutes: 5 }, { job: "b", minutes: 5 }], going: true }, saturday);
+    await queued.go(0);
+    await queued.clock.letGo("b");
+    expect(queued.world.calendar.going).toBe(true);
+    await queued.clock.letGo("a");
+    queued.world.states.set("a", "idle");
+    await queued.go(1);
+    expect([queued.world.log, queued.world.told, queued.world.by]).toEqual([["start a"], [], ["queue"]]);
+    expect(queued.world.calendar).toMatchObject({ going: false, queue: [{ job: "a" }, { job: "b" }] });
   });
 
   it("lets a planned hour come before the queue", async () => {

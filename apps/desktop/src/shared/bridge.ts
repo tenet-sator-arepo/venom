@@ -49,7 +49,7 @@ import type {
   RemoteSpot,
   ScreenSignal,
 } from "@venom/contracts";
-import type { BuildAnswer, BuildChoice, BuildPaper, BuildPlan, BuildView, CoverAct, CoverView, KeyStep } from "./build-view.ts";
+import type { BuildAnswer, BuildChoice, BuildPaper, BuildPlan, BuildView, CoverAct, CoverShown, KeyStep } from "./build-view.ts";
 import type { JobCalendar } from "./job-calendar.ts";
 
 export type ConnectionState = "connecting" | "online" | "offline";
@@ -373,8 +373,8 @@ export interface VenomBridge {
   frontBuild(id: string, front: boolean): Promise<BuildAnswer>;
   openBuild(id: string, what: BuildPaper): Promise<void>;
   showCover(id: string): Promise<void>;
-  cover(): Promise<CoverView | null>;
-  onCover(listener: (view: CoverView | null) => void): () => void;
+  cover(): Promise<CoverShown | null>;
+  onCover(listener: (view: CoverShown | null) => void): () => void;
   coverAct(act: CoverAct): Promise<void>;
   jobPlan(): Promise<JobCalendar>;
   saveJobPlan(plan: JobCalendar): Promise<JobCalendar>;

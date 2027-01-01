@@ -180,6 +180,12 @@ export function blockNow(calendar: JobCalendar, now: Date): PlanBlock | null {
   return dayPlan(calendar, now).find((block) => minute >= block.start && minute < block.start + block.minutes) ?? null;
 }
 
+export function endOf(day: PlanDay, block: PlanBlock): number {
+  const end = block.start + block.minutes;
+  const next = day.find((other) => other.job === block.job && other.start === end);
+  return next === undefined ? end : endOf(day, next);
+}
+
 export function lastDayOf(calendar: JobCalendar, job: string): string | null {
   return Object.entries(calendar.days).reduce<string | null>((last, [key, day]) => (day.some((block) => block.job === job) && (last === null || key > last) ? key : last), null);
 }

@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { VenomBridge, Vision } from "../../../shared/bridge.ts";
-import type { CoverAct, CoverHands, CoverView, LiveAct } from "../../../shared/build-view.ts";
+import type { CoverAct, CoverHands, CoverShown, CoverView, LiveAct } from "../../../shared/build-view.ts";
 import { actOf } from "../act-words.ts";
 import type { BoxLook } from "../box-model.ts";
-import { coverNow, miniWords, spentWords } from "../box-view.ts";
+import { coverNow, miniWords, plannedWords, spentWords } from "../box-view.ts";
 import { confirmTitle } from "../companion-state.ts";
-import { CoverScene, ringColors, type CoverSceneView } from "../cover-scene.ts";
+import { buildLook } from "../cover-look.ts";
+import { ringColors } from "../cover-scene.ts";
 import { useSealed } from "../use-sealed.ts";
 import { useTheme } from "../use-theme.ts";
 import { useVision } from "../use-vision.ts";
-import { boxColor } from "../world-view.ts";
+import { CoverStage } from "./CoverStage.tsx";
 import { Icon } from "./Icon.tsx";
+import { JobNotice } from "./JobNotice.tsx";
 import { SealedBody, useSealing } from "./SealedCard.tsx";
 import "../cover.css";
 
@@ -20,38 +22,8 @@ const graceMs = 1300;
 const wakePixels = 70;
 
 function lookOf({ tone, build }: CoverView): BoxLook {
-  const pieces = build.parts.reduce((sum, part) => sum + part.total, 0);
-  const finished = build.parts.reduce((sum, part) => sum + part.done, 0);
   const paused = build.held !== "no";
-  return { name: build.name, ...boxColor(tone), pieces: Math.max(1, pieces), finished, working: !paused, percent: build.percent, key: { word: paused ? "Paused" : "Working", press: null, tone: paused ? "wait" : "go" } };
-}
-
-function Stage({ view, theme, ring }: { readonly view: CoverView; readonly theme: string; readonly ring: number }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const scene = useRef<CoverScene | null>(null);
-  const seen: CoverSceneView = { look: lookOf(view), ring, moving: view.build.held !== "yes" };
-  const held = useRef(seen);
-  held.current = seen;
-
-  useEffect(() => {
-    if (canvas.current === null) {
-      return;
-    }
-    try {
-      const made = new CoverScene(canvas.current);
-      scene.current = made;
-      return () => {
-        scene.current = null;
-        made.close();
-      };
-    } catch {
-      return;
-    }
-  }, []);
-
-  const sight = useMemo(() => JSON.stringify([theme, seen]), [seen, theme]);
-  useEffect(() => scene.current?.show(held.current), [sight]);
-  return <canvas ref={canvas} aria-hidden="true" />;
+  return buildLook(build.name, tone, build, { word: paused ? "Paused" : "Working", press: null, tone: paused ? "wait" : "go" });
 }
 
 interface Now {
@@ -121,7 +93,7 @@ function Full({ bridge, view, theme, onAct }: { readonly bridge: VenomBridge; re
 
   return (
     <main className={behind ? "cover cover-behind" : paused ? "cover cover-paused" : "cover"} onClick={() => !behind && onAct("aside")}>
-      <Stage view={view} theme={theme} ring={ring} />
+      <CoverStage look={lookOf(view)} ring={ring} moving={build.held !== "yes"} theme={theme} />
       <section aria-label="The job at work" onClick={(event) => event.stopPropagation()} onMouseEnter={() => onAct("touch")} onMouseLeave={() => onAct("leave")}>
         {sealing.shown !== null && (
           <article>
@@ -149,6 +121,7 @@ function Full({ bridge, view, theme, onAct }: { readonly bridge: VenomBridge; re
           {build.live !== null && <time>{spentWords(now - build.live.began)}</time>}
         </h1>
         <p title={detail}>{detail}</p>
+        {view.by !== null && <small>Started by {plannedWords[view.by]}</small>}
         <div className="cover-keys">
           <button type="button" className={paused ? "cover-go cover-wide" : "cover-wide"} onClick={() => onAct(paused ? "resume" : "hold")}>
             {paused ? "Resume" : "Pause"}
@@ -167,7 +140,7 @@ function Full({ bridge, view, theme, onAct }: { readonly bridge: VenomBridge; re
 
 export function JobCover({ bridge }: { readonly bridge: VenomBridge }) {
   const { theme } = useTheme();
-  const [view, setView] = useState<CoverView | null>(null);
+  const [view, setView] = useState<CoverShown | null>(null);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -187,14 +160,18 @@ export function JobCover({ bridge }: { readonly bridge: VenomBridge }) {
   if (view === null) {
     return null;
   }
+  if (view.size === "notice") {
+    return <JobNotice notice={view} theme={theme} onAct={act} />;
+  }
   if (view.size === "full") {
     return <Full bridge={bridge} view={view} theme={theme} onAct={act} />;
   }
   const words = miniWords(view.build);
   return (
-    <button type="button" className={words === "Working" ? "mini mini-working" : "mini"} title={view.build.name} aria-label={`${view.build.name}: ${words}. Show it`} onClick={() => act("open")} onMouseEnter={() => act("touch")} onMouseLeave={() => act("leave")}>
+    <button type="button" className={words === "Working" ? "mini mini-working" : "mini"} title={view.by === null ? view.build.name : `${view.build.name}, started by ${plannedWords[view.by]}`} aria-label={`${view.build.name}: ${words}. Show it`} onClick={() => act("open")} onMouseEnter={() => act("touch")} onMouseLeave={() => act("leave")}>
       <b>{view.build.percent}%</b>
       <span>{words}</span>
+      {view.by !== null && <small>{view.by === "plan" ? "Your plan" : "Your queue"}</small>}
       {words === "Paused" && <Icon name="play" className="h-4 w-4" />}
     </button>
   );

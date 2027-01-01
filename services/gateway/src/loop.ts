@@ -83,6 +83,9 @@ import {
   goalDoneWords,
   goalFailedWords,
   manyClicksWords,
+  betweenWords,
+  deadSpotWords,
+  draggedWords,
   retypedWords,
   toggledWords,
   greyedWords,
@@ -573,6 +576,26 @@ export function besideGreyed(move: ScreenMove, intent: string, { marks, greyed }
   }
   const wanted = (greyed ?? []).find((name) => says(name) && !marks.some((mark) => mark.name.trim().toLowerCase() === name.toLowerCase()));
   return wanted === undefined ? null : greyedWords(wanted, pointed);
+}
+
+const namedFile = /[\p{L}\p{N}_-]\.(?=[a-z\d]*[a-z])[a-z\d]{2,5}(?![\p{L}\p{N}])/iu;
+
+export function dragsFile(move: ScreenMove, intent: string, { app }: Pick<Observation, "app">): boolean {
+  return move.name === "draw" && move.path.length > 1 && (app.toLowerCase() === "explorer" || namedFile.test(intent));
+}
+
+const nothingBeyond = "Nothing beyond it changed";
+
+export function deadSpot(point: ScreenPoint, past: readonly PastMove[]): boolean {
+  return past.some(({ move, outcome, detail }) => outcome === "done" && move.name === "click" && move.point !== null && detail.includes(nothingBeyond) && Math.abs(move.point.x - point.x) <= spotReach && Math.abs(move.point.y - point.y) <= spotReach);
+}
+
+const windowHops = 4;
+const hopsRecent = 6;
+
+export function betweenWindows(move: ScreenMove, past: readonly PastMove[]): boolean {
+  const hops = (made: ScreenMove): boolean => made.name === "open" && made.window !== null;
+  return hops(move) && past.filter(({ outcome }) => outcome === "done").slice(-hopsRecent).filter((made) => hops(made.move)).length >= windowHops;
 }
 
 export function clickedKey(move: ScreenMove, observation: Observation): string | null {
@@ -1270,13 +1293,17 @@ export class GoalLoop {
   async #move(driving: Driving, turn: Turn, observation: Observation, picture: Thumbnail | null, seen: string, choice: MakeMove): Promise<boolean> {
     const { goals, tasks } = this.#options;
     const aimed = driving.work.brief !== null && choice.move.name === "click" ? choice.move.point : null;
-    const spots = aimed === null ? [] : spotsClicked(sinceTyping(await goals.history(driving.accountId, driving.taskId)));
+    const past = driving.work.brief === null ? [] : await goals.history(driving.accountId, driving.taskId);
+    const spots = aimed === null ? [] : spotsClicked(sinceTyping(past));
     if (spots.length >= this.#limits.spotClicks) {
       return this.#alone(driving, turn, manyClicksWords(spots.length), endBriefs.failing);
     }
     const toggled = aimed !== null && pressedAgain(aimed, spots) ? toggledWords : null;
-    const retyped = driving.work.brief !== null && choice.move.name === "type" && typedAgain(choice.move, await goals.history(driving.accountId, driving.taskId)) ? retypedWords : null;
-    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation) ?? toggled ?? retyped;
+    const retyped = driving.work.brief !== null && choice.move.name === "type" && typedAgain(choice.move, past) ? retypedWords : null;
+    const dragged = driving.work.brief !== null && dragsFile(choice.move, choice.intent, observation) ? draggedWords : null;
+    const hopped = betweenWindows(choice.move, past) ? betweenWords : null;
+    const dead = aimed !== null && deadSpot(aimed, sinceTyping(past)) ? deadSpotWords : null;
+    const guarded = handsOff(choice.move, observation) ?? besideGreyed(choice.move, choice.intent, observation) ?? dragged ?? hopped ?? dead ?? toggled ?? retyped;
     const again = guarded === null ? fetchedAgain(choice.move, observation, driving.fetched) : null;
     const files = observation.downloads?.finished ?? [];
     if (again !== null && files.length > 0) {

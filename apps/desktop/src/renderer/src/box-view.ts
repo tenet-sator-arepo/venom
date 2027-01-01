@@ -1,4 +1,4 @@
-import type { BuildView, LiveAct, PlanStage } from "../../shared/build-view.ts";
+import type { BuildView, LiveAct, PlannedBy, PlanStage } from "../../shared/build-view.ts";
 import { isActive, type WorldJob } from "./world-view.ts";
 
 export type BoxPress = "start" | "guide" | "watch" | "show" | "folder";
@@ -117,6 +117,8 @@ export function miniWords(build: BuildView): string {
       return "Stopped";
   }
 }
+
+export const plannedWords: Record<PlannedBy, string> = { plan: "your plan for today", queue: "your queue" };
 
 export function spentWords(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));

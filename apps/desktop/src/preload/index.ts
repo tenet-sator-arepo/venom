@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
 import type { GatewayEvent } from "@venom/contracts";
 import { channels, type AuthView, type BlockerState, type ConnectionState, type HaltView, type SealedAsk, type VenomBridge, type Vision, type VoiceCall, type WakeView } from "../shared/bridge.ts";
-import type { BuildView, CoverView } from "../shared/build-view.ts";
+import type { BuildView, CoverShown } from "../shared/build-view.ts";
 import type { JobCalendar } from "../shared/job-calendar.ts";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -104,7 +104,7 @@ const bridge: VenomBridge = {
   openBuild: (id, what) => ipcRenderer.invoke(channels.openBuild, id, what),
   showCover: (id) => ipcRenderer.invoke(channels.showCover, id),
   cover: () => ipcRenderer.invoke(channels.cover),
-  onCover: (listener) => subscribe<CoverView | null>(channels.coverChanged, listener),
+  onCover: (listener) => subscribe<CoverShown | null>(channels.coverChanged, listener),
   coverAct: (act) => ipcRenderer.invoke(channels.coverAct, act),
   jobPlan: () => ipcRenderer.invoke(channels.jobPlan),
   onJobPlan: (listener) => subscribe<JobCalendar>(channels.jobPlanChanged, listener),

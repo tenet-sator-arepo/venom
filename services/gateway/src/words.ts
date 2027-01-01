@@ -268,6 +268,12 @@ export const retypedWords = "I typed exactly this text here twice already and it
 
 export const toggledWords = "I clicked this same spot twice already, and one more click only switches it on or off again, so I did not click. Look at the picture as it is now, take it as it is, and go on with another place or the next step.";
 
+export const draggedWords = "I did not drag: a file cannot be dragged between windows here. In the program, click its import, browse or upload button, or the middle of the words in its drop area. When the file window opens, type the full path of the file with enter true; it goes into the file name box by itself.";
+
+export const deadSpotWords = "I clicked here before and nothing happened, so I did not click again. What you want is not at this spot. Find its words or its picture on the screen as it is now, and click in the middle of them, not beside them.";
+
+export const betweenWords = "I only went back and forth between windows, so I stayed here. Each window fills the screen when it comes to the front, so two never stand side by side. Do the next step inside the window that is in front now.";
+
 export function manyClicksWords(clicks: number): string {
   return `This needs many small clicks inside a picture, such as a grid or a canvas, and ${clicks} of them did not finish it. Clicking on is slow and goes wrong. Make this content as a file with a script, such as a MIDI or WAV file for music, and give the hands one goal: bring that file in through the program's import or open button.`;
 }

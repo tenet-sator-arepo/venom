@@ -95,7 +95,18 @@ export function isBuilding(view: BuildView): boolean {
 }
 
 export type CoverSize = "full" | "mini";
-export type CoverAct = "hold" | "resume" | "aside" | "corner" | "open" | "stop" | "touch" | "leave";
+export type CoverAct = "hold" | "resume" | "aside" | "corner" | "open" | "stop" | "touch" | "leave" | "begin" | "skip";
+export type PlannedBy = "plan" | "queue";
+
+export interface CoverNotice {
+  readonly size: "notice";
+  readonly tone: number;
+  readonly name: string;
+  readonly build: BuildView | null;
+  readonly until: number;
+  readonly ends: number;
+  readonly lasts: number;
+}
 
 export interface CoverHands {
   readonly task: Task;
@@ -107,7 +118,10 @@ export interface CoverView {
   readonly tone: number;
   readonly build: BuildView;
   readonly hands: CoverHands | null;
+  readonly by: PlannedBy | null;
 }
+
+export type CoverShown = CoverView | CoverNotice;
 
 export function withBuild(views: readonly BuildView[], next: BuildView): BuildView[] {
   return views.some((view) => view.job === next.job) ? views.map((view) => (view.job === next.job ? next : view)) : [...views, next];
