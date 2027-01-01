@@ -167,8 +167,9 @@ async function countTicks(): Promise<number> {
   }
 }
 
-function windowOfProcess(id: number | undefined): number | null {
-  const found = powershell(`foreach ($try in 1..80) { $process = Get-Process -Id ${id ?? 0} -ErrorAction SilentlyContinue; if ($null -eq $process) { break }; if ($process.MainWindowHandle -ne 0) { [long]$process.MainWindowHandle; break }; Start-Sleep -Milliseconds 500 }`);
+function windowNamed(title: string, id: number | undefined): number | null {
+  const find = '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(IntPtr kind, string title); [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);';
+  const found = powershell(`$find = Add-Type -Name Finder -Namespace VenomCheck -PassThru -MemberDefinition '${find}'; foreach ($try in 1..80) { $window = $find::FindWindow([IntPtr]::Zero, '${title}'); if ($window -ne [IntPtr]::Zero -and $find::IsWindowVisible($window)) { $window.ToInt64(); break }; if ($null -eq (Get-Process -Id ${id ?? 0} -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 250 }`);
   return /^\d+$/u.test(found) ? Number(found) : null;
 }
 
@@ -197,7 +198,7 @@ async function pickFile(kind: "Open" | "Save", path: string, owned = false): Pro
     child.once("error", () => resolve());
   });
   try {
-    const window = windowOfProcess(child.pid);
+    const window = windowNamed(owned ? owner : title, child.pid);
     if (window === null) {
       await sleep(200);
       console.log(`      the ${kind} window never came: ${trouble.trim() || "Windows gave no reason"}`);
